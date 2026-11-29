@@ -13,6 +13,6 @@
 3. 실행 방법과 결과를 담은 PR을 `dev`로 보냅니다. 팀원 1명이 확인하고 승인하면 병합합니다.
 4. 시연을 확인한 버전을 `main`에 반영합니다.
 
-[팀 개발 컨벤션](CONTRIBUTING.md) · [기능·오류 이슈 양식](.github/ISSUE_TEMPLATE/work.md) · [실험 이슈 양식](.github/ISSUE_TEMPLATE/experiment.md)
+[Git 협업 규칙](CONTRIBUTING.md) · [기본 코딩 컨벤션](docs/coding-convention.md) · [기능·오류 이슈 양식](.github/ISSUE_TEMPLATE/work.md) · [실험 이슈 양식](.github/ISSUE_TEMPLATE/experiment.md)
 
 첫 기능 PR에서 설치 방법, 샘플 취득 방법, 이미지·영상 실행 명령과 예상 출력을 이 README에 추가합니다. Wiki에는 멘토링 결정, 진행 상황, 시연 버전과 실험 결과 링크를 관리합니다.
