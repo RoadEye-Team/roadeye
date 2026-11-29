@@ -1,0 +1,16 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+data/raw/
+datasets/
+weights/
+runs/
+*.pt
+*.onnx
+*.mp4
+*.mov
