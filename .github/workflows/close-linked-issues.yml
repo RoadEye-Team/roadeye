@@ -1,0 +1,85 @@
+name: 병합된 PR의 이슈 완료
+
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  close-issues:
+    if: github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: read
+    steps:
+      - name: 연결된 열린 이슈를 완료로 닫기
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          def api(*args):
+              return json.loads(subprocess.check_output(["gh", "api", *args], text=True))
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          owner, name = repo.split("/")
+          pr = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"]
+
+          # GitHub의 Development에서 연결한 이슈도 포함한다.
+          query = """
+          query($owner: String!, $name: String!, $pr: Int!) {
+            repository(owner: $owner, name: $name) {
+              pullRequest(number: $pr) {
+                closingIssuesReferences(first: 100) {
+                  nodes { number repository { nameWithOwner } }
+                }
+              }
+            }
+          }
+          """
+          data = api("graphql", "-f", f"query={query}", "-f", f"owner={owner}",
+                     "-f", f"name={name}", "-F", f"pr={pr['number']}")
+          linked = data["data"]["repository"]["pullRequest"]["closingIssuesReferences"]["nodes"]
+          numbers = {issue["number"] for issue in linked
+                     if issue["repository"]["nameWithOwner"].lower() == repo.lower()}
+
+          # 독립된 한 줄의 종료 지시만 읽고, 주석과 코드 블록의 예시는 건너뛴다.
+          body = re.sub(r"<!--.*?(?:-->|$)", "", pr.get("body") or "", flags=re.S)
+          directive = re.compile(r"(?:[-*] +)?(?:관련 이슈|close[sd]?|fix(?:es|ed)?|resolve[sd]?)"
+                                 r"\s*:?\s+(#\d+(?:\s*,\s*#\d+)*)", re.I)
+          fence = None
+          for line in body.splitlines():
+              marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+              if fence:
+                  if marker and marker[1].startswith(fence) and not marker[2].strip():
+                      fence = None
+                  continue
+              if marker:
+                  fence = marker[1]
+                  continue
+              if line.startswith(("    ", "\t")):
+                  continue
+              match = directive.fullmatch(line.strip())
+              if match:
+                  numbers.update(int(n) for n in re.findall(r"#(\d+)", match[1]))
+
+          for number in sorted(numbers):
+              path = f"repos/{repo}/issues/{number}"
+              # REST의 issues 경로에는 PR도 반환되므로 명시적으로 제외한다.
+              result = subprocess.run(["gh", "api", path], capture_output=True, text=True)
+              if result.returncode and "(HTTP 404)" in result.stderr:
+                  print(f"#{number}: 이슈를 찾을 수 없어 건너뜁니다.")
+                  continue
+              result.check_returncode()
+              issue = json.loads(result.stdout)
+              if "pull_request" not in issue and issue["state"] == "open":
+                  api("--method", "PATCH", path, "-f", "state=closed", "-f", "state_reason=completed")
+                  print(f"#{number}: 완료")
