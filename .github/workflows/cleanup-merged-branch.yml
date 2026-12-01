@@ -1,0 +1,51 @@
+name: 병합된 작업 브랜치 정리
+
+on:
+  pull_request:
+    branches: [dev]
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  cleanup:
+    if: >-
+      github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != 'dev' &&
+      github.event.pull_request.head.ref != 'main' &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: 병합 당시 커밋을 가리키는 작업 브랜치 삭제
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          MERGED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for side in base head; do
+            open_pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open \
+              "--$side" "$BRANCH" --limit 1 --json number --jq '.[0].number // empty')
+            if [[ -n "$open_pr" ]]; then
+              echo "열린 PR #$open_pr 에서 사용 중이므로 브랜치를 유지합니다."
+              exit 0
+            fi
+          done
+
+          gh auth setup-git
+          git init --quiet --bare "$RUNNER_TEMP/cleanup.git"
+          cd "$RUNNER_TEMP/cleanup.git"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          ref="refs/heads/$BRANCH"
+          current=$(git ls-remote --refs origin "$ref" | cut -f1)
+          if [[ "$current" != "$MERGED_HEAD" ]]; then
+            echo "이미 삭제됐거나 병합 후 커밋이 달라져서 건너뜁니다."
+            exit 0
+          fi
+
+          # 조회 직후 새 커밋이 올라와도 서버가 삭제를 거부하도록 한다.
+          git push --force-with-lease="$ref:$MERGED_HEAD" origin ":$ref"
