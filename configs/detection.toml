@@ -5,4 +5,15 @@ device = "cpu"
 imgsz = 640
 conf = 0.25
 nms_iou = 0.7
-# 데이터 구축 담당자의 대응표 승인 후 [mapping]을 추가한다.
+
+[mapping]
+version = "aihub597-road-objects-v1.1"
+project_names = ["vehicle", "pedestrian", "motorcycle", "bicycle"]
+
+[mapping.coco_to_project]
+person = "pedestrian"
+bicycle = "bicycle"
+car = "vehicle"
+motorcycle = "motorcycle"
+bus = "vehicle"
+truck = "vehicle"

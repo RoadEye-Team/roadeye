@@ -31,19 +31,37 @@ class ConfigTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "detector.toml"
-        self.default = CONFIG.read_text(encoding="utf-8")
+        self.default, _ = CONFIG.read_text(encoding="utf-8").split("[mapping]", 1)
 
     def read(self, content):
         self.path.write_text(content, encoding="utf-8")
         return load_config(self.path)
 
-    def test_default_config(self):
+    def test_unmapped_config(self):
         config = self.read(self.default)
         self.assertEqual(
             config.weights, (self.path.parent / "../weights/yolo11n.pt").resolve()
         )
         self.assertEqual(config.model_kind, "coco")
         self.assertIsNone(config.mapping)
+
+    def test_release_mapping(self):
+        mapping = load_config(CONFIG).mapping
+        self.assertEqual(mapping.version, "aihub597-road-objects-v1.1")
+        self.assertEqual(
+            mapping.project_names, ["vehicle", "pedestrian", "motorcycle", "bicycle"]
+        )
+        self.assertEqual(
+            mapping.coco_to_project,
+            {
+                "person": "pedestrian",
+                "bicycle": "bicycle",
+                "car": "vehicle",
+                "motorcycle": "motorcycle",
+                "bus": "vehicle",
+                "truck": "vehicle",
+            },
+        )
 
     def test_invalid_configs(self):
         for old, new, error in (
