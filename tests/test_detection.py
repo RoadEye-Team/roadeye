@@ -1,0 +1,144 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from roadeye.detection.config import load_config
+from roadeye.detection.contract import make_detection, validate_frame
+from roadeye.detection.model import load_model, validate_model_names
+
+CONFIG = Path(__file__).resolve().parents[1] / "configs/detection.toml"
+# 가상 이름으로 ID 순서만 검사한다.
+MAPPING = """
+[mapping]
+version = "test-v1"
+project_names = ["sample-a", "sample-b", "sample-c", "sample-d"]
+"""
+COCO_SOURCES = """
+[mapping.coco_to_project]
+car = "sample-a"
+bus = "sample-a"
+bicycle = "sample-b"
+motorcycle = "sample-c"
+person = "sample-d"
+"""
+
+
+class ConfigTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "detector.toml"
+        self.default = CONFIG.read_text(encoding="utf-8")
+
+    def read(self, content):
+        self.path.write_text(content, encoding="utf-8")
+        return load_config(self.path)
+
+    def test_default_config(self):
+        config = self.read(self.default)
+        self.assertEqual(
+            config.weights, (self.path.parent / "../weights/yolo11n.pt").resolve()
+        )
+        self.assertEqual(config.model_kind, "coco")
+        self.assertIsNone(config.mapping)
+
+    def test_invalid_configs(self):
+        for old, new, error in (
+            ('device = "cpu"', "", "missing fields"),
+            ("nms_iou", "iou", "nms_iou"),
+            ('"cpu"', '"gpu"', "device"),
+            ("640", "true", "imgsz"),
+            ("640", "0", "imgsz"),
+            ("0.25", "nan", "conf"),
+            ("0.7", "1.1", "nms_iou"),
+            ('"coco"', '"finetuned"', "mapping"),
+            ('"coco"', '"unknown"', "model_kind"),
+            ('"../weights/yolo11n.pt"', '""', "weights"),
+        ):
+            with (
+                self.subTest(old=old, new=new),
+                self.assertRaisesRegex(ValueError, error),
+            ):
+                self.read(self.default.replace(old, new))
+
+    def test_missing_weights(self):
+        config = self.read(self.default.replace("../weights/yolo11n.pt", "missing.pt"))
+        with self.assertRaises(FileNotFoundError):
+            load_model(config)
+
+    def test_finetuned_class_order(self):
+        config = self.read(self.default.replace('"coco"', '"finetuned"') + MAPPING)
+        expected = dict(enumerate(config.mapping.project_names))
+        validate_model_names(config, expected)
+        with self.assertRaisesRegex(ValueError, "model.names"):
+            validate_model_names(config, {**expected, 1: expected[0]})
+
+    def test_coco_mapping(self):
+        config = self.read(self.default + MAPPING + COCO_SOURCES)
+        self.assertEqual(config.mapping.version, "test-v1")
+        self.assertEqual(config.mapping.coco_to_project["bus"], "sample-a")
+        with self.assertRaisesRegex(ValueError, "missing"):
+            validate_model_names(config, {0: "unrecognized"})
+
+    def test_invalid_mappings(self):
+        for mapping in (
+            MAPPING,
+            MAPPING.replace('"test-v1"', '""') + COCO_SOURCES,
+            MAPPING.replace("sample-d", "sample-a") + COCO_SOURCES,
+            MAPPING + COCO_SOURCES.replace("sample-c", "sample-a"),
+        ):
+            with self.subTest(mapping=mapping), self.assertRaises(ValueError):
+                self.read(self.default + mapping)
+
+    def test_base_model_rejects_project_names(self):
+        with self.assertRaisesRegex(ValueError, "model.names"):
+            validate_model_names(self.read(self.default), {0: "sample-a"})
+
+
+class ContractTests(unittest.TestCase):
+    def test_frame_is_read_only_for_validation(self):
+        frame = np.zeros((27, 51, 3), dtype=np.uint8)
+        frame.setflags(write=False)
+        validate_frame(frame)
+        self.assertFalse(frame.any())
+
+    def test_invalid_frames(self):
+        for frame, error in (
+            (None, TypeError),
+            (np.empty((10, 10, 3), np.float32), TypeError),
+            (np.empty((10, 10), np.uint8), ValueError),
+            (np.empty((10, 10, 4), np.uint8), ValueError),
+            (np.empty((0, 10, 3), np.uint8), ValueError),
+        ):
+            with self.subTest(error=error), self.assertRaises(error):
+                validate_frame(frame)
+
+    def test_detection_is_json_serializable(self):
+        box = np.array([0, 1.5, 31, 19], dtype=np.float32)
+        record = make_detection(np.int64(2), "sample-c", np.float32(0.75), box)
+        self.assertEqual(
+            json.loads(json.dumps([record], allow_nan=False)),
+            [
+                {
+                    "class_id": 2,
+                    "class_name": "sample-c",
+                    "confidence": 0.75,
+                    "bbox_xyxy": [0, 1.5, 31, 19],
+                }
+            ],
+        )
+        self.assertIs(type(record["class_id"]), int)
+        self.assertTrue(all(type(value) is float for value in record["bbox_xyxy"]))
+
+    def test_invalid_detection(self):
+        for class_id, score, box in (
+            (True, 0.5, [0, 0, 1, 1]),
+            (1, float("nan"), [0, 0, 1, 1]),
+            (1, 0.5, [0, 1, 2, float("inf")]),
+            (1, 0.5, [0, 0, 0, 1]),
+        ):
+            with self.subTest(box=box), self.assertRaises(ValueError):
+                make_detection(class_id, "test", score, box)

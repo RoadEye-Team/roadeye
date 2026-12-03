@@ -4,9 +4,28 @@
 
 ## 개발 현황
 
-현재 저장소에는 협업 규칙과 작업 템플릿이 있습니다. 첫 구현 목표는 샘플 이미지 한 장과 주행 영상 한 개에서 탐지 결과를 저장하는 것입니다.
+객체 탐지 모듈은 프레임·객체 형식 검사, 설정 읽기와 YOLO11n 가중치 로딩을 지원합니다. 첫 구현 목표는 샘플 이미지 한 장과 주행 영상 한 개에서 탐지 결과를 저장하는 것입니다.
 
 다음 목표는 앞차에 가까워지는 장면과 차량에 가려졌던 보행자가 앞으로 나오는 장면에서 위험 경고를 시연하는 것입니다. 팀은 모델 학습과 경고 기능 개발을 병행합니다. 경고 기능은 기존 YOLO의 탐지 결과로 먼저 개발하고, 자체 학습 모델도 같은 형식으로 연결합니다.
+
+## 객체 탐지 개발 환경
+
+체크아웃한 저장소 루트에서 실행합니다. Mac 검증 환경은 Apple M4 Pro, Python 3.13.7입니다. 패키지는 Python 3.11 이상을 사용합니다.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+mkdir -p weights
+curl -fL --retry 2 -o weights/yolo11n.pt https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt
+echo '0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1  weights/yolo11n.pt' | shasum -a 256 -c -
+python -m roadeye.detection.check_env configs/detection.toml
+python -m unittest discover -s tests -v
+```
+
+검증 출력에서 `task`는 `detect`, `class_count`는 80입니다. Mac GPU도 확인하려면 같은 환경 검사 명령에 `--device mps`를 붙입니다. 가중치 취득과 검사에는 프로젝트 데이터가 필요하지 않습니다. 코드 형식은 `ruff format src tests`로 맞추며 설정은 `pyproject.toml`에 있습니다.
+
+[탐지 입출력 및 클래스 계약](docs/object-detection/contract.md) · [기본 설정](configs/detection.toml) · [Mac 검증 결과와 Colab 재현 절차](docs/object-detection/handoffs/issue-14.md)
 
 ## 팀 작업
 
@@ -17,4 +36,4 @@
 
 [Git 협업 규칙](CONTRIBUTING.md) · [기본 코딩 컨벤션](docs/coding-convention.md) · [기능·오류 이슈 양식](.github/ISSUE_TEMPLATE/work.md) · [실험 이슈 양식](.github/ISSUE_TEMPLATE/experiment.md)
 
-첫 기능 PR에서 설치 방법, 샘플 취득 방법, 이미지·영상 실행 명령과 예상 출력을 이 README에 추가합니다. Wiki에는 멘토링 결정, 진행 상황, 시연 버전과 실험 결과 링크를 관리합니다.
+이미지·영상 추론 명령과 샘플은 기본 탐지 함수 개발 단계에서 추가합니다. Wiki에는 멘토링 결정, 진행 상황, 시연 버전과 실험 결과 링크를 관리합니다.

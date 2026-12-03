@@ -1,0 +1,8 @@
+# 가중치 경로는 이 파일의 위치를 기준으로 한다.
+weights = "../weights/yolo11n.pt"
+model_kind = "coco"
+device = "cpu"
+imgsz = 640
+conf = 0.25
+nms_iou = 0.7
+# 데이터 구축 담당자의 대응표 승인 후 [mapping]을 추가한다.
