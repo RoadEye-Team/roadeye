@@ -15,33 +15,43 @@
 
 [설치·가중치 취득 명령](../../../README.md#객체-탐지-개발-환경) · [가중치 공식 배포 파일](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt) · [YOLO11 모델 설명](https://docs.ultralytics.com/models/yolo11/) · [검증 코드](../../../tests/test_detection.py)
 
-## Colab GPU에서 확인할 내용
+## Colab GPU 검증 결과
 
-이번 작업에는 연결된 Colab GPU 런타임이 없어 CUDA 검증은 대기 중이다. GPU 런타임을 선택한 새 Colab 노트북에서 아래 셀을 실행한다. PR 병합 후에는 브랜치를 dev 또는 해당 병합 커밋으로 바꾼다. Colab에 맞는 CUDA용 torch와 torchvision을 사용한다.
+2026-12-04에 프로젝트 데이터 없이 커밋 `c6d967ad3341f19c9a9f10875e0abaf5c0277b0b`을 검증했다. 공식 YOLO11n 가중치를 받은 뒤 SHA-256을 검사하고 모델을 GPU에 로드했다. [Colab 실행 로그](logs/issue-14-colab.log)
 
-```python
-!git clone --branch feat/14-detection-contract https://github.com/RoadEye-Team/roadeye.git
-%cd roadeye
-%pip install -e .
-```
+| 항목 | 실행 결과 |
+| --- | --- |
+| GPU와 장치 | NVIDIA Tesla T4, 드라이버 580.82.07, PyTorch CUDA 빌드 13.0, 모델 장치 `cuda:0` |
+| 환경 | Python 3.13.16, torch 2.14.1+cu130, torchvision 0.29.1+cu130, Ultralytics 8.4.226, NumPy 2.4.6, OpenCV 5.1.0 |
+| 가중치 SHA-256 | `0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1` (Mac 검증값과 일치) |
+| 모델 검사 | `yolo11n.pt`, `task=detect`, COCO 클래스 80개, `mapping_version=null` |
+| 계약 검사 | `python -m unittest discover -s tests -v` 실행, 11개 모두 통과 |
+
+### 재현 방법
+
+Colab에서 T4 GPU 런타임을 선택한 뒤 아래 셀을 실행한다.
 
 ```bash
 %%bash
-set -eu
+set -euo pipefail
+exec > >(tee /content/roadeye-14-colab.log) 2>&1
+nvidia-smi --query-gpu=index,name,driver_version --format=csv
+workdir=$(mktemp -d /content/roadeye-14.XXXXXX)
+git clone -q https://github.com/RoadEye-Team/roadeye.git "$workdir"
+cd "$workdir"
+git checkout -q --detach c6d967ad3341f19c9a9f10875e0abaf5c0277b0b
+git rev-parse HEAD
+python -m pip install -q -e .
 mkdir -p weights
-curl -fL --retry 2 -o weights/yolo11n.pt https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt
+curl -fsSL --retry 2 -o weights/yolo11n.pt https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt
 echo '0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1  weights/yolo11n.pt' | sha256sum -c -
-git rev-parse HEAD > /content/roadeye-14-colab.log
-nvidia-smi -L >> /content/roadeye-14-colab.log
-python -m roadeye.detection.check_env configs/detection.toml --device cuda:0 >> /content/roadeye-14-colab.log
-python -m unittest discover -s tests -v >> /content/roadeye-14-colab.log 2>&1
-cat /content/roadeye-14-colab.log
+python -c 'import torch; print("CUDA build:", torch.version.cuda, "GPU:", torch.cuda.get_device_name(0))'
+python -m roadeye.detection.check_env configs/detection.toml --device cuda:0
+python -m unittest discover -s tests -v
 ```
-
-런타임 종료 전에 출력 파일을 회수한다. 커밋·GPU·라이브러리 버전과 device=cuda:0, class_count=80, 체크섬, 테스트 결과를 PR에 기록한다.
 
 ## 이슈 15 시작 조건
 
 1. [탐지 계약](../contract.md)과 [기본 설정](../../../configs/detection.toml)을 기준으로 전체 프레임의 predict 호출, 원본 좌표 처리와 예외 전달을 개발할 수 있다. 미병합이면 이 PR의 실제 코드 기준으로 의존성을 확인한다.
 2. 프로젝트 클래스 반환에는 데이터 구축 담당자의 data.yaml·버전·COCO 대응표와 탑승자 라벨 기준이 필요하다. 확인한 dev, 이슈, 팀 회의록과 API 명세에서 승인된 번호표나 호출 예시는 찾지 못했다. GitHub Wiki는 접근할 수 없었다.
-3. 통합 프로그램 담당자와 원본 좌표 및 호출 예시를 확인한다. 이미지·영상 추론, 성능 평가와 학습은 이번 검증에 포함되지 않았다. 팀의 규격 확인과 Colab 로그가 남아 있어 이슈는 열린 상태로 인계한다.
+3. 통합 프로그램 담당자와 원본 좌표 및 호출 예시를 확인한다. 이미지·영상 추론, 성능 평가와 학습은 이번 검증에 포함되지 않았다. 팀의 클래스·통합 규격 확인이 남아 있어 이슈는 열린 상태로 인계한다.
