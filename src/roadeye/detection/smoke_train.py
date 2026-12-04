@@ -2,19 +2,70 @@
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import platform
+import shutil
 import time
+from collections import Counter
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import torch
 import ultralytics
 from ultralytics import YOLO
 from ultralytics.utils import YAML
 
+from .checkpoint import verified_checkpoint
 from .config import load_config
-from .dataset_intake import RELEASE_VERSION, sha256
+from .dataset_intake import (
+    MANIFEST_SHA256,
+    RELEASE_VERSION,
+    csv_rows,
+    dataset_yaml,
+    sha256,
+)
+
+
+def prepare_training_data(
+    root: Path, report: dict, project_names: list[str], snapshot: Path
+) -> tuple[dict, dict[str, int]]:
+    """고정 manifest에서 학습에 쓸 파일만 복사하고 복사본의 해시를 확인한다."""
+    manifest = (root / "manifest.csv").read_bytes()
+    if hashlib.sha256(manifest).hexdigest() != MANIFEST_SHA256:
+        raise ValueError("manifest differs from the fixed v1.1 export")
+
+    names = {str(i): name for i, name in enumerate(project_names)}
+    data = dataset_yaml(root, names)
+    rows = csv_rows(manifest)
+    counts = Counter(row["split"] for row in rows)
+    if (
+        report["release"] != RELEASE_VERSION
+        or report["errors"] != []
+        or report["manifest_sha256"] != MANIFEST_SHA256
+        or report["image_counts"] != counts
+        or report["dataset_yaml"] != {**data, "names": names}
+    ):
+        raise ValueError("intake report and training inputs do not match")
+
+    training_counts = {split: counts[split] for split in ("train", "val")}
+    for split in training_counts:
+        for directory in ("images", "labels"):
+            (snapshot / directory / split).mkdir(parents=True)
+    for row in rows:
+        if row["split"] not in training_counts:
+            continue
+        for filename, checksum in (
+            (row["exported_image"], row["sha256"]),
+            (row["exported_label"], row["exported_label_sha256"]),
+        ):
+            target = snapshot / filename
+            shutil.copyfile(root / filename, target)
+            if sha256(target) != checksum:
+                raise ValueError(f"training input checksum mismatch: {filename}")
+
+    return data, training_counts
 
 
 def main() -> None:
@@ -43,52 +94,56 @@ def main() -> None:
     config = load_config(args.config)
     if config.model_kind != "coco" or config.weights.name != "yolo11n.pt":
         parser.error("use the original COCO yolo11n.pt configuration")
-    if sha256(config.weights) != config.weights_sha256:
-        parser.error("initial weights checksum mismatch")
+    if config.mapping is None or config.mapping.version != RELEASE_VERSION:
+        parser.error("use the approved v1.1 class mapping")
 
-    report = json.loads(args.intake.read_bytes())
-    data = report["dataset_yaml"]
-    root = args.dataset.resolve()
-    if (
-        report["release"] != RELEASE_VERSION
-        or report["errors"]
-        or Path(data["path"]) != root
-        or report["manifest_sha256"] != sha256(root / "manifest.csv")
-        or report["image_counts"] != {"train": 1960, "val": 520, "test": 520}
-        or config.mapping is None
-        or config.mapping.version != RELEASE_VERSION
-        or list(data["names"].values()) != config.mapping.project_names
-    ):
-        parser.error("intake report and training inputs do not match")
-    data["names"] = {int(key): value for key, value in data["names"].items()}
+    intake_bytes = args.intake.read_bytes()
+    report = json.loads(intake_bytes)
     output = args.output.resolve()
-    output.mkdir(parents=True, exist_ok=False)
-    runtime_yaml = output / "data.yaml"
-    YAML.save(runtime_yaml, data)
-    (output / "intake.json").write_bytes(args.intake.read_bytes())
-
-    start = time.monotonic()
-    model = YOLO(str(config.weights), task="detect")
+    output.parent.mkdir(parents=True, exist_ok=True)
     # macOS spawn workers cannot safely import the -m module as a script.
     workers = args.workers if args.device == "cuda:0" else 0
-    model.train(
-        data=str(runtime_yaml),
-        device=args.device,
-        epochs=args.epochs,
-        imgsz=config.imgsz,
-        batch=args.batch,
-        workers=workers,
-        seed=0,
-        deterministic=True,
-        cache=False,
-        val=True,
-        split="val",
-        plots=False,
-        save=True,
-        project=str(output),
-        name="train",
-        exist_ok=False,
-    )
+    with (
+        TemporaryDirectory(dir=output.parent, prefix="roadeye-train-") as directory,
+        verified_checkpoint(config.weights, config.weights_sha256) as checkpoint,
+    ):
+        snapshot = Path(directory)
+        data, image_counts = prepare_training_data(
+            args.dataset.resolve(), report, config.mapping.project_names, snapshot
+        )
+        output.mkdir(exist_ok=False)
+        YAML.save(output / "data.yaml", data)
+        runtime_yaml = snapshot / "data.yaml"
+        YAML.save(
+            runtime_yaml,
+            {
+                "path": str(snapshot),
+                "train": data["train"],
+                "val": data["val"],
+                "names": data["names"],
+            },
+        )
+        (output / "intake.json").write_bytes(intake_bytes)
+        start = time.monotonic()
+        model = YOLO(str(checkpoint), task="detect")
+        model.train(
+            data=str(runtime_yaml),
+            device=args.device,
+            epochs=args.epochs,
+            imgsz=config.imgsz,
+            batch=args.batch,
+            workers=workers,
+            seed=0,
+            deterministic=True,
+            cache=False,
+            val=True,
+            split="val",
+            plots=False,
+            save=True,
+            project=str(output),
+            name="train",
+            exist_ok=False,
+        )
 
     train = output / "train"
     with (train / "results.csv").open(newline="", encoding="utf-8") as stream:
@@ -118,9 +173,7 @@ def main() -> None:
             "batch": args.batch,
             "workers": workers,
             "seed": 0,
-            "images": {
-                split: report["image_counts"][split] for split in ("train", "val")
-            },
+            "images": image_counts,
         },
         "elapsed_seconds": round(time.monotonic() - start, 2),
         "last_epoch_val_metrics": metrics,
@@ -130,6 +183,7 @@ def main() -> None:
     }
     path = output / "run.json"
     path.write_text(json.dumps(result, indent=2) + "\n")
+    print("best.pt SHA-256:", result["checkpoint_sha256"]["best.pt"])
     print(path)
 
 

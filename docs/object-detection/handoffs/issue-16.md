@@ -17,7 +17,7 @@
 
 ## Mac에서 재현하기
 
-[README의 개발 환경과 공식 `yolo11n.pt`](../../../README.md#객체-탐지-개발-환경)를 준비한다. `ROADEYE_DATASET`은 생성 데이터가 들어 있는 Mac 작업 사본이다. 전달 ZIP만 받은 경우 ZIP의 `reports/ROLE2_HANDOFF_V1_1.md`에 있는 8개 원본 위치와 생성 명령을 이용한다. `ROADEYE_HANDOFF_ZIP`은 원본 전달 ZIP이다. 학습에서 Ultralytics가 작업 사본의 라벨 캐시를 생성한다.
+[README의 개발 환경과 공식 `yolo11n.pt`](../../../README.md#객체-탐지-개발-환경)를 준비한다. `ROADEYE_DATASET`은 생성 데이터가 들어 있는 Mac 작업 사본이다. 전달 ZIP만 받은 경우 ZIP의 `reports/ROLE2_HANDOFF_V1_1.md`에 있는 8개 원본 위치와 생성 명령을 이용한다. `ROADEYE_HANDOFF_ZIP`은 원본 전달 ZIP이다. 학습 명령은 고정 manifest의 train·val PNG와 TXT만 임시 폴더에 복사하고 각 복사본의 SHA-256을 확인한다. 출력 디스크에는 이 복사본을 둘 공간이 필요하다. 결과 폴더의 `data.yaml`에는 재현용 작업 사본 경로가 남는다. 임시 복사본과 라벨 캐시는 학습이 끝나면 정리된다.
 
 ```bash
 export ROADEYE_DATASET=/path/to/road_objects_v1_1
@@ -39,10 +39,18 @@ python -u -m roadeye.detection.smoke_train \
 
 기본값 `--epochs 1`은 연결 점검용이다. 재실행할 때 새 출력 폴더를 사용한다. 학습과 검증은 고정 train·val로 실행하며 test는 인수 검사에서만 읽는다.
 
-아래 코드는 학습 결과의 SHA-256으로 `best.pt`를 확인한 뒤, #15 `ObjectDetector`를 CPU와 MPS에서 각각 실행한다.
+Mac에서 방금 학습했다면 다음 경로를 사용한다. Colab 결과를 가져왔다면 압축을 푼 폴더의 `smoke/`를 지정한다.
 
 ```bash
 export ROADEYE_CHECKPOINT_RUN="$ROADEYE_RUN/smoke"
+```
+
+아래 입력란에 학습 터미널이나 Colab 셀에서 따로 기록한 `best.pt` SHA-256을 붙여 넣는다. 이슈 #16에 기록된 Colab 실행을 확인할 때는 저장소 실행 기록의 `colab.checkpoint_sha256["best.pt"]` 값을 사용한다. 예제는 이 값을 실행 보고서와 대조하고, 같은 값으로 실제 체크포인트를 검증한 뒤 CPU와 MPS에서 추론한다. [이슈 #16 실행 기록](logs/issue-16-colab.json)
+
+```bash
+printf '학습 시 기록한 best.pt SHA-256을 입력하세요: '
+read -r ROADEYE_BEST_SHA256
+export ROADEYE_BEST_SHA256
 python - <<'PY'
 import json
 import os
@@ -65,7 +73,11 @@ if frame is None:
 original = frame.copy()
 height, width = frame.shape[:2]
 
-digest = json.loads((run / "run.json").read_bytes())["checkpoint_sha256"]["best.pt"]
+digest = os.environ["ROADEYE_BEST_SHA256"].strip().lower()
+if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+    raise ValueError("expected a separately recorded SHA-256 for best.pt")
+if json.loads((run / "run.json").read_bytes())["checkpoint_sha256"]["best.pt"] != digest:
+    raise ValueError("run.json differs from the separately recorded best.pt SHA-256")
 base = load_config(Path("configs/detection.toml"))
 assert base.mapping is not None
 mapping = replace(base.mapping, coco_to_project={})
@@ -124,7 +136,7 @@ COPYFILE_DISABLE=1 tar --exclude "*.cache" --exclude ".DS_Store" \
 shasum -a 256 "$bundle/RoadEye-issue16-input.tar"
 ```
 
-내 드라이브에 TAR를 올리고 [Colab 노트북](../../../notebooks/issue-16-colab.ipynb)을 GPU 런타임에서 연다. 첫 셀의 `ARCHIVE_SHA256`에 Mac에서 출력한 값을 넣고 셀을 실행한다. 학습을 다시 시작할 때는 첫 셀부터 실행해 새 결과 폴더를 만든다. Colab이 파일 검사와 학습을 마치면 내 드라이브의 `RoadEye-issue16-results/`에 결과와 다운로드용 ZIP을 보관한다. 결과 ZIP을 Mac에서 풀고, 위 Mac 추론 예제의 `ROADEYE_CHECKPOINT_RUN`에 압축 해제 경로의 `smoke/`를 지정한다.
+내 드라이브에 TAR를 올리고 [Colab 노트북](../../../notebooks/issue-16-colab.ipynb)을 GPU 런타임에서 연다. 첫 셀의 `ARCHIVE_SHA256`에 Mac에서 출력한 값을 넣고 셀을 실행한다. 학습을 다시 시작할 때는 첫 셀부터 실행해 새 결과 폴더를 만든다. Colab이 파일 검사와 학습을 마치면 내 드라이브의 `RoadEye-issue16-results/`에 결과와 다운로드용 ZIP을 보관한다. 다운로드하기 전에 Colab 학습 셀이 출력한 `best.pt` SHA-256을 따로 기록한다. 결과 ZIP을 Mac에서 풀고, 위 Mac 추론 예제의 `ROADEYE_CHECKPOINT_RUN`에 압축 해제 경로의 `smoke/`를 지정한다.
 
 ## 후속 작업
 
