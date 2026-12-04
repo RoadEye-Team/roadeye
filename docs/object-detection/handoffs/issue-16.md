@@ -1,6 +1,6 @@
 # 이슈 16 · 데이터 인수와 예비 학습
 
-`aihub597-road-objects-v1.1`의 PNG·YOLO TXT 3,000쌍을 인수 검사했다. Mac MPS에서 YOLO11n을 2 epoch 학습하고 새 체크포인트를 #15 탐지 함수로 확인했다. v1.1은 Mac에서 사용한다. [이슈 #16](https://github.com/RoadEye-Team/roadeye/issues/16) · [탐지 계약](../contract.md) · [탐지 함수 인수인계](issue-15.md)
+`aihub597-road-objects-v1.1`의 PNG·YOLO TXT 3,000쌍을 인수 검사했다. Colab Tesla T4에서 YOLO11n을 2 epoch 학습했다. 내려받은 `best.pt`를 #15 탐지 함수에 연결해 Mac CPU·MPS 추론을 확인했다. [이슈 #16](https://github.com/RoadEye-Team/roadeye/issues/16) · [탐지 계약](../contract.md) · [탐지 함수 인수인계](issue-15.md)
 
 ## 데이터 인수 결과
 
@@ -89,15 +89,44 @@ print(json.dumps(result, indent=2, ensure_ascii=False))
 PY
 ```
 
-## 예비학습 기록
+## Mac 예비학습 기록
 
 Mac M4 Pro, Python 3.13.7, PyTorch 2.15.0, Ultralytics 8.4.226에서 2 epoch에 213.99초가 걸렸다. 입력 크기는 640, 배치 8, seed 0이었다. 마지막 epoch 검증에서 precision 0.52168, recall 0.43011, mAP50 0.39246, mAP50–95 0.22327이었다. 1280×720 train 표본 `aihub597__bb_1_171001_two-wheeled-vehicle_198_156__133`에서 새 `best.pt`로 추론했고, CPU와 MPS에서 각각 차량 4개와 이륜차 2개가 반환됐다. 클래스 ID·이름, 원본 픽셀 박스 경계, 입력 배열 보존도 확인했다. 예비학습 결과는 학습 연결 검증에 사용한다.
 
 실행 기록은 Mac의 `runs/issue-16/`에 보관한다. `source-validation.log`는 원본 대조, `intake/intake.json`은 인수 결과와 사용 영상 ID, `train-overlays.jpg`는 train 박스 검수, `mps-epoch2/run.json`은 환경·조건·시간과 체크포인트 해시, `mps-epoch2/train/`은 Ultralytics 설정·검증 CSV·가중치, `mac-inference.json`은 CPU·MPS 추론 결과다.
 
-## Colab과 후속 작업
+## Colab 예비학습 결과
 
-Colab에서 Tesla T4, PyTorch 2.14.1+cu130 및 CUDA 13.0을 확인했다. v1.1 데이터는 Mac에서 사용하므로 Colab의 데이터 인수·학습과 Colab 체크포인트의 Mac 추론은 미실행이다. [Colab 환경 준비 노트북 원본](../../../notebooks/issue-16-colab.ipynb)
+Tesla T4, CUDA 13.0, Python 3.13.16, PyTorch 2.14.1+cu130, Ultralytics 8.4.226에서 train 1,960장과 val 520장으로 2 epoch를 실행했다. 입력 크기 640, 배치 8, seed 0에서 264.64초가 걸렸다. 2 epoch의 검증 precision은 0.53329, recall은 0.39909, mAP50은 0.39320, mAP50–95는 0.22318이었다. test 520장은 무결성 검사에만 사용했다.
+
+Colab에서 저장한 `best.pt`와 `last.pt`는 Mac에서 SHA-256을 대조했다. `best.pt`로 1280×720 train 표본 `aihub597__bb_1_171001_two-wheeled-vehicle_198_156__133`을 처리했으며 CPU·MPS 각각 차량 4개와 보행자 4개를 반환했다. 반환 클래스와 원본 픽셀 박스 경계, 입력 배열 보존을 확인했다. 이 실행의 탐지 수는 체크포인트 연결 확인에 사용한다. [학습 설정·가중치 해시·검사 결과](logs/issue-16-colab.json)
+
+결과 폴더는 비공개 내 드라이브의 `RoadEye-issue16-results/20261204T080355Z/`와 Mac의 `runs/issue-16/colab-20261204T080355Z/`다. `train.log`, `intake.json`, `smoke/run.json`, `smoke/train/{args.yaml,results.csv,weights}`가 들어 있다. Mac 폴더에는 `mac-inference.json`도 들어 있다. 인수 검사의 파일 오류는 0건으로 보고할 정정 항목이 없었다.
+
+## Colab에서 재현하기
+
+Mac에서 위 환경 변수와 가중치를 준비한 뒤, 검수한 데이터의 작업 사본과 현재 커밋을 묶는다. 이 명령은 데이터 폴더명을 `road_objects_v1_1`로 전제한다.
+
+```bash
+bundle=$(mktemp -d)
+dataset_parent=$(cd "$(dirname "$ROADEYE_DATASET")" && pwd)
+git archive --format=tar HEAD > "$bundle/roadeye-issue-16-source.tar"
+git rev-parse HEAD > "$bundle/source_revision.txt"
+cp "$ROADEYE_HANDOFF_ZIP" "$bundle/role1_data_release_v1_1.zip"
+cp weights/yolo11n.pt "$bundle/yolo11n.pt"
+COPYFILE_DISABLE=1 tar --exclude "*.cache" --exclude ".DS_Store" \
+  -cf "$bundle/RoadEye-issue16-input.tar" \
+  -C "$bundle" roadeye-issue-16-source.tar source_revision.txt \
+  role1_data_release_v1_1.zip yolo11n.pt \
+  -C "$dataset_parent" \
+  road_objects_v1_1/images road_objects_v1_1/labels \
+  road_objects_v1_1/{manifest.csv,data.yaml,release_spec.json,classes.json,scene_groups.json}
+shasum -a 256 "$bundle/RoadEye-issue16-input.tar"
+```
+
+내 드라이브에 TAR를 올리고 [Colab 노트북](../../../notebooks/issue-16-colab.ipynb)을 GPU 런타임에서 연다. 첫 셀의 `ARCHIVE_SHA256`에 Mac에서 출력한 값을 넣고 셀을 실행한다. Colab이 파일 검사와 학습을 마치면 내 드라이브의 `RoadEye-issue16-results/`에 결과와 다운로드용 ZIP을 보관한다. 결과 ZIP을 Mac에서 풀고, 위 Mac 추론 예제의 `ROADEYE_CHECKPOINT_RUN`에 압축 해제 경로의 `smoke/`를 지정한다.
+
+## 후속 작업
 
 - #17은 같은 고정 분리와 `sample_id`를 사용한다. 공통 평가기의 기준과 경로를 데이터 구축·평가 담당자에게 인수한다. COCO person과 프로젝트 pedestrian, 자전거·이륜차에 탑승자가 포함되는 범위의 차이를 기록한다.
 - #18은 공식 `yolo11n.pt`에서 본학습을 시작한다. 희소 클래스는 val과 test에서 4~5개 장면에 의존한다. 배경만 있는 이미지에 대한 도로 오경보율은 별도 검증이 필요하다.
