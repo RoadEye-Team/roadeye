@@ -13,13 +13,13 @@
 
 ## 평가 재현
 
-보고서의 B0 표를 검증한 버전은 PR #25의 `aaa87696929287ebcdfce8bdc275c4df34185979`이다. 아래 명령으로 같은 커밋을 받은 뒤 README의 가상환경 설치와 공식 가중치 다운로드를 실행한다. 공식 `yolo11n.pt`와 패키지에 들어 있는 `bus.jpg`로 탐지 함수만 확인할 때는 팀 데이터가 필요하지 않다. [환경 설치·가중치 해시](../../../README.md#객체-탐지-개발-환경) · [이미지 예제](issue-15.md#바로-실행하기)
+아래 명령으로 PR #25의 평가 코드를 받은 뒤 README의 가상환경 설치와 공식 가중치 다운로드를 실행한다. 보고서의 B0 표를 최초 재현한 커밋은 `aaa87696929287ebcdfce8bdc275c4df34185979`이다. 공식 `yolo11n.pt`와 패키지에 들어 있는 `bus.jpg`로 탐지 함수만 확인할 때는 팀 데이터가 필요하지 않다. [환경 설치·가중치 해시](../../../README.md#객체-탐지-개발-환경) · [이미지 예제](issue-15.md#바로-실행하기)
 
 ```bash
 git clone https://github.com/RoadEye-Team/roadeye.git
 cd roadeye
 git fetch origin refs/pull/25/head
-git switch --detach aaa87696929287ebcdfce8bdc275c4df34185979
+git switch --detach FETCH_HEAD
 ```
 
 전체 표를 재현하려면 데이터 담당자의 `role2_training_dataset_v1_1/road_objects_v1_1`(실물 PNG·TXT·manifest 포함)과 같은 데이터 루트에서 생성한 `intake.json`이 필요하다. 새 위치에 받았다면 명세 전달본 `role1_data_release_v1_1.zip`과 인수 명령으로 보고서를 생성한다. 두 전달 자료는 팀 배포본으로 별도 확보한다. [데이터 취득·인수 명령](issue-16.md#mac에서-재현하기)
@@ -33,11 +33,15 @@ python -m roadeye.detection.evaluate \
   --output runs/issue-17/b0-val
 ```
 
-매 실행은 새 출력 폴더를 사용한다. `image_ids.csv`는 고정 manifest의 데이터 행 번호(1부터)를 `image_id`로 사용해 `sample_id`, 원본 영상, 장면, 조명, PNG/TXT를 연결한다. `predictions.jsonl`은 이미지마다 처리 상태와 원본 픽셀 xyxy 예측을 한 줄씩 저장한다. 빈 검출은 성공과 빈 목록으로 남긴다. 읽기·추론 오류는 해당 ID와 함께 기록하고 실행을 중단한다. `run.json`은 전체 집계가 끝날 때 생성한다.
+평가기는 명령에 지정한 폴더와 같은 위치에 임시 폴더를 만들고 경로를 출력한다. `run.json`까지 저장하면 폴더 이름을 지정한 `--output`으로 바꾼다. 실행이 실패하면 임시 폴더에 남은 로그를 확인하고 같은 명령으로 재시도할 수 있다. 이미 완료한 경로에 다시 실행하려면 새 출력 경로를 지정한다.
+
+`image_ids.csv`는 고정 manifest의 데이터 행 번호(1부터)를 `image_id`로 사용해 `sample_id`, 원본 영상, 장면, 조명, PNG/TXT를 연결한다. `predictions.jsonl`은 이미지마다 처리 상태와 원본 픽셀 xyxy 예측을 한 줄씩 저장한다. 빈 검출은 성공과 빈 목록으로 남긴다. 읽기·추론 오류는 해당 ID와 함께 기록하고 실행을 중단한다.
 
 `ground_truth.coco.json`과 `predictions.coco.json`은 표준 COCO bbox 입력이다. `metrics.json`과 `metrics.csv`에는 분모와 클래스별 결과가 있다. 원시 결과는 위 출력 폴더에 보관하며 같은 명령으로 재생성할 수 있다. 이번 실행의 AP 점수 하한에서 예측은 85,658개였고, 운영점에서는 2,311개였다. 원시 예측 520행의 ID와 저장한 COCO 파일로 재계산한 표준 `COCOeval.summarize()`의 두 mAP를 대조했다.
 
 ### 보고서와 실행 출력 대조
+
+기본 명령은 지표와 진단 수치를 저장한다. 보고서용 PR 곡선과 주간·야간 오류 JPEG도 필요하면 실행할 때 `--figures`를 추가한다. 아래 혼동행렬 그림의 원본 수치는 `confusion.csv`다.
 
 | 보고서 항목 | 생성 파일 · 확인할 값 |
 | --- | --- |
@@ -72,5 +76,5 @@ python -m roadeye.detection.evaluate \
 
 - **모델 학습·선택**. 이슈 18은 공식 B0와 인수된 train/val로 본학습을 시작할 수 있다. 이슈 19에서는 `configs/detection.toml`을 복사해 `model_kind="finetuned"`, 가중치 경로와 학습 시 기록한 SHA-256을 지정하고 `[mapping.coco_to_project]` 테이블을 제거한다. 프로젝트 names와 순서는 유지한다. 위 명령에서 `--config`와 `--output`만 바꿔 val을 비교한다. 이슈 16의 Colab 예비학습 체크포인트는 위 야간 표본 한 장에서 어댑터 연결을 확인했다.
 - **최종 시험**. 이슈 21은 모델과 운영점을 검증분에서 고정한 뒤 B0와 선택 모델에 같은 평가 정의와 `--split test`를 적용하고 모델별 결과 폴더를 지정한다. 이슈 17에서 실행한 성능 평가는 검증분에 한정한다.
-- **데이터 구축**. 탐지 담당자가 평가 라이브러리 연결과 성능 측정을 맡고, 데이터 담당자는 위 CSV와 조건을 팀 결과에 취합할 수 있다. 이미지 키는 `sample_id`다. PNG 순번과 MP4 프레임 간 시간 정렬은 미검증이다.
+- **데이터 구축**. 데이터 담당자는 최종 출력 폴더의 `run.json`에서 데이터 버전·분할·처리 이미지 수를 확인하고 같은 폴더의 `metrics.csv`를 팀 결과에 취합한다. 이번 B0 기준은 v1.1 검증분 520장이다. 이미지 키는 `sample_id`다. PNG 순번과 MP4 프레임 간 시간 정렬은 미검증이다.
 - **첫 영상 통합**. B0 호출에는 원본 BGR 한 장이 필요하다. 반환 클래스는 vehicle/pedestrian/motorcycle/bicycle, 박스와 경로는 같은 원본 픽셀 기준이다. 호출자가 파일명 `video_id`, 0 시작 `frame_index`, 영상 시작부터 경과한 `timestamp_ms`를 붙인다. 실제 통합 JSON, 시각 취득 방식과 상대 팀의 재현·수령은 공동 실행에서 확인한다. [탐지 호출과 실제 출력 예](issue-15.md) · [프레임 계약](../contract.md#통합-프레임-규격)

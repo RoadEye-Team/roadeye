@@ -11,9 +11,9 @@ from collections import defaultdict
 from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
+from tempfile import mkdtemp
 
 import cv2
-from matplotlib.figure import Figure
 
 from .config import load_config
 from .dataset_intake import (
@@ -116,8 +116,9 @@ def collect_predictions(root, rows, images, names, detector, floor, output):
     return annotations, predictions
 
 
-def save_diagnostics(output, dataset, gt, diagnostics, errors):
-    write_json(output / "diagnostics.json", diagnostics)
+def save_figures(output, dataset, rows, names, gt, diagnostics, errors):
+    from matplotlib.figure import Figure
+
     figure = Figure(figsize=(6, 5), layout="constrained")
     axes = figure.subplots()
     for name, precision in diagnostics["pr50"].items():
@@ -133,16 +134,6 @@ def save_diagnostics(output, dataset, gt, diagnostics, errors):
         axes.legend()
     figure.savefig(output / "pr50.png", dpi=140)
 
-    labels = diagnostics["labels"]
-    matrix = diagnostics["confusion_gt_by_prediction"]
-    write_csv(
-        output / "confusion.csv",
-        [
-            {"ground_truth": name, **dict(zip(labels, row, strict=True))}
-            for name, row in zip(labels, matrix, strict=True)
-        ],
-    )
-
     by_image = defaultdict(list)
     for image_id, outcome, ann in errors:
         by_image[image_id].append((outcome, ann))
@@ -153,9 +144,7 @@ def save_diagnostics(output, dataset, gt, diagnostics, errors):
         if light in sampled_light:
             continue
         sampled_light.add(light)
-        frame = cv2.imread(str(dataset / image["file_name"]))
-        if frame is None:
-            raise OSError(f"cannot render {image['sample_id']}")
+        frame, _ = read_sample(dataset, rows[image_id - 1], names)
         for outcome, ann in by_image[image_id]:
             x, y, w, h = ann["bbox"]
             color = (60, 60, 240) if outcome == "fp" else (0, 220, 240)
@@ -202,6 +191,11 @@ def main() -> None:
     parser.add_argument("--split", choices=("val", "test"), default="val")
     parser.add_argument("--ap-conf", type=float, default=0.001)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--figures",
+        action="store_true",
+        help="PR 곡선과 조명별 오류 사례 이미지를 저장한다.",
+    )
     args = parser.parse_args()
     config = load_config(args.config)
     if not config.mapping or config.mapping.version != RELEASE_VERSION:
@@ -216,9 +210,14 @@ def main() -> None:
     categories = [
         {"id": cid, "name": name} for cid, name in sorted(data["names"].items())
     ]
+    if args.output.exists():
+        raise FileExistsError(f"output already exists: {args.output}")
     model = ObjectDetector(config)
-    output = args.output
-    output.mkdir(parents=True, exist_ok=False)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    output = Path(
+        mkdtemp(prefix=f".{args.output.name}.partial-", dir=args.output.parent)
+    )
+    print(f"Working directory: {output}", file=sys.stderr)
     write_csv(
         output / "image_ids.csv",
         [
@@ -232,14 +231,37 @@ def main() -> None:
     gt = coco_index(images, categories, annotations)
     write_json(output / "ground_truth.coco.json", gt.dataset)
     write_json(output / "predictions.coco.json", predictions)
-    metrics, diagnostics, errors = evaluate_split(gt, predictions, config.conf)
+    metrics, diagnostics, errors = evaluate_split(
+        gt, predictions, config.conf, collect_errors=args.figures
+    )
     totals = {str(c["class_id"]): c["gt"] for c in metrics["all"]["classes"]}
     if (
         totals != report["class_box_counts"][args.split]
         or metrics["all"]["scenes"] != report["scene_counts"][args.split]
     ):
         raise ValueError("GT or scene counts differ from intake")
-    save_diagnostics(output, args.dataset, gt, diagnostics, errors)
+    write_json(output / "diagnostics.json", diagnostics)
+    labels = diagnostics["labels"]
+    write_csv(
+        output / "confusion.csv",
+        [
+            {"ground_truth": name, **dict(zip(labels, row, strict=True))}
+            for name, row in zip(
+                labels, diagnostics["confusion_gt_by_prediction"], strict=True
+            )
+        ],
+    )
+    packages = [
+        "ultralytics",
+        "torch",
+        "torchvision",
+        "opencv-python",
+        "numpy",
+        "pycocotools",
+    ]
+    if args.figures:
+        save_figures(output, args.dataset, rows, names, gt, diagnostics, errors)
+        packages.append("matplotlib")
     write_json(output / "metrics.json", metrics)
     write_csv(
         output / "metrics.csv",
@@ -268,18 +290,7 @@ def main() -> None:
             "config": {**asdict(config), "weights": config.weights.name},
             "platform": platform.platform(),
             "python": platform.python_version(),
-            "packages": {
-                p: version(p)
-                for p in (
-                    "ultralytics",
-                    "torch",
-                    "torchvision",
-                    "opencv-python",
-                    "numpy",
-                    "pycocotools",
-                    "matplotlib",
-                )
-            },
+            "packages": {p: version(p) for p in packages},
             "evaluation": {
                 "ap_conf": args.ap_conf,
                 "precision": "FP32",
@@ -295,7 +306,8 @@ def main() -> None:
             "predictions_sha256": sha256(output / "predictions.jsonl"),
         },
     )
-    print(output / "run.json")
+    output.rename(args.output)
+    print(args.output / "run.json")
 
 
 if __name__ == "__main__":

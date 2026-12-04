@@ -75,7 +75,11 @@ def operating_matches(evaluator: COCOeval):
 
 
 def evaluate_split(
-    gt: COCO, detections: list[dict], operating_conf: float
+    gt: COCO,
+    detections: list[dict],
+    operating_conf: float,
+    *,
+    collect_errors: bool = True,
 ) -> tuple[dict, dict, list]:
     """전체·조명별 AP, 운영점 집계 및 진단용 PR/혼동행렬/오류 박스를 만든다."""
     dt = result_index(gt, detections)
@@ -88,7 +92,7 @@ def evaluate_split(
         annotation = gt.anns[gt_id] if gt_id else op.anns[dt_id]
         outcome = "tp" if gt_id and dt_id else ("fp" if dt_id else "fn")
         counts[image_id, annotation["category_id"], outcome] += 1
-        if outcome != "tp":
+        if collect_errors and outcome != "tp":
             errors.append((image_id, outcome, annotation))
 
     groups = {"all": ids}

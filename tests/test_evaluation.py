@@ -2,9 +2,12 @@ import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
+
+import cv2
+import numpy as np
 
 from roadeye.detection import evaluate
 from roadeye.detection.evaluation import coco_index, evaluate_split
@@ -166,4 +169,91 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(
             records[1],
             {"image_id": 3, "sample_id": "b", "status": "error", "error": "bad PNG"},
+        )
+
+
+class EvaluationOutputTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(redirect_stdout(io.StringIO()))
+        self.enterContext(redirect_stderr(io.StringIO()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.output = root / "val"
+        row = manifest_row("sample")
+        png, label = root / row["exported_image"], root / row["exported_label"]
+        png.parent.mkdir(parents=True)
+        label.parent.mkdir(parents=True)
+        cv2.imwrite(str(png), np.zeros((100, 200, 3), dtype=np.uint8))
+        label.write_text("0 0.5 0.5 0.5 0.5\n")
+        row.update(
+            sha256=evaluate.sha256(png),
+            exported_label_sha256=evaluate.sha256(label),
+            exported_boxes="1",
+        )
+        intake = root / "intake.json"
+        intake.write_text(
+            json.dumps(
+                {
+                    "manifest_sha256": "fixture",
+                    "class_box_counts": {"val": {"0": 1, "1": 0, "2": 0, "3": 0}},
+                    "scene_counts": {"val": 1},
+                }
+            )
+        )
+        self.enterContext(
+            patch.object(
+                evaluate,
+                "verified_manifest",
+                return_value=({"names": dict(enumerate(NAMES))}, [row]),
+            )
+        )
+        self.enterContext(
+            patch.object(evaluate, "ObjectDetector")
+        ).return_value.detect.return_value = []
+        self.argv = [
+            "evaluate",
+            "--dataset",
+            str(root),
+            "--intake",
+            str(intake),
+            "--config",
+            str(Path(__file__).resolve().parents[1] / "configs/detection.toml"),
+            "--output",
+            str(self.output),
+        ]
+
+    def test_failed_final_record_keeps_partial_run_and_allows_retry(self):
+        self.enterContext(patch("sys.argv", self.argv))
+        with (
+            patch.object(
+                evaluate, "code_version", side_effect=OSError("cannot record version")
+            ),
+            self.assertRaisesRegex(OSError, "cannot record version"),
+        ):
+            evaluate.main()
+        self.assertFalse(self.output.exists())
+        (partial,) = self.output.parent.glob(".val.partial-*")
+        self.assertTrue((partial / "predictions.jsonl").is_file())
+        self.assertFalse((partial / "run.json").exists())
+
+        evaluate.main()
+        self.assertEqual(
+            json.loads((self.output / "run.json").read_text())["processed"], 1
+        )
+        self.assertTrue((self.output / "metrics.csv").is_file())
+        self.assertFalse((self.output / "pr50.png").exists())
+        self.assertEqual(list(self.output.glob("error-*.jpg")), [])
+        with self.assertRaises(FileExistsError):
+            evaluate.main()
+
+    def test_report_figures_use_the_same_verified_reader_as_inference(self):
+        self.enterContext(patch("sys.argv", [*self.argv, "--figures"]))
+        reader = self.enterContext(
+            patch.object(evaluate, "read_sample", wraps=evaluate.read_sample)
+        )
+        evaluate.main()
+        self.assertEqual(reader.call_count, 2)
+        self.assertEqual(*reader.call_args_list)
+        self.assertTrue((self.output / "pr50.png").is_file())
+        self.assertEqual(
+            cv2.imread(str(self.output / "error-day-sample.jpg")).shape, (100, 200, 3)
         )

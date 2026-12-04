@@ -108,11 +108,6 @@ def verified_manifest(
     return data, rows
 
 
-def label_boxes(path: Path, classes: dict[str, str]) -> list[YoloBox]:
-    """YOLO 라벨을 읽고 유한 좌표와 정규화된 박스 범위를 검증한다."""
-    return _parse_boxes(path.name, path.read_bytes(), classes)
-
-
 def _parse_boxes(name: str, content: bytes, classes: dict[str, str]) -> list[YoloBox]:
     boxes = []
     for number, line in enumerate(content.decode("utf-8").splitlines(), 1):
@@ -164,13 +159,6 @@ def read_sample(
     return frame, boxes
 
 
-def check_sample(
-    root: Path, row: dict[str, str], classes: dict[str, str]
-) -> list[YoloBox]:
-    _, boxes = read_sample(root, row, classes)
-    return boxes
-
-
 def intake(root: Path, archive: Path) -> dict:
     """검사 결과와 sample_id별 오류를 반환한다. 입력 파일은 수정하지 않는다."""
     spec, selection, classes, reference = read_release(archive)
@@ -214,7 +202,7 @@ def intake(root: Path, archive: Path) -> dict:
             video_ids[split].add(row["source_video_id"])
             scene_ids[split].add(row["scene_group"])
             files.update((row["exported_image"], row["exported_label"]))
-            boxes = check_sample(root, row, names)
+            _, boxes = read_sample(root, row, names)
             image_counts[split] += 1
             box_counts[split].update(box[0] for box in boxes)
         except (OSError, ValueError, KeyError, cv2.error) as error:
@@ -272,12 +260,9 @@ def draw_train_samples(root: Path, sample_ids: Iterable[str], output: Path) -> N
     for sample_id in sample_ids:
         if sample_id not in train:
             raise ValueError(f"{sample_id}: expected a train sample ID")
-        row = train[sample_id]
-        frame = cv2.imread(str(root / row["exported_image"]), cv2.IMREAD_COLOR)
+        frame, boxes = read_sample(root, train[sample_id], names)
         height, width = frame.shape[:2]
-        for class_id, cx, cy, bw, bh in label_boxes(
-            root / row["exported_label"], names
-        ):
+        for class_id, cx, cy, bw, bh in boxes:
             x1, x2 = (round((cx + sign * bw / 2) * width) for sign in (-1, 1))
             y1, y2 = (round((cy + sign * bh / 2) * height) for sign in (-1, 1))
             color = colors[int(class_id)]
