@@ -136,13 +136,13 @@ class ContractTests(unittest.TestCase):
 
     def test_detection_is_json_serializable(self):
         box = np.array([0, 1.5, 31, 19], dtype=np.float32)
-        record = make_detection(np.int64(2), "sample-c", np.float32(0.75), box)
+        record = make_detection(np.int64(2), "motorcycle", np.float32(0.75), box)
         self.assertEqual(
             json.loads(json.dumps([record], allow_nan=False)),
             [
                 {
                     "class_id": 2,
-                    "class_name": "sample-c",
+                    "class_name": "motorcycle",
                     "confidence": 0.75,
                     "bbox_xyxy": [0, 1.5, 31, 19],
                 }
