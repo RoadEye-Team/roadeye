@@ -1,0 +1,135 @@
+"""학습 장비와 데이터 없이 F1 백업을 확인하고 완료 상태를 복구한다."""
+
+import argparse
+import hashlib
+import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from zipfile import ZipFile
+
+from filelock import FileLock
+
+CHECKPOINTS = tuple(Path("train/weights") / name for name in ("best.pt", "last.pt"))
+RUN_KEYS = (
+    "run_id",
+    "release",
+    "manifest_sha256",
+    "initial_weights_sha256",
+    "training",
+    "classes",
+)
+
+
+def read_record(archive: Path) -> dict:
+    with ZipFile(archive) as bundle:
+        return json.loads(bundle.read("run.json"))
+
+
+def check_run(record: dict, expected: dict) -> None:
+    for key in RUN_KEYS:
+        if record[key] != expected[key]:
+            raise ValueError(f"resume backup differs in {key}")
+
+
+def existing_result(run_root: Path, resume: Path | None) -> Path | None:
+    """공개된 결과를 검증한 뒤 같은 실행의 완료 상태를 복구한다."""
+    finals = list(run_root.glob("*/final.zip"))
+    if not finals:
+        return None
+    if len(finals) != 1:
+        raise ValueError(f"multiple final archives for {run_root.name}: {finals}")
+    final = finals[0]
+    if resume is None:
+        raise ValueError(f"run already finished: {final}")
+    source = read_record(resume)
+    with ZipFile(final) as bundle:
+        record = json.loads(bundle.read("run.json"))
+        check_run(record, source)
+        if (
+            record["run_id"] != run_root.name
+            or record["started_at"] != source["started_at"]
+            or record["status"] not in {"completed", "early_stopped"}
+        ):
+            raise ValueError(f"final archive does not complete this run: {final}")
+        for file in CHECKPOINTS:
+            if (
+                hashlib.sha256(bundle.read(file.as_posix())).hexdigest()
+                != record["checkpoint_sha256"][file.name]
+            ):
+                raise ValueError(f"final checksum mismatch: {file.name}")
+        for file in ("train/results.csv", "train/results.png", "train/args.yaml"):
+            bundle.getinfo(file)
+        corrupt = bundle.testzip()
+        if corrupt:
+            raise ValueError(f"corrupt final archive member: {corrupt}")
+    status = final.with_name("status.json")
+    try:
+        current = json.loads(status.read_bytes())
+    except (FileNotFoundError, UnicodeDecodeError, json.JSONDecodeError):
+        current = None
+    if current != record:
+        write_json(status, record)
+    return final
+
+
+def check_latest(run_root: Path, resume: Path | None) -> None:
+    latest = list(run_root.glob("*/latest.zip"))
+    if resume is None:
+        if latest:
+            raise ValueError(f"run already has a backup; use --resume: {latest}")
+        return
+    if resume.with_name("final.zip").exists():
+        raise ValueError(
+            "use the original --backup-root to recover the published final archive"
+        )
+    source = read_record(resume)
+    if source["run_id"] != run_root.name or source["status"] != "running":
+        raise ValueError("expected a running epoch backup for the requested run ID")
+    for archive in latest:
+        if archive.resolve() == resume.resolve():
+            continue
+        other = read_record(archive)
+        check_run(other, source)
+        if (
+            other["started_at"] != source["started_at"]
+            or other["completed_epochs"] > source["completed_epochs"]
+            or (
+                other["completed_epochs"] == source["completed_epochs"]
+                and other["checkpoint_sha256"] != source["checkpoint_sha256"]
+            )
+        ):
+            raise ValueError(f"stale or conflicting backup; check {archive}")
+
+
+def write_json(path: Path, data: dict) -> None:
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+    temporary.replace(path)
+
+
+@contextmanager
+def checked_run(run_root: Path, resume: Path | None) -> Iterator[Path | None]:
+    """완료 결과와 최신 epoch를 검사하고 작업이 끝날 때까지 실행 잠금을 유지한다."""
+    run_root.mkdir(parents=True, exist_ok=True)
+    with FileLock(run_root / ".writer.lock", timeout=0):
+        final = existing_result(run_root, resume)
+        if final is None:
+            check_latest(run_root, resume)
+        yield final
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backup-root", type=Path, required=True)
+    parser.add_argument("--resume", type=Path, required=True)
+    args = parser.parse_args()
+    run_id = read_record(args.resume)["run_id"]
+    if not run_id or Path(run_id).name != run_id or run_id in (".", ".."):
+        parser.error("invalid run ID in backup")
+    with checked_run(args.backup_root.resolve() / run_id, args.resume) as final:
+        print(json.dumps({"run_id": run_id, "archive": str(final) if final else None}))
+
+
+if __name__ == "__main__":
+    main()

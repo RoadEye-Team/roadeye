@@ -19,7 +19,7 @@ from zipfile import ZipFile
 import cv2
 import torch
 import ultralytics
-from filelock import FileLock, Timeout
+from filelock import Timeout
 from ultralytics import YOLO
 from ultralytics.utils import YAML
 from ultralytics.utils.plotting import plot_results
@@ -28,110 +28,26 @@ from ultralytics.utils.torch_utils import strip_optimizer
 from .checkpoint import verified_checkpoint
 from .config import load_config
 from .dataset_intake import MANIFEST_SHA256, RELEASE_VERSION, csv_rows, sha256
+from .finetune_recovery import (
+    CHECKPOINTS,
+    check_latest,  # noqa: F401 - 기존 복구 API
+    check_run,
+    checked_run,
+    existing_result,  # noqa: F401 - 기존 복구 API
+    read_record,  # noqa: F401 - 기존 복구 API
+    write_json,
+)
 from .model import validate_model_names
 from .smoke_train import prepare_training_data
 
 OFFICIAL_SHA256 = "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
 METRICS = ("precision", "recall", "mAP50", "mAP50-95")
-CHECKPOINTS = tuple(Path("train/weights") / name for name in ("best.pt", "last.pt"))
 RESUME_FILES = (*CHECKPOINTS, Path("train/results.csv"), Path("train/args.yaml"))
-# 인수인계에 고정된 기존 F1 커밋은 추가 학습 없이 후처리할 때만 허용한다.
-ORIGINAL_F1_COMMIT = "e4748b29058dbf0bb7ee5994d0cda91de83e0a86"
-RUN_KEYS = (
-    "run_id",
-    "release",
-    "manifest_sha256",
-    "initial_weights_sha256",
-    "training",
-    "classes",
-)
-
-
-def read_record(archive: Path) -> dict:
-    with ZipFile(archive) as bundle:
-        return json.loads(bundle.read("run.json"))
-
-
-def check_run(record: dict, expected: dict) -> None:
-    for key in RUN_KEYS:
-        if record[key] != expected[key]:
-            raise ValueError(f"resume backup differs in {key}")
-
-
-def existing_result(run_root: Path, resume: Path | None) -> Path | None:
-    """공개된 결과를 검증한 뒤 같은 실행의 완료 상태를 복구한다."""
-    finals = list(run_root.glob("*/final.zip"))
-    if not finals:
-        return None
-    if len(finals) != 1:
-        raise ValueError(f"multiple final archives for {run_root.name}: {finals}")
-    final = finals[0]
-    if resume is None:
-        raise ValueError(f"run already finished: {final}")
-    source = read_record(resume)
-    with ZipFile(final) as bundle:
-        record = json.loads(bundle.read("run.json"))
-        check_run(record, source)
-        if (
-            record["run_id"] != run_root.name
-            or record["started_at"] != source["started_at"]
-            or record["status"] not in {"completed", "early_stopped"}
-        ):
-            raise ValueError(f"final archive does not complete this run: {final}")
-        for file in CHECKPOINTS:
-            if (
-                hashlib.sha256(bundle.read(file.as_posix())).hexdigest()
-                != record["checkpoint_sha256"][file.name]
-            ):
-                raise ValueError(f"final checksum mismatch: {file.name}")
-        for file in ("train/results.csv", "train/results.png", "train/args.yaml"):
-            bundle.getinfo(file)
-        corrupt = bundle.testzip()
-        if corrupt:
-            raise ValueError(f"corrupt final archive member: {corrupt}")
-    status = final.with_name("status.json")
-    try:
-        current = json.loads(status.read_bytes())
-    except (FileNotFoundError, UnicodeDecodeError, json.JSONDecodeError):
-        current = None
-    if current != record:
-        write_json(status, record)
-    return final
-
-
-def check_latest(run_root: Path, resume: Path | None) -> None:
-    latest = list(run_root.glob("*/latest.zip"))
-    if resume is None:
-        if latest:
-            raise ValueError(f"run already has a backup; use --resume: {latest}")
-        return
-    if resume.with_name("final.zip").exists():
-        raise ValueError(
-            "use the original --backup-root to recover the published final archive"
-        )
-    source = read_record(resume)
-    if source["run_id"] != run_root.name or source["status"] != "running":
-        raise ValueError("expected a running epoch backup for the requested run ID")
-    for archive in latest:
-        if archive.resolve() == resume.resolve():
-            continue
-        other = read_record(archive)
-        check_run(other, source)
-        if (
-            other["started_at"] != source["started_at"]
-            or other["completed_epochs"] > source["completed_epochs"]
-            or (
-                other["completed_epochs"] == source["completed_epochs"]
-                and other["checkpoint_sha256"] != source["checkpoint_sha256"]
-            )
-        ):
-            raise ValueError(f"stale or conflicting backup; check {archive}")
-
-
-def write_json(path: Path, data: dict) -> None:
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
-    temporary.replace(path)
+# 두 배포본은 같은 Ultralytics 학습 옵션과 체크포인트 형식을 사용한다.
+COMPATIBLE_F1_COMMITS = {
+    "e4748b29058dbf0bb7ee5994d0cda91de83e0a86",
+    "721c7324292819f736669b73385045be6d3dbf8e",
+}
 
 
 def archive_run(output: Path, archive: Path) -> None:
@@ -176,7 +92,7 @@ def restore_run(archive: Path, output: Path, expected: dict) -> dict:
             or expected["source"]["dirty"]
             or (
                 record["source"] != expected["source"]
-                and record["source"]["commit"] != ORIGINAL_F1_COMMIT
+                and record["source"]["commit"] not in COMPATIBLE_F1_COMMITS
             )
             or not 0 < record["completed_epochs"] <= expected["training"]["epochs"]
         ):
@@ -290,23 +206,18 @@ def main() -> None:
     if backup_root.is_relative_to(output) or output.is_relative_to(backup_root):
         parser.error("output and persistent backup root must be separate")
     run_root = backup_root / output.name
-    run_root.mkdir(parents=True, exist_ok=True)
-    lock = FileLock(run_root / ".writer.lock", timeout=0)
     try:
-        lock.acquire()
-    except Timeout:
+        with checked_run(run_root, args.resume) as final:
+            if final is None:
+                final = run_training(parser, args, output, run_root / uuid4().hex[:12])
+            if args.result_file:
+                with args.result_file.open("x", encoding="utf-8") as receipt:
+                    json.dump({"run_id": run_root.name, "archive": str(final)}, receipt)
+            print(final, flush=True)
+    except Timeout as error:
+        if Path(error.lock_file) != run_root / ".writer.lock":
+            raise
         parser.exit(1, f"Another writer is active for {run_root}.\n")
-    try:
-        final = existing_result(run_root, args.resume)
-        if final is None:
-            check_latest(run_root, args.resume)
-            final = run_training(parser, args, output, run_root / uuid4().hex[:12])
-        if args.result_file:
-            with args.result_file.open("x", encoding="utf-8") as receipt:
-                json.dump({"run_id": run_root.name, "archive": str(final)}, receipt)
-        print(final, flush=True)
-    finally:
-        lock.release()
 
 
 def run_training(parser, args, output: Path, backup: Path) -> Path:
@@ -472,6 +383,7 @@ def run_training(parser, args, output: Path, backup: Path) -> Path:
                     record[key] = saved[key]
                 previous_seconds = saved["elapsed_seconds"]
                 record["started_at"] = saved["started_at"]
+                record["initial_source"] = saved.get("initial_source", saved["source"])
                 record["resumed_from"] = {
                     "archive": args.resume.name,
                     "segment": args.resume.parent.name,
@@ -512,10 +424,6 @@ def run_training(parser, args, output: Path, backup: Path) -> Path:
                     record["environment"] = saved["environment"]
                     metrics = finish_checkpoint(output, launch, record, checkpoint)
                 else:
-                    if record["source"] != saved["source"]:
-                        raise ValueError(
-                            "resuming training requires the same clean revision"
-                        )
                     launch.update(resume=str(last))
             else:
                 launch.update(options)

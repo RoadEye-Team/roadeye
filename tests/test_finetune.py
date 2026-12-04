@@ -1,7 +1,9 @@
 import hashlib
+import io
 import json
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -10,6 +12,7 @@ from zipfile import ZipFile
 from filelock import FileLock
 
 from roadeye.detection import finetune as f
+from roadeye.detection import finetune_recovery as recovery
 
 
 class FinetuneRecoveryTest(unittest.TestCase):
@@ -61,6 +64,50 @@ class FinetuneRecoveryTest(unittest.TestCase):
         self.assertIsNone(f.stopping_status(1, record["training"], 1))
         self.assertEqual(
             f.stopping_status(2, {"epochs": 3, "patience": 1}, 1), "early_stopped"
+        )
+
+    def test_nonterminal_backup_revision_compatibility(self):
+        for commit in f.COMPATIBLE_F1_COMMITS:
+            with self.subTest(commit=commit):
+                latest = self.archive(
+                    "legacy",
+                    "latest.zip",
+                    completed_epochs=1,
+                    source={"commit": commit, "dirty": False},
+                )
+                record = f.restore_run(latest, self.root.parent / "work", self.record)
+                self.assertEqual(record["completed_epochs"], 1)
+        for source in (
+            {"commit": "unknown", "dirty": False},
+            {"commit": next(iter(f.COMPATIBLE_F1_COMMITS)), "dirty": True},
+        ):
+            latest = self.archive(
+                "legacy", "latest.zip", completed_epochs=1, source=source
+            )
+            with self.assertRaisesRegex(ValueError, "incompatible"):
+                f.restore_run(latest, self.root.parent / "work", self.record)
+
+    def test_colab_probe_uses_all_segments_before_requesting_training(self):
+        old = self.archive("first", "latest.zip", completed_epochs=1)
+        args = ["probe", "--backup-root", str(self.root.parent), "--resume", str(old)]
+        with patch.object(sys, "argv", args), redirect_stdout(io.StringIO()) as output:
+            recovery.main()
+            self.assertEqual(
+                json.loads(output.getvalue()),
+                {"run_id": self.root.name, "archive": None},
+            )
+            self.archive("second", "latest.zip", completed_epochs=2)
+            with self.assertRaisesRegex(ValueError, "stale"):
+                recovery.main()
+            final = self.archive("second", "final.zip", status="completed")
+            with redirect_stdout(io.StringIO()) as published:
+                recovery.main()
+        self.assertEqual(
+            Path(json.loads(published.getvalue())["archive"]), final.resolve()
+        )
+        self.assertEqual(
+            json.loads(final.with_name("status.json").read_text()),
+            recovery.read_record(final),
         )
 
     def test_stale_backup_rejected_after_child_epoch(self):
