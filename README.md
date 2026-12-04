@@ -29,7 +29,7 @@ python -m unittest discover -s tests -v
 
 [탐지 입출력 및 클래스 계약](docs/object-detection/contract.md) · [기본 설정](configs/detection.toml) · [Mac 검증 결과와 Colab 재현 절차](docs/object-detection/handoffs/issue-14.md)
 
-[데이터 v1.1 인수 검사와 예비 학습](docs/object-detection/handoffs/issue-16.md)
+[데이터 v1.1 인수 검사와 예비 학습](docs/object-detection/handoffs/issue-16.md) · [탐지 평가 실행과 B0 검증 결과](docs/object-detection/handoffs/issue-17.md)
 
 ## 팀 작업
 

@@ -12,7 +12,7 @@ detector = ObjectDetector(load_config(Path("configs/detection.toml")))
 objects = detector.detect(frame)  # frame은 호출자가 읽은 BGR 배열
 ```
 
-`[]`는 정상 처리 후 유효한 대상이 0개인 경우다. 잘못된 프레임은 TypeError 또는 ValueError를 일으킨다. 가중치 로딩, 장치 선택과 추론 오류는 호출자에게 전달한다. CPU와 MPS는 설정에서 명시적으로 선택한다. 통합 호출자는 [임시 호출 규격](../contract.md#통합-담당자-확인-전-임시-규격)에 따라 입력 루트 기준 상대경로를 영상 ID로 쓰고, 원본 프레임은 0부터 센다. 시각은 첫 프레임 대비 PTS 경과 밀리초를 쓴다. PTS가 없으면 알려진 고정 FPS로 계산하고, 둘 다 없으면 JSON `null`을 쓴다.
+`[]`는 정상 처리 후 유효한 대상이 0개인 경우다. 잘못된 프레임은 TypeError 또는 ValueError를 일으킨다. 가중치 로딩, 장치 선택과 추론 오류는 호출자에게 전달한다. CPU와 MPS는 설정에서 명시적으로 선택한다. 통합 호출자는 확장자를 포함한 파일명을 `video_id`로 쓰고, 원본 프레임을 0부터 센다. `timestamp_ms`는 영상 시작부터 경과한 밀리초다. 탐지 박스와 경로 다각형은 같은 원본 픽셀 좌표를 사용한다. [통합 프레임 규격](../contract.md#통합-프레임-규격)
 
 ## 매핑과 박스 처리
 

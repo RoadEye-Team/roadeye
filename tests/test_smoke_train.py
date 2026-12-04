@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from ultralytics.utils import YAML
 
-from roadeye.detection import checkpoint, smoke_train
+from roadeye.detection import checkpoint, dataset_intake, smoke_train
 from roadeye.detection.config import load_config
 from roadeye.detection.dataset_intake import RELEASE_VERSION, sha256
 
@@ -58,7 +58,7 @@ class TrainingInputTests(unittest.TestCase):
             "dataset_yaml": json.loads(json.dumps(data)),
         }
         self.enterContext(
-            patch.object(smoke_train, "MANIFEST_SHA256", sha256(self.manifest))
+            patch.object(dataset_intake, "MANIFEST_SHA256", sha256(self.manifest))
         )
 
     def prepare(self):

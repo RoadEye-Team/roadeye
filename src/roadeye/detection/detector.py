@@ -12,6 +12,8 @@ from .config import DetectionConfig
 from .contract import Detection, make_detection, validate_frame
 from .model import load_model
 
+INFERENCE_MAX_DET = 300
+
 
 class ObjectDetector:
     def __init__(self, config: DetectionConfig):
@@ -58,6 +60,8 @@ class ObjectDetector:
             conf=float(threshold),
             iou=self._iou,
             classes=list(self._classes),
+            max_det=INFERENCE_MAX_DET,
+            quantize=32,
             agnostic_nms=False,
             verbose=False,
             save=False,
