@@ -1,0 +1,11 @@
+weights = "../weights/f1-best.pt"
+weights_sha256 = "ef9ef3f8cfa6105bbad0d02304937b185535402385c396a8566521334189ae60"
+model_kind = "finetuned"
+device = "cpu"
+imgsz = 640
+conf = 0.25
+nms_iou = 0.7
+
+[mapping]
+version = "aihub597-road-objects-v1.1"
+project_names = ["vehicle", "pedestrian", "motorcycle", "bicycle"]
