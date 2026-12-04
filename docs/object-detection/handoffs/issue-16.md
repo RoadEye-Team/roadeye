@@ -115,6 +115,12 @@ Colab에서 저장한 `best.pt`와 `last.pt`는 Mac에서 SHA-256을 대조했�
 
 결과 폴더는 비공개 내 드라이브의 `RoadEye-issue16-results/20261204T080355Z/`와 Mac의 `runs/issue-16/colab-20261204T080355Z/`다. `train.log`, `intake.json`, `smoke/run.json`, `smoke/train/{args.yaml,results.csv,weights}`가 들어 있다. Mac 폴더에는 `mac-inference.json`도 들어 있다. 인수 검사의 파일 오류는 0건으로 보고할 정정 항목이 없었다.
 
+### 예비학습의 epoch별 검증 지표
+
+Mac과 Colab에서 각각 저장한 Ultralytics `results.csv`로 그린 그림이다. 각 실행에서 두 epoch가 끝까지 기록됐는지와 검증 지표의 변화를 확인하는 데 쓴다. 기본 모델과의 성능 비교에는 동일한 공통 평가 도구로 얻은 결과가 필요하다. [Mac 원본 CSV](logs/task-1-3/mac-epoch-results.csv) · [Colab 원본 CSV](logs/task-1-3/colab-epoch-results.csv)
+
+![Mac MPS와 Colab T4에서 예비학습 1·2 epoch의 mAP50 및 mAP50–95](logs/task-1-3/smoke-training.png)
+
 ## Colab에서 재현하기
 
 Mac에서 위 환경 변수와 가중치를 준비한 뒤, 검수한 데이터의 작업 사본과 현재 커밋을 묶는다. 이 명령은 데이터 폴더명을 `road_objects_v1_1`로 전제한다.

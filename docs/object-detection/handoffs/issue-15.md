@@ -86,6 +86,12 @@ python -m roadeye.detection.example --video runs/issue-15/train-preview.mp4
 
 같은 1280×720 학습 이미지(표의 첫 행)에서 기본 모델과 [v1.1 1 epoch 가중치](issue-14.md#데이터-v11-학습-환경-추가-검증)를 각각 CPU와 MPS로 확인했다. 기본 모델은 두 장치에서 차량 2개, 추가학습 모델은 두 장치에서 차량 4개를 반환했다. 추가학습 설정에는 `best.pt`의 경로와 인수인계에 기록된 `weights_sha256`, `model_kind="finetuned"`, 프로젝트 클래스 4개를 지정한다. `mapping.coco_to_project`는 생략한다. 두 모델 모두 입력 배열을 보존했으며 반환 클래스 ID와 이름, 박스 경계가 계약과 일치했다.
 
+### 영상의 프레임별 탐지 수
+
+위 6 fps 예제의 당시 실행 출력 `runs/issue-15/merged-video.jsonl`에서 각 `frame_index`의 객체 수를 집계했다. 0~11번이 한 번씩 기록됐으며 그래프의 각 막대는 해당 프레임이 반환한 박스 수다. 다섯 해상도의 당시 박스 그림은 같은 실행 폴더의 `contact.jpg`, 개별 좌표는 `cpu-images.json`에 있다. [프레임별 집계 CSV](logs/task-1-3/frame-counts.csv)
+
+![train PNG로 만든 예제 영상 12프레임의 탐지 수](logs/task-1-3/frame-detections.png)
+
 ## 후속 작업
 
 - **통합 프로그램** — 같은 프레임 위에 경로와 박스를 표시해 원본 좌표를 대조하고, 영상 ID·프레임 시작값·시각 기준 및 오류 처리 방식을 확인한다.
