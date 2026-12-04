@@ -4,7 +4,7 @@
 
 ## 평가자용 재현 경로
 
-구현은 `exp/18-yolo11n-finetuning`의 `e4748b29058dbf0bb7ee5994d0cda91de83e0a86`으로 고정한다. 결과 기록을 추가하는 후속 문서 커밋과 별도로 실행 코드의 기준점을 사용한다. [구현 PR #27](https://github.com/RoadEye-Team/roadeye/pull/27)
+보고된 F1 가중치와 지표를 재현할 때는 원래 학습 커밋 `e4748b29058dbf0bb7ee5994d0cda91de83e0a86`을 사용한다. 새 학습과 종료 직전 백업의 복구에는 아래 Colab 노트북에 고정된 수정 커밋 `721c7324292819f736669b73385045be6d3dbf8e`을 사용한다. [구현 PR #27](https://github.com/RoadEye-Team/roadeye/pull/27)
 
 ```bash
 git clone --branch exp/18-yolo11n-finetuning https://github.com/RoadEye-Team/roadeye.git
@@ -50,7 +50,10 @@ python -u -m roadeye.detection.finetune \
 
 - `RoadEye-issue18-results/<run-id>/<segment>/latest.zip`에는 마지막으로 백업이 끝난 epoch의 `best.pt`, `last.pt`, `args.yaml`, `results.csv`, `run.json`과 당시 그림이 있다. 새 ZIP을 닫은 다음 기존 백업을 교체한다. `logs-*/train.log`에는 노트북이 받은 전체 콘솔 출력이 있다.
 - 정상 종료와 조기 종료는 `final.zip`을 생성한다. 원본 CSV, `train/results.png`, 최종 검증의 클래스별 지표, 마지막 epoch와 best epoch, 가중치 해시를 같은 실행 ID로 남긴다. `status.json`에는 `completed`, `early_stopped`, `interrupted`, `failed` 등을 기록한다. 런타임이 즉시 사라지면 마지막 상태가 `running`일 수 있으므로 ZIP과 완료 epoch를 확인한다.
-- 중단한 실행은 신뢰하는 `latest.zip`을 `RESUME_BACKUP`으로 지정해 새 런타임에서 재개한다. 같은 깨끗한 코드 커밋, 데이터 버전, 장치 유형과 학습 설정을 사용한다. CLI에서는 새 작업 위치에 동일한 실행 ID를 쓰고 `--resume /path/to/latest.zip`을 전달한다. 재개는 마지막으로 저장된 epoch의 optimizer·EMA·학습 상태와 기존 CSV를 이어받는다. 재개 구간의 CSV `time`은 해당 학습 프로세스에서 다시 시작하고 `run.json`은 누적 시간을 기록한다. 결과 ZIP의 optimizer가 제거된 가중치는 추론용으로 사용한다.
+- 중단한 실행은 신뢰하는 `latest.zip`을 `RESUME_BACKUP`으로 지정해 새 런타임에서 재개한다. 중간 epoch에서 학습을 이어갈 때는 같은 깨끗한 코드 커밋, 데이터 버전, 장치 유형과 학습 설정을 사용한다. CLI에서는 새 작업 위치에 동일한 실행 ID를 쓰고 `--resume /path/to/latest.zip`을 전달한다. 재개는 마지막으로 저장된 epoch의 optimizer·EMA·학습 상태와 기존 CSV를 이어받는다. 재개 구간의 CSV `time`은 해당 학습 프로세스에서 다시 시작하고 `run.json`은 누적 시간을 기록한다. 결과 ZIP의 optimizer가 제거된 가중치는 추론용으로 사용한다.
+- 마지막 예정 epoch 또는 체크포인트의 patience 조건으로 조기 종료가 확인되면 수정된 실행기는 추가 학습 없이 같은 val 분할에서 best 가중치를 검증하고 곡선과 최종 ZIP을 생성한다. 원래 F1 커밋에서 만든 종료 백업도 이 경로를 사용한다. `run.json`의 `source`와 `environment`에는 학습 출처를, `finalized_by`에는 후처리에 사용한 코드와 환경을 기록한다. 원래 커밋의 **중간** epoch에서 더 학습해야 할 때는 [해당 커밋의 노트북](https://github.com/RoadEye-Team/roadeye/blob/e4748b29058dbf0bb7ee5994d0cda91de83e0a86/notebooks/issue-18-colab.ipynb)을 사용한다.
+- ZIP 생성 직후 끊겼다면 같은 백업 루트와 실행 ID에서 `RESUME_BACKUP`에 그 run의 `latest.zip` 또는 `final.zip`을 지정한다. 실행기가 기존 최종 ZIP의 무결성과 가중치 해시를 검사하고, ZIP 안의 기록으로 해당 구간의 `status.json`을 복구한다. 노트북은 실행기가 반환한 ZIP 경로를 다운로드한다.
+- 한 run에 한 번에 하나의 런타임만 사용한다. 같은 백업 루트에서 이미 더 진행된 epoch가 있으면 이전 백업의 재개를 거절한다. CLI는 파일 잠금으로 동시 쓰기를 막는다. 서로 다른 Colab VM의 Drive 마운트 간에는 파일 잠금을 보장할 수 없으므로 이전 런타임을 종료한 뒤 새 런타임에서 재개한다.
 
 ## Mac에서 결과 가중치 확인
 
@@ -95,5 +98,7 @@ Mac의 고정 커밋에서 `best.pt` 해시를 대조하고 공통 탐지 함수
 ## 별도 검증과 이슈 19 전달
 
 Mac M4 Pro에서 v1.1 표본 train 9장·val 9장으로 실행기를 확인했다. MPS에서 첫 epoch 뒤 중단하고 백업을 복원해 두 번째 epoch까지 완료했다. 최종 ZIP과 작업 폴더의 CSV·곡선·설정·요약이 일치했다. 고정 커밋을 새 체크아웃에서 열어 테스트 41개와 학습 CLI를 검증했다. 같은 체크아웃의 `roadeye.detection.example`로 연결 점검용 `best.pt`를 CPU·MPS에서 불러와 4종 ID 범위의 탐지 출력을 확인했다. Colab에서 수집한 본학습 결과와 Mac의 F1 추론 결과는 위 실행 ID로 연결한다.
+
+복구 수정본에서는 자동 테스트 46개가 통과했다. 같은 9장·9장 MPS 표본으로 중간 epoch 재개, 마지막 epoch 직후 중단, 조기 종료 직후 중단을 확인했다. 두 종료 백업 모두 추가 학습 없이 4종 검증 지표·곡선·최종 ZIP을 생성했다. ZIP 생성 직후 상태 쓰기에 오류를 주입한 뒤 이전 백업으로 다시 실행했을 때 상태가 복구됐고 최종 ZIP의 SHA-256도 일치했다.
 
 #19에서 `best.pt`를 동결한 다음 [#17 공통 평가](https://github.com/RoadEye-Team/roadeye/pull/25)로 동일 val 분할의 B0와 비교한다. 학습 중 지표는 Ultralytics 검증 결과다. 희소 클래스는 적은 수의 장면에 의존하며 COCO `person`과 프로젝트 `pedestrian`의 정의에는 차이가 있다.
