@@ -13,7 +13,16 @@
 
 ## 평가 재현
 
-README의 개발 환경과 공식 가중치를 준비한다. 데이터는 인수한 `aihub597-road-objects-v1.1` 실물 PNG/TXT와 **같은 루트에서 발급된** 인수 보고서를 함께 쓴다. 새 컴퓨터에 복사했으면 이슈 16의 인수 명령으로 그 경로의 보고서를 생성한다. [설치·가중치 취득](../../../README.md#객체-탐지-개발-환경) · [데이터 취득·인수](issue-16.md#mac에서-재현하기)
+보고서의 B0 표를 검증한 버전은 PR #25의 `aaa87696929287ebcdfce8bdc275c4df34185979`이다. 아래 명령으로 같은 커밋을 받은 뒤 README의 가상환경 설치와 공식 가중치 다운로드를 실행한다. 공식 `yolo11n.pt`와 패키지에 들어 있는 `bus.jpg`로 탐지 함수만 확인할 때는 팀 데이터가 필요하지 않다. [환경 설치·가중치 해시](../../../README.md#객체-탐지-개발-환경) · [이미지 예제](issue-15.md#바로-실행하기)
+
+```bash
+git clone https://github.com/RoadEye-Team/roadeye.git
+cd roadeye
+git fetch origin refs/pull/25/head
+git switch --detach aaa87696929287ebcdfce8bdc275c4df34185979
+```
+
+전체 표를 재현하려면 데이터 담당자의 `role2_training_dataset_v1_1/road_objects_v1_1`(실물 PNG·TXT·manifest 포함)과 같은 데이터 루트에서 생성한 `intake.json`이 필요하다. 새 위치에 받았다면 명세 전달본 `role1_data_release_v1_1.zip`과 인수 명령으로 보고서를 생성한다. 두 전달 자료는 팀 배포본으로 별도 확보한다. [데이터 취득·인수 명령](issue-16.md#mac에서-재현하기)
 
 ```bash
 export ROADEYE_DATASET=/path/to/road_objects_v1_1
@@ -27,6 +36,18 @@ python -m roadeye.detection.evaluate \
 매 실행은 새 출력 폴더를 사용한다. `image_ids.csv`는 고정 manifest의 데이터 행 번호(1부터)를 `image_id`로 사용해 `sample_id`, 원본 영상, 장면, 조명, PNG/TXT를 연결한다. `predictions.jsonl`은 이미지마다 처리 상태와 원본 픽셀 xyxy 예측을 한 줄씩 저장한다. 빈 검출은 성공과 빈 목록으로 남긴다. 읽기·추론 오류는 해당 ID와 함께 기록하고 실행을 중단한다. `run.json`은 전체 집계가 끝날 때 생성한다.
 
 `ground_truth.coco.json`과 `predictions.coco.json`은 표준 COCO bbox 입력이다. `metrics.json`과 `metrics.csv`에는 분모와 클래스별 결과가 있다. 원시 결과는 위 출력 폴더에 보관하며 같은 명령으로 재생성할 수 있다. 이번 실행의 AP 점수 하한에서 예측은 85,658개였고, 운영점에서는 2,311개였다. 원시 예측 520행의 ID와 저장한 COCO 파일로 재계산한 표준 `COCOeval.summarize()`의 두 mAP를 대조했다.
+
+### 보고서와 실행 출력 대조
+
+| 보고서 항목 | 생성 파일 · 확인할 값 |
+| --- | --- |
+| 전체 검증분 | `metrics.json`의 `all.images` 520, `all.scenes` 13, `all.gt` 2,011 |
+| 전체 mAP50 / mAP50–95 | `metrics.json`의 `all.map50` 0.2647, `all.map50_95` 0.1610 (소수 넷째 자리) |
+| 클래스별 검출·오탐·누락과 P/R/AP | `metrics.csv`에서 `group=all`, 해당 `class_name`의 행. 주·야간 표는 각각 `day`, `night` 행 |
+| PR 곡선·혼동행렬 | `pr50.png`의 점은 `diagnostics.json`의 `pr50`, 혼동행렬 그림의 건수는 `confusion.csv` |
+| 오류 그림과 원시 예측 | `error-*.jpg` 파일명의 `sample_id`를 `predictions.jsonl` 및 `image_ids.csv`와 연결 |
+
+같은 Apple M4 Pro에서 GitHub 저장소를 새로 복제하고 Python 3.13.7 가상환경에 설치한 뒤, 공식 가중치를 다시 받아 SHA-256을 확인했다. 기존 인수 데이터로 위 평가를 실행해 전체·조명별·클래스별 `metrics.json`과 원시 예측 520행이 기존 기록과 바이트 단위로 일치했다. 단위 테스트 48개도 통과했다. 아래 두 실행 기록의 `predictions_sha256`에서 같은 값을 확인할 수 있다. [최초 실행](logs/issue-17-b0-val/run.json) · [GitHub 체크아웃 재실행](logs/issue-17-b0-val/reproduction/run.json) · [테스트 원본 로그](logs/issue-17-b0-val/reproduction/tests.log)
 
 ## 평가 조건
 
