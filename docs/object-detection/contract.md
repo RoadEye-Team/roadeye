@@ -55,6 +55,7 @@
 | 설정 | 처리 |
 | --- | --- |
 | `weights`, `model_kind` | 로컬 .pt 파일. 상대 경로는 TOML 기준이다. `coco`와 `finetuned`를 구분한다. |
+| `weights_sha256` | 해당 모델의 배포 또는 학습 기록에서 확인한 SHA-256(16진수 64자리). 로더는 설정값과 일치하는 복사본을 Ultralytics에 전달한다. |
 | `device`, `imgsz` | cpu, mps, cuda:0 중 하나와 양의 정수 입력 크기. 실행 장치를 사용할 수 없으면 로딩 단계에서 실패한다. |
 | `conf`, `nms_iou` | 각각 운영 신뢰도 하한, 중복 박스 억제 IoU. 기본 0.25와 0.7은 검증분으로 조정하기 전의 시작값이다. #15에서 predict의 conf와 iou에 전달한다. AP 산출용 최소 점수와 정답 매칭 IoU는 평가 설정에서 관리한다. |
 | `mapping.version`, `mapping.project_names` | 승인된 데이터·대응표 버전과 data.yaml의 ID 순서대로 나열한 고유 이름 4개. 리스트 인덱스가 반환할 프로젝트 ID다. |

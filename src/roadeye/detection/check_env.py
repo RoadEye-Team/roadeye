@@ -1,7 +1,6 @@
 """가중치와 클래스 검사를 실제 모델로 실행하고 환경을 JSON으로 출력한다."""
 
 import argparse
-import hashlib
 import json
 import platform
 from importlib.metadata import version
@@ -23,8 +22,6 @@ def main() -> None:
     if args.device:
         config.device = args.device
     model = load_model(config)
-    with config.weights.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
     print(
         json.dumps(
             {
@@ -39,7 +36,7 @@ def main() -> None:
                 "cuda_available": torch.cuda.is_available(),
                 "device": str(model.device),
                 "weights": config.weights.name,
-                "sha256": digest,
+                "sha256": config.weights_sha256,
                 "model_kind": config.model_kind,
                 "task": model.task,
                 "class_count": len(model.names),

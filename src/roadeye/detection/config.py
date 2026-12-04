@@ -1,5 +1,6 @@
 """모델과 프로젝트 클래스 설정. 매핑이 없는 COCO 모델은 로딩만 허용한다."""
 
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +16,7 @@ class ClassMapping:
 @dataclass
 class DetectionConfig:
     weights: Path
+    weights_sha256: str
     model_kind: str
     device: str
     imgsz: int
@@ -73,11 +75,22 @@ def load_config(path: Path) -> DetectionConfig:
         data = tomllib.load(stream)
     _required_keys(
         data,
-        {"weights", "model_kind", "device", "imgsz", "conf", "nms_iou"},
+        {
+            "weights",
+            "weights_sha256",
+            "model_kind",
+            "device",
+            "imgsz",
+            "conf",
+            "nms_iou",
+        },
         ("mapping",),
     )
     if not _name(data["weights"]) or Path(data["weights"]).suffix != ".pt":
         raise ValueError("weights must be a .pt file path")
+    digest = data["weights_sha256"]
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+        raise ValueError("weights_sha256 must contain 64 hexadecimal characters")
     kind = data["model_kind"]
     if kind not in ("coco", "finetuned"):
         raise ValueError("model_kind must be coco or finetuned")
@@ -93,6 +106,7 @@ def load_config(path: Path) -> DetectionConfig:
         raise ValueError("finetuned requires an approved mapping")
     return DetectionConfig(
         (path.parent / data["weights"]).resolve(),
+        digest.lower(),
         kind,
         data["device"],
         data["imgsz"],

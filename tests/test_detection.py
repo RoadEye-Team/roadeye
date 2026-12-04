@@ -1,7 +1,10 @@
+import gc
+import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -86,6 +89,62 @@ class ConfigTests(unittest.TestCase):
         config = self.read(self.default.replace("../weights/yolo11n.pt", "missing.pt"))
         with self.assertRaises(FileNotFoundError):
             load_model(config)
+
+    def test_digest_is_required_and_validated(self):
+        line = next(
+            s for s in self.default.splitlines() if s.startswith("weights_sha256")
+        )
+        for replacement in (
+            "",
+            'weights_sha256 = "' + "z" * 64 + '"',
+            'weights_sha256 = "1234"',
+            "weights_sha256 = 123",
+        ):
+            with (
+                self.subTest(replacement=replacement),
+                self.assertRaisesRegex(ValueError, "weights_sha256"),
+            ):
+                self.read(self.default.replace(line, replacement))
+
+    def test_replaced_weights_rejected_before_yolo(self):
+        config = self.read(self.default.replace("../weights/yolo11n.pt", "changed.pt"))
+        config.weights.write_bytes(b"replacement")
+        with patch("roadeye.detection.model.YOLO") as yolo:
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                load_model(config)
+            yolo.assert_not_called()
+
+    def test_finetuned_load_uses_verified_snapshot(self):
+        checkpoint = b"chosen checkpoint"
+        original = self.path.parent / "best.pt"
+        original.write_bytes(checkpoint)
+        digest = hashlib.sha256(checkpoint).hexdigest()
+        settings = self.default.replace("../weights/yolo11n.pt", original.name)
+        old_digest = load_config(CONFIG).weights_sha256
+        config = self.read(
+            settings.replace(old_digest, digest.upper()).replace(
+                '"coco"', '"finetuned"'
+            )
+            + MAPPING
+        )
+
+        def open_snapshot(path):
+            original.write_bytes(b"new export")
+            self.assertEqual(path.read_bytes(), checkpoint)
+            model = Mock(
+                task="detect", names=dict(enumerate(config.mapping.project_names))
+            )
+            model.to.return_value = model
+            model.ckpt_path = path
+            return model
+
+        with patch("roadeye.detection.model.YOLO", side_effect=open_snapshot):
+            model = load_model(config)
+        snapshot = model.ckpt_path
+        self.assertEqual(snapshot.read_bytes(), checkpoint)
+        del model
+        gc.collect()
+        self.assertFalse(snapshot.exists())
 
     def test_finetuned_class_order(self):
         config = self.read(self.default.replace('"coco"', '"finetuned"') + MAPPING)
