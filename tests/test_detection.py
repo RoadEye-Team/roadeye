@@ -1,13 +1,17 @@
 import gc
 import hashlib
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
 
+from roadeye.detection import checkpoint as snapshots
 from roadeye.detection.config import load_config
 from roadeye.detection.contract import make_detection, validate_frame
 from roadeye.detection.model import load_model, validate_model_names
@@ -34,6 +38,10 @@ class ConfigTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "detector.toml"
+        self.snapshot_root = self.path.parent / "snapshots"
+        self.enterContext(
+            patch.object(snapshots, "_snapshot_root", return_value=self.snapshot_root)
+        )
         self.default, _ = CONFIG.read_text(encoding="utf-8").split("[mapping]", 1)
 
     def read(self, content):
@@ -113,10 +121,11 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 load_model(config)
             yolo.assert_not_called()
+        self.assertFalse(self.snapshot_root.exists())
 
     def test_finetuned_load_uses_verified_snapshot(self):
         checkpoint = b"chosen checkpoint"
-        original = self.path.parent / "best.pt"
+        original = self.path.parent / "yolov5n.pt"
         original.write_bytes(checkpoint)
         digest = hashlib.sha256(checkpoint).hexdigest()
         settings = self.default.replace("../weights/yolo11n.pt", original.name)
@@ -129,6 +138,7 @@ class ConfigTests(unittest.TestCase):
         )
 
         def open_snapshot(path):
+            self.assertEqual(path.name, "checkpoint.pt")
             original.write_bytes(b"new export")
             self.assertEqual(path.read_bytes(), checkpoint)
             model = Mock(
@@ -145,6 +155,60 @@ class ConfigTests(unittest.TestCase):
         del model
         gc.collect()
         self.assertFalse(snapshot.exists())
+
+    def test_copy_budget_survives_source_change(self):
+        path = self.path.parent / "source.pt"
+        expected = hashlib.sha256(b"abc").hexdigest()
+        for replacement, written in ((b"abcdef", 3), (b"xyz", 3), (b"a", 1)):
+            with self.subTest(replacement=replacement):
+                path.write_bytes(b"abc")
+                target = self.path.parent / "copy.pt"
+
+                @contextmanager
+                def change_source_before_copy(replacement=replacement, target=target):
+                    path.write_bytes(replacement)
+                    yield target
+
+                with (
+                    patch.object(
+                        snapshots, "_snapshot_path", change_source_before_copy
+                    ),
+                    self.assertRaisesRegex(ValueError, "checkpoint"),
+                    snapshots.verified_checkpoint(path, expected),
+                ):
+                    self.fail("changed checkpoint was accepted")
+                self.assertEqual(target.stat().st_size, written)
+                target.unlink()
+
+    def test_reclaim_interrupted_copy_preserves_live_model(self):
+        path = self.path.parent / "weights.pt"
+        path.write_bytes(b"model")
+        expected = hashlib.sha256(b"model").hexdigest()
+        child = """
+import os, sys
+from pathlib import Path
+from roadeye.detection import checkpoint
+checkpoint._snapshot_root = lambda: Path(sys.argv[1])
+with checkpoint._snapshot_path() as path:
+    path.write_bytes(b'partial')
+    print(path, flush=True)
+    os._exit(0)
+"""
+        with snapshots.verified_checkpoint(path, expected) as live:
+            result = subprocess.run(
+                [sys.executable, "-c", child, str(self.snapshot_root)],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            orphan = Path(result.stdout.strip())
+            self.assertTrue(orphan.is_file())
+            with snapshots.verified_checkpoint(path, expected) as second:
+                self.assertFalse(orphan.parent.exists())
+                self.assertEqual(live.read_bytes(), b"model")
+                self.assertEqual(second.read_bytes(), b"model")
+        self.assertEqual(list(self.snapshot_root.glob("load-*")), [])
 
     def test_finetuned_class_order(self):
         config = self.read(self.default.replace('"coco"', '"finetuned"') + MAPPING)

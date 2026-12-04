@@ -61,6 +61,8 @@
 | `mapping.version`, `mapping.project_names` | 승인된 데이터·대응표 버전과 data.yaml의 ID 순서대로 나열한 고유 이름 4개. 리스트 인덱스가 반환할 프로젝트 ID다. |
 | `mapping.coco_to_project` | COCO 모델에서 사용할 원본 이름을 프로젝트 이름에 대응시키는 TOML 테이블. 여러 원본 이름이 같은 프로젝트 클래스에 대응할 수 있다. 추가학습 모델에는 이 테이블을 지정하지 않는다. |
 
+로더는 원본을 먼저 해시한 뒤 확인한 크기까지만 복사하고 복사본의 해시를 다시 검사한다. Ultralytics에는 고정 파일명 `checkpoint.pt`를 전달한다. 모델을 해제하면 복사본도 정리된다. 도중에 프로세스가 종료되면 다음 검증된 모델을 로드할 때 `~/.roadeye/snapshots/`에서 사용이 끝난 복사본을 회수한다.
+
 `load_config`는 필드·타입·범위를 검사한다. `load_model`은 가중치 로딩 직후 detect 모델인지 확인하고, COCO 모델의 모든 ID·이름을 Ultralytics 배포본의 coco.yaml과 대조한다. 추가학습 모델은 전체 ID·이름이 `mapping.project_names`와 순서까지 일치해야 한다.
 
 기본 설정은 데이터 담당자가 제공한 v1.1 COCO 대응안을 사용한다. #15에서는 모델의 인덱스로 이름을 조회한 뒤 `coco_to_project`와 `project_names`에서 반환 ID를 구한다. 표에 없는 COCO 클래스는 제외한다. 추가학습 모델은 프로젝트 ID를 그대로 사용한다.
