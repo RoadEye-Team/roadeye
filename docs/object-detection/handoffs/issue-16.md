@@ -124,7 +124,7 @@ COPYFILE_DISABLE=1 tar --exclude "*.cache" --exclude ".DS_Store" \
 shasum -a 256 "$bundle/RoadEye-issue16-input.tar"
 ```
 
-내 드라이브에 TAR를 올리고 [Colab 노트북](../../../notebooks/issue-16-colab.ipynb)을 GPU 런타임에서 연다. 첫 셀의 `ARCHIVE_SHA256`에 Mac에서 출력한 값을 넣고 셀을 실행한다. Colab이 파일 검사와 학습을 마치면 내 드라이브의 `RoadEye-issue16-results/`에 결과와 다운로드용 ZIP을 보관한다. 결과 ZIP을 Mac에서 풀고, 위 Mac 추론 예제의 `ROADEYE_CHECKPOINT_RUN`에 압축 해제 경로의 `smoke/`를 지정한다.
+내 드라이브에 TAR를 올리고 [Colab 노트북](../../../notebooks/issue-16-colab.ipynb)을 GPU 런타임에서 연다. 첫 셀의 `ARCHIVE_SHA256`에 Mac에서 출력한 값을 넣고 셀을 실행한다. 학습을 다시 시작할 때는 첫 셀부터 실행해 새 결과 폴더를 만든다. Colab이 파일 검사와 학습을 마치면 내 드라이브의 `RoadEye-issue16-results/`에 결과와 다운로드용 ZIP을 보관한다. 결과 ZIP을 Mac에서 풀고, 위 Mac 추론 예제의 `ROADEYE_CHECKPOINT_RUN`에 압축 해제 경로의 `smoke/`를 지정한다.
 
 ## 후속 작업
 
