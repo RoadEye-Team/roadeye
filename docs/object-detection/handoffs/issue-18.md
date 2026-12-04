@@ -1,0 +1,43 @@
+# 이슈 18 · YOLO11n F1 본학습
+
+공식 `yolo11n.pt`에서 `aihub597-road-objects-v1.1`의 train 1,960장과 val 520장으로 F1을 학습한다. 기본 설정은 입력 640, 배치 8, 최대 30 epoch, patience 10, seed 0이다. 검증은 차량·보행자·이륜차·자전거 순서로 기록한다. v1.1 인수 결과와 클래스 정의는 [이슈 16 인수인계](issue-16.md)를 따른다.
+
+## Colab 실행
+
+1. [F1 노트북](../../../notebooks/issue-18-colab.ipynb)을 열고 GPU 런타임을 선택한다.
+2. `SOURCE_COMMIT`에 실행할 코드의 전체 커밋을 넣는다. 원격에서 읽을 수 있는 커밋은 노트북이 직접 받는다. 로컬 커밋으로 실행할 경우 `git bundle create RoadEye-issue18-source.bundle exp/18-yolo11n-finetuning`으로 소스만 묶고 `SOURCE_BUNDLE`에 내 드라이브 상대경로를 지정한다.
+3. #16에서 이미 올린 `RoadEye-issue16-v1.1-78e706e-input.tar`를 사용한다. 동일 자료가 내 드라이브의 다른 경로에 있으면 `DATA_ARCHIVE`를 바꾼다. TAR에는 `road_objects_v1_1` 데이터, 인수 ZIP, 공식 가중치가 들어 있다. 파일을 다시 만들어야 할 경우 [이슈 16의 아카이브 절차](issue-16.md#colab에서-재현하기)를 사용하고 새 아카이브 SHA-256을 `DATA_SHA256`에 넣는다.
+4. 새 학습은 `RESUME_BACKUP`을 비우고 위에서부터 실행한다. `dataset_intake`가 Colab 경로에 맞는 보고서를 생성한다. 학습기는 SHA-256을 확인한 train·val 작업 사본만 읽는다. test는 데이터 인수 무결성 검사에만 사용한다.
+
+노트북이 실행하는 학습 명령은 다음과 같다. 가중치는 [공식 `yolo11n.pt`와 해시](../../../README.md#객체-탐지-개발-환경)를 사용한다. `F1_OUTPUT`은 새 작업 폴더이며 마지막 디렉터리 이름이 실행 ID다. `F1_BACKUP_ROOT`는 작업 디스크와 분리된 영구 경로다.
+
+```bash
+python -u -m roadeye.detection.finetune \
+  --dataset "$F1_DATASET" --intake "$F1_INTAKE" \
+  --output "$F1_OUTPUT" --backup-root "$F1_BACKUP_ROOT" \
+  --device cuda:0 --epochs 30 --patience 10 --batch 8 --seed 0
+```
+
+저장소의 `pyproject.toml`에 고정한 Ultralytics를 설치한다. GPU 이름, Python·torch·torchvision·Ultralytics·NumPy·OpenCV·CUDA 버전은 `run.json`에 들어 있다. seed를 고정하며 장비와 라이브러리 차이로 결과가 달라질 수 있다.
+
+## 결과와 중단 복구
+
+- `RoadEye-issue18-results/<run-id>/<segment>/latest.zip`에는 마지막으로 백업이 끝난 epoch의 `best.pt`, `last.pt`, `args.yaml`, `results.csv`, `run.json`과 당시 그림이 있다. 새 ZIP을 닫은 다음 기존 백업을 교체한다. `logs-*/train.log`에는 노트북이 받은 전체 콘솔 출력이 있다.
+- 정상 종료와 조기 종료는 `final.zip`을 생성한다. 원본 CSV, `train/results.png`, 최종 검증의 클래스별 지표, 마지막 epoch와 best epoch, 가중치 해시를 같은 실행 ID로 남긴다. `status.json`에는 `completed`, `early_stopped`, `interrupted`, `failed` 등을 기록한다. 런타임이 즉시 사라지면 마지막 상태가 `running`일 수 있으므로 ZIP과 완료 epoch를 확인한다.
+- 중단한 실행은 신뢰하는 `latest.zip`을 `RESUME_BACKUP`으로 지정해 새 런타임에서 재개한다. 같은 깨끗한 코드 커밋, 데이터 버전, 장치 유형과 학습 설정을 사용한다. CLI에서는 새 작업 위치에 동일한 실행 ID를 쓰고 `--resume /path/to/latest.zip`을 전달한다. 재개는 마지막으로 저장된 epoch의 optimizer·EMA·학습 상태와 기존 CSV를 이어받는다. 재개 구간의 CSV `time`은 해당 학습 프로세스에서 다시 시작하고 `run.json`은 누적 시간을 기록한다. 결과 ZIP의 optimizer가 제거된 가중치는 추론용으로 사용한다.
+
+## Mac에서 결과 가중치 확인
+
+`final.zip`을 풀고 README 절차에 따라 `finetuned` 방식의 탐지 설정을 만든다. `weights`에 `train/weights/best.pt` 경로, `weights_sha256`에 Colab 종료 시 출력과 `run.json`에서 대조한 해시를 기록한다. v1.1의 프로젝트 클래스 네 개를 사용하고 COCO 대응표를 제거한다. `device`를 `cpu` 또는 `mps`로 지정한다. [탐지 설정과 모델 교체 방법](../../../README.md#객체-탐지-개발-환경)
+
+```bash
+sample=aihub597__bb_1_171001_two-wheeled-vehicle_198_156__133
+python -m roadeye.detection.example --config "$F1_DETECTION_CONFIG" \
+  --image "$F1_DATASET/images/train/$sample.png"
+```
+
+## 검증 상태와 이슈 19 전달
+
+Mac M4 Pro에서 실제 MPS로 소규모 train/val 실행을 첫 epoch 뒤 중단하고, 백업을 복원해 두 번째 epoch까지 완료했다. CSV, 학습 곡선, 최종 가중치와 검증 지표 저장을 확인했다. 전체 v1.1 F1의 실행 ID, 실제 지표와 Mac 추론 근거는 전체 실행을 완료한 뒤 기록한다.
+
+#19에서 `best.pt`를 동결한 다음 [#17 공통 평가](https://github.com/RoadEye-Team/roadeye/pull/25)로 동일 val 분할의 B0와 비교한다. 학습 중 지표는 Ultralytics 검증 결과다. 희소 클래스는 적은 수의 장면에 의존하며 COCO `person`과 프로젝트 `pedestrian`의 정의에는 차이가 있다.
