@@ -13,7 +13,7 @@
 - 전달 ZIP의 82개 파일과 고정 selection·scene groups·classes 해시를 검증했다. 생성본의 `sample_id`, 원본 영상 ID·시퀀스 번호·장면·분리, 파일 대응, PNG 해시·크기, YOLO TXT 해시·좌표를 확인했다. 장면·영상 ID·이미지 해시의 분리 간 중복과 누락 라벨은 0건이다.
 - 전달본의 `validate_release.py`를 원본 라벨 묶음 4개와 함께 실행했다. 전체 12,617개 박스의 원본 좌표 대조가 통과했고, 최대 역변환 오차는 약 0.000000096 px였다.
 - train 5장의 원본 프레임에 정답 박스를 그려 네 클래스, 원거리 이륜차, 화면 가장자리에서 잘린 이륜차, 탑승자가 포함된 자전거 박스를 확인했다. 파일 인수 오류는 0건이다. 전방 여부·가림·미라벨·박스 의미는 전달자의 표본 검수 범위를 따른다. 네 클래스 순서는 차량, 보행자, 이륜차, 자전거다. 탑승자 전용 클래스 없이 원본 박스와 기존 보행자 라벨을 유지한다.
-- 학습·평가는 `sample_id`로 연결한다. 원본 PNG의 `sequence_frame_number`와 MP4 디코딩 프레임의 시간 대응은 미확인이다. 영상 ID·프레임 순번·시각은 [통합 담당자 확인 전 임시 규격](../contract.md#통합-담당자-확인-전-임시-규격)을 사용한다. [AI Hub 교통사고 영상 데이터](https://aihub.or.kr/aihubdata/data/view.do?dataSetSn=597)
+- 학습·평가는 `sample_id`로 연결한다. 원본 PNG의 `sequence_frame_number`와 MP4 디코딩 프레임의 시간 대응은 미확인이다. 영상 ID·프레임 순번·시각은 [통합 프레임 규격](../contract.md#통합-프레임-규격)을 사용한다. [AI Hub 교통사고 영상 데이터](https://aihub.or.kr/aihubdata/data/view.do?dataSetSn=597)
 
 ## Mac에서 재현하기
 
@@ -140,5 +140,5 @@ shasum -a 256 "$bundle/RoadEye-issue16-input.tar"
 
 ## 후속 작업
 
-- #17은 같은 고정 분리와 `sample_id`를 사용한다. 공통 평가기의 기준과 경로를 데이터 구축·평가 담당자에게 인수한다. COCO person과 프로젝트 pedestrian, 자전거·이륜차에 탑승자가 포함되는 범위의 차이를 기록한다.
+- #17은 같은 고정 분리와 `sample_id`를 사용한다. 탐지 담당자가 [COCOeval 평가 도구와 결과](issue-17.md)를 제공한다. COCO person과 프로젝트 pedestrian, 자전거·이륜차에 탑승자가 포함되는 범위의 차이를 기록한다.
 - #18은 공식 `yolo11n.pt`에서 본학습을 시작한다. 희소 클래스는 val과 test에서 4~5개 장면에 의존한다. 배경만 있는 이미지에 대한 도로 오경보율은 별도 검증이 필요하다.
