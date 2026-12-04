@@ -1,6 +1,7 @@
 import gc
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -38,7 +39,7 @@ class ConfigTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "detector.toml"
-        self.snapshot_root = self.path.parent / "snapshots"
+        self.snapshot_root = self.path.parent.resolve() / ".roadeye" / "snapshots"
         self.enterContext(
             patch.object(snapshots, "_snapshot_root", return_value=self.snapshot_root)
         )
@@ -209,6 +210,109 @@ with checkpoint._snapshot_path() as path:
                 self.assertEqual(live.read_bytes(), b"model")
                 self.assertEqual(second.read_bytes(), b"model")
         self.assertEqual(list(self.snapshot_root.glob("load-*")), [])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX directory mode")
+    def test_unsafe_snapshot_path_is_rejected_before_cleanup(self):
+        root = self.snapshot_root
+        snapshots._prepare_snapshot_root(root)
+        for path, mode in ((root, 0o755), (root.parent, 0o777)):
+            with self.subTest(path=path):
+                old = path.stat().st_mode
+                path.chmod(mode)
+                with (
+                    patch.object(snapshots, "_reclaim_unused") as reclaim,
+                    self.assertRaises(PermissionError),
+                    snapshots._snapshot_path(),
+                ):
+                    self.fail("unsafe directory accepted")
+                reclaim.assert_not_called()
+                path.chmod(old)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX symbolic link")
+    def test_symlink_parent_rejected_before_root_creation(self):
+        target = self.path.parent / "other"
+        target.mkdir()
+        self.snapshot_root.parent.symlink_to(target, target_is_directory=True)
+        with self.assertRaises(PermissionError):
+            snapshots._prepare_snapshot_root(self.snapshot_root)
+        self.assertFalse((target / "snapshots").exists())
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS ACL")
+    def test_writable_acl_on_snapshot_parent_is_rejected(self):
+        root = self.snapshot_root
+        root.parent.mkdir(mode=0o700)
+        subprocess.run(
+            ["/bin/chmod", "+a", "everyone allow add_file", str(root.parent)],
+            check=True,
+        )
+        self.addCleanup(
+            subprocess.run, ["/bin/chmod", "-N", str(root.parent)], check=True
+        )
+        with self.assertRaisesRegex(PermissionError, "ACL"):
+            snapshots._prepare_snapshot_root(root)
+        self.assertFalse(root.exists())
+
+    @unittest.skipUnless(os.name == "posix", "POSIX ownership")
+    def test_other_owner_is_rejected_even_in_private_mode(self):
+        root = self.snapshot_root
+        snapshots._prepare_snapshot_root(root)
+        original_lstat = Path.lstat
+
+        def different_owner(path):
+            info = original_lstat(path)
+            if path == root:
+                fields = list(info)
+                fields[4] = os.geteuid() + 1
+                return os.stat_result(fields)
+            return info
+
+        with (
+            patch.object(Path, "lstat", different_owner),
+            self.assertRaises(PermissionError),
+        ):
+            snapshots._prepare_snapshot_root(root)
+
+    def test_registry_lock_error_stops_snapshot_creation(self):
+        with (
+            patch.object(snapshots, "_lock", side_effect=PermissionError("registry")),
+            self.assertRaisesRegex(PermissionError, "registry"),
+            snapshots._snapshot_path(),
+        ):
+            self.fail("snapshot created without registry")
+        self.assertEqual(list(self.snapshot_root.iterdir()), [])
+
+    def test_reclamation_error_is_local_to_one_stale_entry(self):
+        root = self.snapshot_root
+        snapshots._prepare_snapshot_root(root)
+        stuck = root / "load-stuck"
+        real_remove = snapshots.shutil.rmtree
+        real_lock = snapshots._lock
+
+        def remove(directory):
+            if directory == stuck and failure == "delete":
+                raise PermissionError("cannot remove stale snapshot")
+            real_remove(directory)
+
+        def lock(path):
+            if path.parent == stuck and failure == "lock":
+                raise PermissionError("cannot open stale lock")
+            return real_lock(path)
+
+        stuck.mkdir(mode=0o700)
+        for failure in ("lock", "delete"):
+            with self.subTest(failure=failure):
+                other = root / "load-other"
+                other.mkdir(mode=0o700)
+                with (
+                    patch.object(snapshots, "_lock", side_effect=lock),
+                    patch.object(snapshots.shutil, "rmtree", side_effect=remove),
+                    self.assertLogs(snapshots.__name__, level="WARNING") as logs,
+                    snapshots._snapshot_path() as new,
+                ):
+                    self.assertTrue(new.parent.is_dir())
+                    self.assertTrue(stuck.exists())
+                    self.assertFalse(other.exists())
+                self.assertIn(str(stuck), logs.output[0])
 
     def test_finetuned_class_order(self):
         config = self.read(self.default.replace('"coco"', '"finetuned"') + MAPPING)
