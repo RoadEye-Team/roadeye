@@ -64,6 +64,6 @@ python -m roadeye.detection.example --config "$F1_DETECTION_CONFIG" \
 
 ## 검증 상태와 이슈 19 전달
 
-Mac M4 Pro에서 실제 MPS로 소규모 train/val 실행을 첫 epoch 뒤 중단하고, 백업을 복원해 두 번째 epoch까지 완료했다. CSV, 학습 곡선, 최종 가중치와 검증 지표 저장을 확인했다. 전체 v1.1 F1의 실행 ID, 실제 지표와 Mac 추론 근거는 전체 실행을 완료한 뒤 기록한다.
+Mac M4 Pro에서 v1.1 표본 train 9장·val 9장으로 실행기를 확인했다. MPS에서 첫 epoch 뒤 중단하고 백업을 복원해 두 번째 epoch까지 완료했다. 최종 ZIP과 작업 폴더의 CSV·곡선·설정·요약이 일치했다. 고정 커밋을 새 체크아웃에서 열어 테스트 41개와 학습 CLI를 검증했다. 같은 체크아웃의 `roadeye.detection.example`로 연결 점검용 `best.pt`를 CPU·MPS에서 불러와 4종 ID 범위의 탐지 출력을 확인했다. 전체 Colab F1 결과와 Mac의 F1 추론 확인은 실행 후 기록한다.
 
 #19에서 `best.pt`를 동결한 다음 [#17 공통 평가](https://github.com/RoadEye-Team/roadeye/pull/25)로 동일 val 분할의 B0와 비교한다. 학습 중 지표는 Ultralytics 검증 결과다. 희소 클래스는 적은 수의 장면에 의존하며 COCO `person`과 프로젝트 `pedestrian`의 정의에는 차이가 있다.
