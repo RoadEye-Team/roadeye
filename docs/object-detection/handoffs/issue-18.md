@@ -2,6 +2,32 @@
 
 공식 `yolo11n.pt`에서 `aihub597-road-objects-v1.1`의 train 1,960장과 val 520장으로 F1을 학습한다. 기본 설정은 입력 640, 배치 8, 최대 30 epoch, patience 10, seed 0이다. 검증은 차량·보행자·이륜차·자전거 순서로 기록한다. v1.1 인수 결과와 클래스 정의는 [이슈 16 인수인계](issue-16.md)를 따른다.
 
+## 평가자용 재현 경로
+
+구현은 `exp/18-yolo11n-finetuning`의 `e4748b29058dbf0bb7ee5994d0cda91de83e0a86`으로 고정한다. 결과 기록을 추가하는 후속 문서 커밋과 별도로 실행 코드의 기준점을 사용한다. [구현 PR #27](https://github.com/RoadEye-Team/roadeye/pull/27)
+
+```bash
+git clone --branch exp/18-yolo11n-finetuning https://github.com/RoadEye-Team/roadeye.git
+cd roadeye
+git checkout --detach e4748b29058dbf0bb7ee5994d0cda91de83e0a86
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
+python -m unittest discover -s tests -v
+python -m roadeye.detection.finetune --help
+```
+
+팀 공유 자료에서 #16의 데이터 TAR 또는 같은 v1.1 생성본과 `role1_data_release_v1_1.zip`을 받는다. TAR SHA-256은 `a1830c16e32f44414fd78da6fbd4020799e6702df8a371bf5f9024317fbe3fe7`, 데이터 `manifest.csv` SHA-256은 `6763cea94e2e0428131268292c0f08692953f28eebc4f52da5be022babbdf502`다. 전자는 #16에 이미 올린 TAR에 적용된다. 공식 초기 가중치의 취득 명령과 SHA-256은 [README](../../../README.md#객체-탐지-개발-환경)에 있다. F1 가중치는 완료된 실행 ID의 `final.zip`에 들어 있으며 평가자가 받으려면 팀 공유 위치에서 해당 ZIP의 읽기 권한이 필요하다.
+
+| 평가 항목 | 확인할 근거 |
+| --- | --- |
+| 입력과 실행 버전 | `run.json`의 `source`, `release`, `manifest_sha256`, `initial_weights_sha256`, `training`, `images`, `environment` |
+| 학습 조건과 완료 상태 | `train/args.yaml`의 전체 옵션, `run.json`의 `completed_epochs`, `best_epoch`, `status`, `elapsed_seconds` |
+| 학습 곡선과 수치 | `train/results.csv`의 `epoch`와 `metrics/…(B)`, 이를 그린 `train/results.png`. 완료 실행의 보고서에는 같은 CSV의 행과 실행 ID를 표시한다. |
+| 최종 검증과 탐지 로딩 | `run.json`의 `best_val_classes`, `checkpoint_sha256`, Mac에서 실행한 `example` 출력 |
+
+Task 3은 2 epoch 예비학습의 Ultralytics 검증이고 Task 4의 B0는 #17의 COCOeval 검증이다. Task 5의 epoch 곡선은 Ultralytics 검증이며 B0와의 성능 차이는 #19에서 공통 평가기로 다시 측정한다.
+
 ## Colab 실행
 
 1. [F1 노트북](../../../notebooks/issue-18-colab.ipynb)을 열고 GPU 런타임을 선택한다.
