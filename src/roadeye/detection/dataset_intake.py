@@ -12,6 +12,8 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 import cv2
+import numpy as np
+from numpy.typing import NDArray
 from ultralytics.data.utils import IMG_FORMATS
 from ultralytics.utils import YAML
 
@@ -85,19 +87,42 @@ def dataset_yaml(root: Path, class_names: dict[str, str]) -> dict:
     }
 
 
+def verified_manifest(
+    root: Path, report: dict, project_names: list[str]
+) -> tuple[dict, list[dict[str, str]]]:
+    """인수 보고서·실행 경로·클래스·고정 manifest가 일치하는지 확인한다."""
+    manifest = (root / "manifest.csv").read_bytes()
+    if hashlib.sha256(manifest).hexdigest() != MANIFEST_SHA256:
+        raise ValueError("manifest differs from the fixed v1.1 export")
+    names = {str(i): name for i, name in enumerate(project_names)}
+    data = dataset_yaml(root, names)
+    rows = csv_rows(manifest)
+    if (
+        report["release"] != RELEASE_VERSION
+        or report["errors"] != []
+        or report["manifest_sha256"] != MANIFEST_SHA256
+        or report["image_counts"] != Counter(row["split"] for row in rows)
+        or report["dataset_yaml"] != {**data, "names": names}
+    ):
+        raise ValueError("intake report and dataset inputs do not match")
+    return data, rows
+
+
 def label_boxes(path: Path, classes: dict[str, str]) -> list[YoloBox]:
     """YOLO 라벨을 읽고 유한 좌표와 정규화된 박스 범위를 검증한다."""
+    return _parse_boxes(path.name, path.read_bytes(), classes)
+
+
+def _parse_boxes(name: str, content: bytes, classes: dict[str, str]) -> list[YoloBox]:
     boxes = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(content.decode("utf-8").splitlines(), 1):
         fields = line.split()
         if len(fields) != 5 or fields[0] not in classes:
-            raise ValueError(f"{path.name}:{number}: invalid YOLO class or row format")
+            raise ValueError(f"{name}:{number}: invalid YOLO class or row format")
         try:
             cx, cy, width, height = map(float, fields[1:])
         except ValueError as error:
-            raise ValueError(
-                f"{path.name}:{number}: invalid YOLO coordinate"
-            ) from error
+            raise ValueError(f"{name}:{number}: invalid YOLO coordinate") from error
         # 전달본은 반올림한 소수로 표현되므로 경계에 작은 허용 오차를 둔다.
         if (
             not all(math.isfinite(value) for value in (cx, cy, width, height))
@@ -105,16 +130,16 @@ def label_boxes(path: Path, classes: dict[str, str]) -> list[YoloBox]:
             or min(cx - width / 2, cy - height / 2) < -1e-9
             or max(cx + width / 2, cy + height / 2) > 1 + 1e-9
         ):
-            raise ValueError(f"{path.name}:{number}: invalid normalized YOLO box")
+            raise ValueError(f"{name}:{number}: invalid normalized YOLO box")
         boxes.append((fields[0], cx, cy, width, height))
     if not boxes:
-        raise ValueError(f"{path.name}: missing target boxes")
+        raise ValueError(f"{name}: missing target boxes")
     return boxes
 
 
-def check_sample(
+def read_sample(
     root: Path, row: dict[str, str], classes: dict[str, str]
-) -> list[YoloBox]:
+) -> tuple[NDArray[np.uint8], list[YoloBox]]:
     """선택 항목의 이미지·라벨 경로, 해시, 크기와 라벨 형식을 확인한다."""
     sample_id, split = row["sample_id"], row["split"]
     image_name = f"images/{split}/{sample_id}.png"
@@ -124,16 +149,25 @@ def check_sample(
             "manifest image or label path differs from sample ID and split"
         )
     image, label = root / image_name, root / label_name
-    if sha256(image) != row["sha256"]:
+    png = image.read_bytes()
+    if hashlib.sha256(png).hexdigest() != row["sha256"]:
         raise ValueError("PNG checksum differs from fixed selection")
-    frame = cv2.imread(str(image), cv2.IMREAD_COLOR)
+    frame = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
     if frame is None or frame.shape[:2] != (int(row["height"]), int(row["width"])):
         raise ValueError("PNG could not be loaded at its manifest dimensions")
-    boxes = label_boxes(label, classes)
-    if sha256(label) != row["exported_label_sha256"]:
+    content = label.read_bytes()
+    if hashlib.sha256(content).hexdigest() != row["exported_label_sha256"]:
         raise ValueError("YOLO TXT checksum differs from manifest")
+    boxes = _parse_boxes(label.name, content, classes)
     if len(boxes) != int(row["exported_boxes"]):
         raise ValueError("YOLO box count differs from manifest")
+    return frame, boxes
+
+
+def check_sample(
+    root: Path, row: dict[str, str], classes: dict[str, str]
+) -> list[YoloBox]:
+    _, boxes = read_sample(root, row, classes)
     return boxes
 
 

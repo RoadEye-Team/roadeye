@@ -2,13 +2,11 @@
 
 import argparse
 import csv
-import hashlib
 import json
 import math
 import platform
 import shutil
 import time
-from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -20,11 +18,9 @@ from ultralytics.utils import YAML
 from .checkpoint import verified_checkpoint
 from .config import load_config
 from .dataset_intake import (
-    MANIFEST_SHA256,
     RELEASE_VERSION,
-    csv_rows,
-    dataset_yaml,
     sha256,
+    verified_manifest,
 )
 
 
@@ -32,24 +28,10 @@ def prepare_training_data(
     root: Path, report: dict, project_names: list[str], snapshot: Path
 ) -> tuple[dict, dict[str, int]]:
     """고정 manifest에서 학습에 쓸 파일만 복사하고 복사본의 해시를 확인한다."""
-    manifest = (root / "manifest.csv").read_bytes()
-    if hashlib.sha256(manifest).hexdigest() != MANIFEST_SHA256:
-        raise ValueError("manifest differs from the fixed v1.1 export")
-
-    names = {str(i): name for i, name in enumerate(project_names)}
-    data = dataset_yaml(root, names)
-    rows = csv_rows(manifest)
-    counts = Counter(row["split"] for row in rows)
-    if (
-        report["release"] != RELEASE_VERSION
-        or report["errors"] != []
-        or report["manifest_sha256"] != MANIFEST_SHA256
-        or report["image_counts"] != counts
-        or report["dataset_yaml"] != {**data, "names": names}
-    ):
-        raise ValueError("intake report and training inputs do not match")
-
-    training_counts = {split: counts[split] for split in ("train", "val")}
+    data, rows = verified_manifest(root, report, project_names)
+    training_counts = {
+        split: report["image_counts"][split] for split in ("train", "val")
+    }
     for split in training_counts:
         for directory in ("images", "labels"):
             (snapshot / directory / split).mkdir(parents=True)
