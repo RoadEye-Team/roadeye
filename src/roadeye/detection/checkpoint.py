@@ -110,9 +110,20 @@ def _snapshot_path() -> Iterator[Path]:
         yield directory / "checkpoint.pt"
     finally:
         if os.getpid() == creator_pid:
-            with registry:
+            try:
+                # 소유 잠금을 먼저 놓으면 등록 잠금이 사용 중이어도 다음 로드가 회수할 수 있다.
                 owner.release()
-                shutil.rmtree(directory)
+                with registry.acquire(timeout=0):
+                    if directory.exists():
+                        shutil.rmtree(directory)
+            except Exception as error:
+                # 이 경로는 예외 처리와 weakref finalizer 양쪽에서 실행된다.
+                logging.getLogger(__name__).warning(
+                    "Could not clean up snapshot %s: %s",
+                    directory,
+                    error,
+                    exc_info=True,
+                )
 
 
 @contextmanager

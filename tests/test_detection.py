@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -280,6 +280,66 @@ with checkpoint._snapshot_path() as path:
         ):
             self.fail("snapshot created without registry")
         self.assertEqual(list(self.snapshot_root.iterdir()), [])
+
+    def test_load_error_survives_snapshot_teardown_failures(self):
+        config = self.read(self.default.replace("../weights/yolo11n.pt", "test.pt"))
+        config.weights.write_bytes(b"test")
+        config.weights_sha256 = hashlib.sha256(b"test").hexdigest()
+
+        def check_failure(failure):
+            with ExitStack() as faults:
+                original = ValueError("model initialization failed")
+
+                def fail_loading(_snapshot):
+                    if failure == "remove":
+                        target = patch.object(snapshots.shutil, "rmtree")
+                    else:
+                        method = "release" if failure == "owner" else "acquire"
+                        target = patch.object(snapshots.FileLock, method)
+                    # 복사본 생성 후 정리 단계에만 오류를 주입한다.
+                    faults.enter_context(target).side_effect = PermissionError(failure)
+                    raise original
+
+                with (
+                    patch("roadeye.detection.model.YOLO", side_effect=fail_loading),
+                    self.assertLogs(snapshots.__name__, level="WARNING") as logs,
+                    self.assertRaises(ValueError) as caught,
+                ):
+                    load_model(config)
+                self.assertIs(caught.exception, original)
+                self.assertIn(str(self.snapshot_root / "load-"), logs.output[0])
+                self.assertIn(failure, logs.output[0])
+
+        for failure in ("registry", "owner", "remove"):
+            with self.subTest(failure=failure):
+                check_failure(failure)
+
+    def test_finalizer_logs_failed_removal_and_next_load_recovers(self):
+        config = self.read(self.default.replace("../weights/yolo11n.pt", "test.pt"))
+        config.weights.write_bytes(b"test")
+        config.weights_sha256 = hashlib.sha256(b"test").hexdigest()
+        with (
+            patch("roadeye.detection.model.YOLO") as yolo,
+            patch("roadeye.detection.model.validate_model_names"),
+        ):
+            yolo.return_value.task = "detect"
+            yolo.return_value.to.return_value = yolo.return_value
+            model = load_model(config)
+            directory = yolo.call_args.args[0].parent
+        del yolo
+        with (
+            patch.object(
+                snapshots.shutil, "rmtree", side_effect=PermissionError("busy")
+            ),
+            self.assertLogs(snapshots.__name__, level="WARNING") as logs,
+        ):
+            del model
+            gc.collect()
+        self.assertIn(str(directory), logs.output[0])
+        self.assertIn("busy", logs.output[0])
+        self.assertTrue(directory.exists())
+        with snapshots._snapshot_path():
+            self.assertFalse(directory.exists())
 
     def test_reclamation_error_is_local_to_one_stale_entry(self):
         root = self.snapshot_root
