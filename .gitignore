@@ -14,3 +14,5 @@ runs/
 *.onnx
 *.mp4
 *.mov
+*.egg-info/
+.ruff_cache/
