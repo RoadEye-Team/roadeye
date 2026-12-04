@@ -1,0 +1,7 @@
+cd /content/roadeye-issue18-20261204T150600600080Z/source
+/usr/bin/python3 -u -m roadeye.detection.finetune \
+  --dataset /content/roadeye-issue18-20261204T150600600080Z/road_objects_v1_1 \
+  --intake /content/roadeye-issue18-20261204T150600600080Z/intake/intake.json \
+  --output /content/roadeye-issue18-20261204T150600600080Z/runs/f1-20261204T150600600080Z \
+  --backup-root /content/drive/MyDrive/RoadEye-issue18-results \
+  --epochs 30 --patience 10 --batch 8 --seed 0

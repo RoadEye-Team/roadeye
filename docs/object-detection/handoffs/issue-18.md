@@ -54,16 +54,46 @@ python -u -m roadeye.detection.finetune \
 
 ## Mac에서 결과 가중치 확인
 
-`final.zip`을 풀고 README 절차에 따라 `finetuned` 방식의 탐지 설정을 만든다. `weights`에 `train/weights/best.pt` 경로, `weights_sha256`에 Colab 종료 시 출력과 `run.json`에서 대조한 해시를 기록한다. v1.1의 프로젝트 클래스 네 개를 사용하고 COCO 대응표를 제거한다. `device`를 `cpu` 또는 `mps`로 지정한다. [탐지 설정과 모델 교체 방법](../../../README.md#객체-탐지-개발-환경)
+`F1_RESULT`는 `final.zip`을 푼 경로, `F1_DATASET`은 팀 공유 자료에서 받은 `road_objects_v1_1` 경로다. 아래 명령을 위의 고정 체크아웃에서 실행한다. 이 표본은 기준 신뢰도 0.25에서 Mac CPU·MPS 모두 차량 4건, 보행자 1건, 이륜차 1건을 반환했다.
 
 ```bash
+best_sha=ef9ef3f8cfa6105bbad0d02304937b185535402385c396a8566521334189ae60
+printf '%s  %s\n' "$best_sha" "$F1_RESULT/train/weights/best.pt" | shasum -a 256 -c -
+cat > "$F1_RESULT/detection-f1.toml" <<EOF
+weights = "train/weights/best.pt"
+weights_sha256 = "$best_sha"
+model_kind = "finetuned"
+device = "cpu"
+imgsz = 640
+conf = 0.25
+nms_iou = 0.7
+
+[mapping]
+version = "aihub597-road-objects-v1.1"
+project_names = ["vehicle", "pedestrian", "motorcycle", "bicycle"]
+EOF
 sample=aihub597__bb_1_171001_two-wheeled-vehicle_198_156__133
-python -m roadeye.detection.example --config "$F1_DETECTION_CONFIG" \
+python -m roadeye.detection.example --config "$F1_RESULT/detection-f1.toml" \
   --image "$F1_DATASET/images/train/$sample.png"
 ```
 
-## 검증 상태와 이슈 19 전달
+## Colab F1 결과
 
-Mac M4 Pro에서 v1.1 표본 train 9장·val 9장으로 실행기를 확인했다. MPS에서 첫 epoch 뒤 중단하고 백업을 복원해 두 번째 epoch까지 완료했다. 최종 ZIP과 작업 폴더의 CSV·곡선·설정·요약이 일치했다. 고정 커밋을 새 체크아웃에서 열어 테스트 41개와 학습 CLI를 검증했다. 같은 체크아웃의 `roadeye.detection.example`로 연결 점검용 `best.pt`를 CPU·MPS에서 불러와 4종 ID 범위의 탐지 출력을 확인했다. 전체 Colab F1 결과와 Mac의 F1 추론 확인은 실행 후 기록한다.
+`f1-20261204T150600600080Z`는 2026-12-05 01:01:51 KST에 조기 종료했다. Tesla T4에서 공식 `yolo11n.pt`로 시작해 train 1,960장·val 520장을 사용했다. 입력 640, 배치 8, seed 0, patience 10으로 27/30 epoch를 실행했다. Ultralytics가 기록한 학습 시간은 0.828시간이고 입력 준비와 최종 검증을 포함한 실행기 시간은 3,071.88초다. [학습 종료 로그 발췌](logs/issue-18-f1-20261204T150600600080Z/training-log-excerpt.txt)
+
+| Ultralytics 검증 CSV | mAP50 | mAP50–95 |
+| --- | ---: | ---: |
+| best epoch 17 | 0.47784 | 0.29019 |
+| 마지막 epoch 27 | 0.45581 | 0.28313 |
+
+[원본 CSV](logs/issue-18-f1-20261204T150600600080Z/results.csv) · [학습 곡선](logs/issue-18-f1-20261204T150600600080Z/results.png) · [클래스별 최종 검증, 장비와 실행 상태](logs/issue-18-f1-20261204T150600600080Z/run.json) · [전체 설정](logs/issue-18-f1-20261204T150600600080Z/args.yaml) · [실제 실행 명령](logs/issue-18-f1-20261204T150600600080Z/command.txt)
+
+최종 가중치는 `MyDrive/RoadEye-issue18-results/f1-20261204T150600600080Z/f271f05170cf/final.zip`에서 받는다. 소유자의 Drive에서 해당 실행을 찾아 읽기 권한을 요청한다. [best.pt·last.pt SHA-256](logs/issue-18-f1-20261204T150600600080Z/weights.sha256)
+
+Mac의 고정 커밋에서 `best.pt` 해시를 대조하고 공통 탐지 함수로 같은 train 표본을 읽었다. CPU 6건, MPS 6건에서 클래스 ID·이름, 원본 픽셀 경계와 입력 배열 보존을 확인했다. [Mac 추론 근거](logs/issue-18-f1-20261204T150600600080Z/mac-inference.json)
+
+## 별도 검증과 이슈 19 전달
+
+Mac M4 Pro에서 v1.1 표본 train 9장·val 9장으로 실행기를 확인했다. MPS에서 첫 epoch 뒤 중단하고 백업을 복원해 두 번째 epoch까지 완료했다. 최종 ZIP과 작업 폴더의 CSV·곡선·설정·요약이 일치했다. 고정 커밋을 새 체크아웃에서 열어 테스트 41개와 학습 CLI를 검증했다. 같은 체크아웃의 `roadeye.detection.example`로 연결 점검용 `best.pt`를 CPU·MPS에서 불러와 4종 ID 범위의 탐지 출력을 확인했다. Colab에서 수집한 본학습 결과와 Mac의 F1 추론 결과는 위 실행 ID로 연결한다.
 
 #19에서 `best.pt`를 동결한 다음 [#17 공통 평가](https://github.com/RoadEye-Team/roadeye/pull/25)로 동일 val 분할의 B0와 비교한다. 학습 중 지표는 Ultralytics 검증 결과다. 희소 클래스는 적은 수의 장면에 의존하며 COCO `person`과 프로젝트 `pedestrian`의 정의에는 차이가 있다.
