@@ -22,9 +22,9 @@ from roadeye.detection.dataset_intake import sha256
 from roadeye.detection.detector import ObjectDetector
 from roadeye.detection.evaluate import write_csv, write_json
 from roadeye.detection.example import video_frames
+from roadeye.detection.selection_evidence import recorded_mac
 from scripts.issue_19.draw_cases import NAMES, panel
 
-BASELINE = Path("docs/object-detection/handoffs/logs/issue-19-val/mac.json")
 CONFIGS = {
     "B0": Path("configs/detection.toml"),
     "F1": Path("configs/detection-final.toml"),
@@ -91,6 +91,7 @@ def check_video(path, row, detector, model, dest):
     count = empty = 0
     class_counts = Counter()
     timings = []
+    io_rows = []
     expected = int(row["decoded_frame_count"])
     fps = float(row["fps"])
     start = perf_counter_ns()
@@ -104,6 +105,7 @@ def check_video(path, row, detector, model, dest):
             closing(video_frames(path)) as frames,
             (folder / "frames.jsonl").open("x") as stream,
         ):
+            previous = perf_counter_ns()
             for identity, frame in frames:
                 if frame.shape[:2] != (int(row["height"]), int(row["width"])):
                     raise ValueError(f"{identity}: unexpected frame shape")
@@ -132,11 +134,17 @@ def check_video(path, row, detector, model, dest):
                 count += 1
                 empty += not objects
                 class_counts.update(o["class_name"] for o in objects)
+                now = perf_counter_ns()
+                io_rows.append(
+                    {**identity, "detect_ms": ms, "io_ms": (now - previous) / 1e6}
+                )
+                previous = now
     finally:
         writer.release()
     seconds = (perf_counter_ns() - start) / 1e9
     if count != expected:
         raise ValueError(f"{path.name}: processed {count}/{expected}")
+    write_csv(folder / "latency.csv", io_rows)
     preview = cv2.VideoCapture(str(folder / "preview.mp4"))
     try:
         written = 0
@@ -157,6 +165,7 @@ def check_video(path, row, detector, model, dest):
         "empty_frames": empty,
         "detections": dict(class_counts),
         "detect": stats(timings),
+        "io_frame": stats([r["io_ms"] for r in io_rows]),
         "io_seconds": seconds,
         "io_fps": count / seconds,
         "encoded_fps": fps,
@@ -170,7 +179,7 @@ def main():
     for name in ("manifest", "image", "output"):
         parser.add_argument(f"--{name}", required=True, type=Path)
     args = parser.parse_args()
-    baseline = json.loads(BASELINE.read_text())
+    baseline = recorded_mac(Path.cwd())
     if sha256(args.manifest) != baseline["manifest_sha256"]:
         raise ValueError("expected the four #19 development clips")
     with args.manifest.open(encoding="utf-8-sig", newline="") as stream:
@@ -180,6 +189,9 @@ def main():
             raise ValueError(f"unexpected input: {row['filename']}")
     args.output.mkdir(parents=True, exist_ok=False)
     report = {
+        "code_commit": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], text=True
+        ).strip(),
         "manifest_sha256": baseline["manifest_sha256"],
         "platform": platform.platform(),
         "python": platform.python_version(),
