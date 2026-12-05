@@ -1,6 +1,7 @@
 """고정 v1.1 검증 실행에서 공통 비교표·운영점·장면별 오류 수를 재생성한다."""
 
 import argparse
+import hashlib
 import json
 from collections import Counter, defaultdict
 from dataclasses import asdict
@@ -10,10 +11,16 @@ from pycocotools.coco import COCO
 
 from roadeye.detection.config import load_config
 from roadeye.detection.dataset_intake import MANIFEST_SHA256, RELEASE_VERSION, sha256
-from roadeye.detection.evaluate import write_csv, write_json
-from roadeye.detection.evaluation import _evaluate, operating_matches, result_index
+from roadeye.detection.evaluate import coco_prediction, write_csv, write_json
+from roadeye.detection.evaluation import (
+    _evaluate,
+    evaluate_split,
+    operating_matches,
+    result_index,
+)
 
 THRESHOLDS = (0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50)
+COMMON_CONF = 0.25
 METRICS = ("precision", "recall", "ap50", "ap50_95")
 
 
@@ -81,7 +88,7 @@ def check_inputs(folder, common, ref, expected, nms):
     fixed = {
         "device": "cpu",
         "imgsz": 640,
-        "conf": 0.25,
+        "conf": COMMON_CONF,
         "nms_iou": nms,
         "model_kind": expected.model_kind,
         "weights_sha256": expected.weights_sha256,
@@ -98,8 +105,38 @@ def check_inputs(folder, common, ref, expected, nms):
         run["evaluation"]["ap_conf"],
     ) != ("val", 520, RELEASE_VERSION, MANIFEST_SHA256, 0.001):
         raise ValueError(f"{folder}: unexpected evaluation inputs")
-    if run["predictions_sha256"] != sha256(folder / "predictions.jsonl"):
+    return run
+
+
+def verified_predictions(folder: Path, run: dict, gt: COCO) -> list[dict]:
+    """실행 해시를 대조한 원본에서 AP와 운영점에 공통으로 쓸 예측을 복원한다."""
+    raw = (folder / "predictions.jsonl").read_bytes()
+    if run["predictions_sha256"] != hashlib.sha256(raw).hexdigest():
         raise ValueError(f"{folder}: invalid raw predictions")
+    remaining = set(gt.imgs)
+    predictions = []
+    for line in raw.splitlines():
+        record = json.loads(line)
+        image_id = record["image_id"]
+        if (
+            image_id not in remaining
+            or record["sample_id"] != gt.imgs[image_id]["sample_id"]
+            or record["status"] != "ok"
+        ):
+            raise ValueError(
+                f"{folder}: unexpected prediction record for image {image_id}"
+            )
+        remaining.remove(image_id)
+        predictions.extend(
+            coco_prediction(image_id, obj) for obj in record["detections"]
+        )
+    if (
+        remaining
+        or len(gt.imgs) != run["processed"]
+        or len(predictions) != run["detections"]
+    ):
+        raise ValueError(f"{folder}: prediction counts differ from the validation run")
+    return predictions
 
 
 def comparison(b0, f1):
@@ -162,7 +199,7 @@ def choose_operating_point(grid, winner):
     reference = next(
         row
         for row in grid
-        if (row["model"], row["nms"], row["conf"]) == (winner, 0.70, 0.25)
+        if (row["model"], row["nms"], row["conf"]) == (winner, 0.70, COMMON_CONF)
     )
     eligible = [
         r
@@ -198,35 +235,30 @@ def main():
         "B0": load_config(configs / "detection.toml"),
         "F1": load_config(configs / "detection-f1-common.toml"),
     }
-    metrics = {
-        name: load(args.root / name.lower(), "metrics.json")
-        for name in expected_configs
-    }
+    metrics = {}
+    candidates = []
     mac = load(args.root, "mac.json")
     for name, cfg in expected_configs.items():
         if mac["configs"][name] != {**asdict(cfg), "weights": cfg.weights.name}:
             raise ValueError(f"{name}: unexpected benchmark config")
-    winner = choose_model(metrics, mac)
-    candidates = [("B0", 0.70, base), ("F1", 0.70, args.root / "f1")]
-    for nms in (0.60, 0.80):
-        candidates.append(
-            (winner, nms, args.root / f"{winner.lower()}-nms{round(nms * 100)}")
+        folder = args.root / name.lower()
+        run = check_inputs(folder, base, ref, cfg, 0.70)
+        detections = verified_predictions(folder, run, gt)
+        metrics[name], _, _ = evaluate_split(
+            gt, detections, COMMON_CONF, collect_errors=False
         )
-    for name, nms, folder in candidates:
-        expected = expected_configs[name]
-        check_inputs(folder, base, ref, expected, nms)
-        detections = load(folder, "predictions.coco.json")
-        common_metrics = load(folder, "metrics.json")["all"]["classes"]
+        candidates.append((name, 0.70, detections))
+    winner = choose_model(metrics, mac)
+    for nms in (0.60, 0.80):
+        folder = args.root / f"{winner.lower()}-nms{round(nms * 100)}"
+        run = check_inputs(folder, base, ref, expected_configs[winner], nms)
+        detections = verified_predictions(folder, run, gt)
+        candidates.append((winner, nms, detections))
+    for name, nms, detections in candidates:
         for conf in THRESHOLDS:
             key = {"model": name, "nms": nms, "conf": conf}
             by_class, scenes = operating_rows(gt, detections, conf)
-            if conf == 0.25:
-                for item in common_metrics:
-                    if any(
-                        item[k] != v for k, v in by_class[item["class_name"]].items()
-                    ):
-                        raise ValueError(f"{folder}: different operating matches")
-            if nms == 0.70 and conf == 0.25:
+            if nms == 0.70 and conf == COMMON_CONF:
                 scene_rows.extend({**key, **s} for s in scenes)
             class_grid.extend({**key, "class": c, **v} for c, v in by_class.items())
             tp, fp, fn = (

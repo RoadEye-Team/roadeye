@@ -61,6 +61,8 @@ v1.1 val 520장·13장면·2,011박스에서 두 모델을 다시 실행했다. 
 
 ## 재현과 다음 이슈
 
+`compare.py`는 각 실행의 `predictions.jsonl`을 `run.json`의 SHA-256과 대조하고 이미지 ID·표본 ID·처리 상태·건수를 검사한다. 이 원시 예측과 공통 정답에서 모델 비교 지표와 임계값별 결과를 다시 계산한다.
+
 1. [설치와 B0 가중치](../../../README.md#객체-탐지-개발-환경), [데이터 인수](issue-16.md#mac에서-재현하기)를 따른다. `ROADEYE_DATASET`은 v1.1 데이터 루트, `ROADEYE_INTAKE`는 그 루트로 생성한 인수 보고서, `VIDEO_MANIFEST`는 개발 영상 배포본의 `video_manifest.csv`로 지정한다.
 2. F1은 팀 Drive의 `RoadEye-issue18-results/f1-20261204T150600600080Z/f271f05170cf/final.zip` 안의 `train/weights/best.pt`를 `weights/f1-best.pt`로 복사한다. 해시는 배포 설정과 로더가 확인한다. 이 작업에서 실물 사본으로 검증했으며 다른 계정의 Drive 수령 여부는 미확인이다. [고정 학습 기록과 가중치 취득 경로](https://github.com/RoadEye-Team/roadeye/blob/2e74d515adbb26b5b8ba647b8741a8e81e44ca2f/docs/object-detection/handoffs/issue-18.md)
 3. 저장소 루트에서 아래 명령을 실행한다. `OUT`은 새 결과 폴더다. 평가기는 val PNG·TXT만 읽는다. 순번·원본 이미지·영상이 포함된 그림은 팀 데이터가 있는 로컬에서 재생성한다.

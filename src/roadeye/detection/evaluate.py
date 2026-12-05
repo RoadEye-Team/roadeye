@@ -16,6 +16,7 @@ from tempfile import mkdtemp
 import cv2
 
 from .config import load_config
+from .contract import Detection
 from .dataset_intake import (
     RELEASE_VERSION,
     YoloBox,
@@ -86,6 +87,16 @@ def annotation(image: dict, box: YoloBox, annotation_id: int) -> dict:
     }
 
 
+def coco_prediction(image_id: int, detection: Detection) -> dict:
+    x1, y1, x2, y2 = detection["bbox_xyxy"]
+    return {
+        "image_id": image_id,
+        "category_id": detection["class_id"],
+        "score": detection["confidence"],
+        "bbox": [x1, y1, x2 - x1, y2 - y1],
+    }
+
+
 def collect_predictions(root, rows, images, names, detector, floor, output):
     annotations, predictions = [], []
     with (output / "predictions.jsonl").open("w", encoding="utf-8") as stream:
@@ -96,16 +107,9 @@ def collect_predictions(root, rows, images, names, detector, floor, output):
                 detections = detector.detect(frame, conf=floor)
                 for box in boxes:
                     annotations.append(annotation(image, box, len(annotations) + 1))
-                for obj in detections:
-                    x1, y1, x2, y2 = obj["bbox_xyxy"]
-                    predictions.append(
-                        {
-                            "image_id": image["id"],
-                            "category_id": obj["class_id"],
-                            "score": obj["confidence"],
-                            "bbox": [x1, y1, x2 - x1, y2 - y1],
-                        }
-                    )
+                predictions.extend(
+                    coco_prediction(image["id"], obj) for obj in detections
+                )
                 record = {**key, "status": "ok", "detections": detections}
             except Exception as exc:
                 stream.write(
