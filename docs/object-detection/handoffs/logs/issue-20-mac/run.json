@@ -1,0 +1,339 @@
+{
+  "code_commit": "38f8299c5a2fb2e521a7e883f2c597ccd3e23d72",
+  "manifest_sha256": "e5a6a435ee77dcf5652c6212353ad810d02a2f17b45a39e1185ece0d5c674061",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.13.7",
+  "chip": "Apple M4 Pro",
+  "memory_bytes": 25769803776,
+  "packages": {
+    "torch": "2.15.0",
+    "torchvision": "0.29.2",
+    "opencv-python": "5.1.0.95",
+    "numpy": "2.5.5",
+    "ultralytics": "8.4.226"
+  },
+  "warmup": 5,
+  "precision": "FP32",
+  "models": {
+    "B0": {
+      "weights": "yolo11n.pt",
+      "weights_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+      "model_kind": "coco",
+      "device": "cpu",
+      "imgsz": 640,
+      "conf": 0.25,
+      "nms_iou": 0.7,
+      "mapping": {
+        "version": "aihub597-road-objects-v1.1",
+        "project_names": [
+          "vehicle",
+          "pedestrian",
+          "motorcycle",
+          "bicycle"
+        ],
+        "coco_to_project": {
+          "person": "pedestrian",
+          "bicycle": "bicycle",
+          "car": "vehicle",
+          "motorcycle": "motorcycle",
+          "bus": "vehicle",
+          "truck": "vehicle"
+        }
+      },
+      "model": "B0",
+      "config": "configs/detection.toml",
+      "config_sha256": "992b1946933d6e34d1917d377c57245c429c8a011a9ad17f30a2f9f6fea8ff9c"
+    },
+    "F1": {
+      "weights": "f1-best.pt",
+      "weights_sha256": "ef9ef3f8cfa6105bbad0d02304937b185535402385c396a8566521334189ae60",
+      "model_kind": "finetuned",
+      "device": "cpu",
+      "imgsz": 640,
+      "conf": 0.15,
+      "nms_iou": 0.6,
+      "mapping": {
+        "version": "aihub597-road-objects-v1.1",
+        "project_names": [
+          "vehicle",
+          "pedestrian",
+          "motorcycle",
+          "bicycle"
+        ],
+        "coco_to_project": {}
+      },
+      "model": "F1",
+      "config": "configs/detection-final.toml",
+      "config_sha256": "97c445729a3e324a15a207fb2401a02a9b8ecb4b444aae3391a205278a97a340"
+    }
+  },
+  "videos": {
+    "B0": [
+      {
+        "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+        "source_video_id": "bb_1_170402_pedestrian_112_329",
+        "scene_group": "scene_day_overpass",
+        "input_sha256": "3d27f90e2e62a33a6c3f2f00fad5f1aea5ae67e3d8e2ad379e34c76275e69955",
+        "expected": 150,
+        "processed": 150,
+        "preview_frames": 150,
+        "empty_frames": 57,
+        "detections": {
+          "vehicle": 144,
+          "pedestrian": 19
+        },
+        "detect": {
+          "frames": 150,
+          "mean_ms": 16.68855248,
+          "median_ms": 16.594853999999998,
+          "p95_ms": 17.7273234
+        },
+        "io_frame": {
+          "frames": 150,
+          "mean_ms": 19.389486666666667,
+          "median_ms": 19.264333,
+          "p95_ms": 20.671116849999997
+        },
+        "io_seconds": 2.909337333,
+        "io_fps": 51.558132602425175,
+        "encoded_fps": 15.0,
+        "eof": true,
+        "jsonl_sha256": "241673e84f8e3db1ec552c57f53e50290939b89ab9089b2962aecfd86aca12bb"
+      },
+      {
+        "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+        "source_video_id": "bb_1_180414_pedestrian_117_200",
+        "scene_group": "crosswalk_night_shopping_street",
+        "input_sha256": "a3cfe3d21d6759c3b73a55d98a3c52f9b6b9ff70c5f48380bcac44fefef3c88a",
+        "expected": 150,
+        "processed": 150,
+        "preview_frames": 150,
+        "empty_frames": 0,
+        "detections": {
+          "vehicle": 986,
+          "pedestrian": 155
+        },
+        "detect": {
+          "frames": 150,
+          "mean_ms": 16.913109440000003,
+          "median_ms": 16.878854,
+          "p95_ms": 17.774072699999998
+        },
+        "io_frame": {
+          "frames": 150,
+          "mean_ms": 19.98354778,
+          "median_ms": 19.9649375,
+          "p95_ms": 20.8743234
+        },
+        "io_seconds": 2.998363,
+        "io_fps": 50.02729822906699,
+        "encoded_fps": 15.0,
+        "eof": true,
+        "jsonl_sha256": "4158b9bca28490ec601a6f14e02d5c739580f92593bb6628de4ae6012ade6403"
+      },
+      {
+        "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+        "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+        "scene_group": "added_a1f6a6c592f5",
+        "input_sha256": "013cd97e503cfb7eb36d6e7444729d43ed3f3629c0f0a683c3085c7a1ce500bc",
+        "expected": 150,
+        "processed": 150,
+        "preview_frames": 150,
+        "empty_frames": 6,
+        "detections": {
+          "vehicle": 220,
+          "pedestrian": 145,
+          "motorcycle": 10
+        },
+        "detect": {
+          "frames": 150,
+          "mean_ms": 16.79711169333333,
+          "median_ms": 16.780604500000003,
+          "p95_ms": 17.432064399999998
+        },
+        "io_frame": {
+          "frames": 150,
+          "mean_ms": 19.936951113333336,
+          "median_ms": 19.994979,
+          "p95_ms": 20.834545799999997
+        },
+        "io_seconds": 2.99150425,
+        "io_fps": 50.1419979597221,
+        "encoded_fps": 15.0,
+        "eof": true,
+        "jsonl_sha256": "596d85af317ca2e3d5342124e02d3f20a003bbb8defe3fb09923a4b3742fda88"
+      },
+      {
+        "video_id": "bb_1_170503_bike_144_094.mp4",
+        "source_video_id": "bb_1_170503_bike_144_094",
+        "scene_group": "added_cdcf534e3596",
+        "input_sha256": "ce151c12b62c5c86952a5ed0ac8e699fc413c84a29fda173a83ba5a85046cbdc",
+        "expected": 150,
+        "processed": 150,
+        "preview_frames": 150,
+        "empty_frames": 0,
+        "detections": {
+          "vehicle": 315,
+          "pedestrian": 164,
+          "bicycle": 55
+        },
+        "detect": {
+          "frames": 150,
+          "mean_ms": 16.73740856,
+          "median_ms": 16.761854,
+          "p95_ms": 17.1589644
+        },
+        "io_frame": {
+          "frames": 150,
+          "mean_ms": 19.939815833333334,
+          "median_ms": 20.0181455,
+          "p95_ms": 20.66303545
+        },
+        "io_seconds": 2.991824666,
+        "io_fps": 50.136627892886025,
+        "encoded_fps": 15.0,
+        "eof": true,
+        "jsonl_sha256": "e5a6d80ed50d248ae8a0f88c684898c32af50c063d8c0af356fd503f645226db"
+      }
+    ],
+    "F1": [
+      {
+        "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+        "source_video_id": "bb_1_170402_pedestrian_112_329",
+        "scene_group": "scene_day_overpass",
+        "input_sha256": "3d27f90e2e62a33a6c3f2f00fad5f1aea5ae67e3d8e2ad379e34c76275e69955",
+        "expected": 150,
+        "processed": 150,
+        "preview_frames": 150,
+        "empty_frames": 0,
+        "detections": {
+          "vehicle": 180,
+          "pedestrian": 86,
+          "bicycle": 3
+        },
+        "detect": {
+          "frames": 150,
+          "mean_ms": 16.331286353333333,
+          "median_ms": 16.306354499999998,
+          "p95_ms": 16.85946495
+        },
+        "io_frame": {
+          "frames": 150,
+          "mean_ms": 19.11541666666667,
+          "median_ms": 19.0381455,
+          "p95_ms": 19.791568749999996
+        },
+        "io_seconds": 2.868040708,
+        "io_fps": 52.30051288379411,
+        "encoded_fps": 15.0,
+        "eof": true,
+        "jsonl_sha256": "11a06c082c0b7ad3c2bb313fadb8df4e4d5cbe9a017e4dabf909f02778509b39"
+      },
+      {
+        "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+        "source_video_id": "bb_1_180414_pedestrian_117_200",
+        "scene_group": "crosswalk_night_shopping_street",
+        "input_sha256": "a3cfe3d21d6759c3b73a55d98a3c52f9b6b9ff70c5f48380bcac44fefef3c88a",
+        "expected": 150,
+        "processed": 150,
+        "preview_frames": 150,
+        "empty_frames": 0,
+        "detections": {
+          "vehicle": 809,
+          "pedestrian": 325,
+          "bicycle": 8
+        },
+        "detect": {
+          "frames": 150,
+          "mean_ms": 16.398201366666665,
+          "median_ms": 16.252458500000003,
+          "p95_ms": 17.9591
+        },
+        "io_frame": {
+          "frames": 150,
+          "mean_ms": 19.571380273333332,
+          "median_ms": 19.359896,
+          "p95_ms": 21.338364549999998
+        },
+        "io_seconds": 2.937496917,
+        "io_fps": 51.06388338040935,
+        "encoded_fps": 15.0,
+        "eof": true,
+        "jsonl_sha256": "78ad1186cdaff83bb97a00f978e1ae7640d6097d42bc9861fab9b1fff080e7fc"
+      },
+      {
+        "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+        "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+        "scene_group": "added_a1f6a6c592f5",
+        "input_sha256": "013cd97e503cfb7eb36d6e7444729d43ed3f3629c0f0a683c3085c7a1ce500bc",
+        "expected": 150,
+        "processed": 150,
+        "preview_frames": 150,
+        "empty_frames": 0,
+        "detections": {
+          "vehicle": 318,
+          "motorcycle": 190,
+          "bicycle": 6,
+          "pedestrian": 72
+        },
+        "detect": {
+          "frames": 150,
+          "mean_ms": 16.42151943333333,
+          "median_ms": 16.412062499999998,
+          "p95_ms": 16.950387799999998
+        },
+        "io_frame": {
+          "frames": 150,
+          "mean_ms": 19.665741666666666,
+          "median_ms": 19.6825415,
+          "p95_ms": 20.3676959
+        },
+        "io_seconds": 2.95143125,
+        "io_fps": 50.822799955106525,
+        "encoded_fps": 15.0,
+        "eof": true,
+        "jsonl_sha256": "d82227f6459ebc775daf2bc9dc8f8830ae5263b6fea770a68077321eef4759b3"
+      },
+      {
+        "video_id": "bb_1_170503_bike_144_094.mp4",
+        "source_video_id": "bb_1_170503_bike_144_094",
+        "scene_group": "added_cdcf534e3596",
+        "input_sha256": "ce151c12b62c5c86952a5ed0ac8e699fc413c84a29fda173a83ba5a85046cbdc",
+        "expected": 150,
+        "processed": 150,
+        "preview_frames": 150,
+        "empty_frames": 0,
+        "detections": {
+          "vehicle": 328,
+          "bicycle": 223,
+          "pedestrian": 2
+        },
+        "detect": {
+          "frames": 150,
+          "mean_ms": 16.466791960000002,
+          "median_ms": 16.431645500000002,
+          "p95_ms": 17.2612314
+        },
+        "io_frame": {
+          "frames": 150,
+          "mean_ms": 19.73743722,
+          "median_ms": 19.7985835,
+          "p95_ms": 20.7283083
+        },
+        "io_seconds": 2.961441708,
+        "io_fps": 50.651005419013295,
+        "encoded_fps": 15.0,
+        "eof": true,
+        "jsonl_sha256": "cb7ef3bd6f3e6338f07564a92143530a446ab6a7289dd0bb219c731f02162e39"
+      }
+    ]
+  },
+  "timestamp_source": "OpenCV CAP_PROP_POS_MSEC after read, relative to first decoded frame",
+  "deployment_48": {
+    "frames": 48,
+    "mean_ms": 16.634198770833333,
+    "median_ms": 16.624354500000003,
+    "p95_ms": 17.21882895
+  },
+  "torch_threads": 8
+}
