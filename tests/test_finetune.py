@@ -235,7 +235,7 @@ class FinetuneRecoveryTest(unittest.TestCase):
         self.assertEqual((work / "status").read_text(), "interrupted")
 
     @unittest.skipUnless(os.name == "posix", "Colab uses POSIX signals")
-    def test_colab_console_failure_stops_child(self):
+    def test_colab_console_failure_preserves_child_cleanup_log(self):
         run_module, work = self.colab_runner()
         failure = BrokenPipeError("console disconnected")
         with (
@@ -245,6 +245,45 @@ class FinetuneRecoveryTest(unittest.TestCase):
             run_module("slow_cleanup", log=work / "train.log")
         self.assertIs(caught.exception, failure)
         self.assertEqual((work / "status").read_text(), "interrupted")
+        self.assertIn("cleanup done", (work / "train.log").read_text())
+
+    @unittest.skipUnless(os.name == "posix", "Colab uses POSIX signals")
+    def test_colab_tail_write_failure_preserves_console_error(self):
+        run_module, work = self.colab_runner()
+        log = MagicMock()
+        stream = log.open.return_value.__enter__.return_value
+        stream.write.side_effect = [None, OSError("Drive disconnected")]
+        failure = BrokenPipeError("console disconnected")
+        with (
+            patch("builtins.print", side_effect=failure),
+            self.assertRaises(BrokenPipeError) as caught,
+        ):
+            run_module("slow_cleanup", log=log)
+        self.assertIs(caught.exception, failure)
+        self.assertEqual(stream.write.call_count, 2)
+        self.assertEqual((work / "status").read_text(), "interrupted")
+
+    def test_colab_timeout_kills_and_reaps_child_without_masking_error(self):
+        run_module, work = self.colab_runner()
+        failure = BrokenPipeError("console disconnected")
+        with (
+            patch.object(subprocess, "Popen") as popen,
+            patch("builtins.print", side_effect=failure),
+            self.assertRaises(BrokenPipeError) as caught,
+        ):
+            child = popen.return_value.__enter__.return_value
+            child.stdout = ["ready\n"]
+            child.poll.return_value = None
+            child.communicate.side_effect = subprocess.TimeoutExpired(
+                "runner", 30, output=b"stopping\n"
+            )
+            run_module("slow_cleanup", log=work / "train.log")
+        self.assertIs(caught.exception, failure)
+        child.terminate.assert_called_once_with()
+        child.communicate.assert_called_once_with(timeout=30)
+        child.kill.assert_called_once_with()
+        child.wait.assert_called_once_with()
+        self.assertIn("stopping", (work / "train.log").read_text())
 
     def test_colab_probe_uses_all_segments_before_requesting_training(self):
         old = self.archive("first", "latest.zip", completed_epochs=1)
