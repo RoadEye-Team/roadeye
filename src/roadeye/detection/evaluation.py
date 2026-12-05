@@ -77,13 +77,20 @@ def operating_matches(evaluator: COCOeval):
 def evaluate_split(
     gt: COCO,
     detections: list[dict],
-    operating_conf: float,
+    operating_conf: float | dict[int, float],
     *,
     collect_errors: bool = True,
 ) -> tuple[dict, dict, list]:
     """전체·조명별 AP, 운영점 집계 및 진단용 PR/혼동행렬/오류 박스를 만든다."""
     dt = result_index(gt, detections)
-    op = result_index(gt, [d for d in detections if d["score"] > operating_conf])
+    thresholds = (
+        operating_conf
+        if isinstance(operating_conf, dict)
+        else dict.fromkeys(gt.cats, operating_conf)
+    )
+    op = result_index(
+        gt, [d for d in detections if d["score"] > thresholds[d["category_id"]]]
+    )
     ids = sorted(gt.imgs)
     operating = _evaluate(gt, op, ids, operating=True)
     counts = Counter()

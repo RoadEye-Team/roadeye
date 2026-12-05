@@ -25,6 +25,57 @@ class DetectionConfig:
     mapping: ClassMapping | None
 
 
+@dataclass
+class InferencePass:
+    imgsz: int
+    flip_horizontal: bool
+    class_conf: dict[str, float]
+
+
+@dataclass
+class MultiPassConfig(DetectionConfig):
+    passes: list[InferencePass]
+
+    @property
+    def operating_conf(self) -> dict[int, float]:
+        return {
+            self.mapping.project_names.index(name): threshold
+            for item in self.passes
+            for name, threshold in item.class_conf.items()
+        }
+
+
+def _read_passes(raw, config: DetectionConfig) -> list[InferencePass]:
+    if config.model_kind != "finetuned" or not isinstance(raw, list) or not raw:
+        raise ValueError("passes requires a finetuned model and at least one pass")
+    seen = set()
+    passes = []
+    for table in raw:
+        if not isinstance(table, dict):
+            raise TypeError("each pass must be a table")
+        _required_keys(table, {"class_conf"}, ("imgsz", "flip_horizontal"))
+        size = table.get("imgsz", config.imgsz)
+        flip = table.get("flip_horizontal", False)
+        thresholds = table["class_conf"]
+        if type(size) is not int or size <= 0 or type(flip) is not bool:
+            raise ValueError("invalid pass geometry")
+        if (
+            not isinstance(thresholds, dict)
+            or not thresholds
+            or seen.intersection(thresholds)
+        ):
+            raise ValueError("each pass must own a non-empty, disjoint set of classes")
+        if any(
+            type(v) not in (float, int) or not 0 <= v <= 1 for v in thresholds.values()
+        ):
+            raise ValueError("pass confidence must be within [0, 1]")
+        seen.update(thresholds)
+        passes.append(InferencePass(size, flip, thresholds))
+    if seen != set(config.mapping.project_names):
+        raise ValueError("passes must cover the project classes exactly once")
+    return passes
+
+
 def _required_keys(
     table: dict, required: set[str], optional: tuple[str, ...] = ()
 ) -> None:
@@ -84,7 +135,7 @@ def load_config(path: Path) -> DetectionConfig:
             "conf",
             "nms_iou",
         },
-        ("mapping",),
+        ("mapping", "passes"),
     )
     if not _name(data["weights"]) or Path(data["weights"]).suffix != ".pt":
         raise ValueError("weights must be a .pt file path")
@@ -104,7 +155,7 @@ def load_config(path: Path) -> DetectionConfig:
     mapping = _read_mapping(data["mapping"], kind) if "mapping" in data else None
     if kind == "finetuned" and mapping is None:
         raise ValueError("finetuned requires an approved mapping")
-    return DetectionConfig(
+    config = DetectionConfig(
         (path.parent / data["weights"]).resolve(),
         digest.lower(),
         kind,
@@ -114,3 +165,8 @@ def load_config(path: Path) -> DetectionConfig:
         float(data["nms_iou"]),
         mapping,
     )
+    if "passes" in data:
+        return MultiPassConfig(
+            **vars(config), passes=_read_passes(data["passes"], config)
+        )
+    return config
