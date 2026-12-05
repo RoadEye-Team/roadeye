@@ -7,6 +7,11 @@ from unittest.mock import patch
 
 from roadeye.detection.evaluate import verified_val_export, write_json
 from roadeye.detection.evaluation import coco_index
+from roadeye.detection.selection_evidence import (
+    PREDICTIONS_SHA256,
+    RECORDS,
+    recorded_mac,
+)
 from scripts.issue_19.compare import (
     choose_model,
     choose_operating_point,
@@ -16,6 +21,23 @@ from scripts.issue_19.compare import (
 
 
 class SelectionTests(unittest.TestCase):
+    def test_prediction_hashes_match_the_committed_evaluator_records(self):
+        records = Path(__file__).resolve().parents[1] / RECORDS
+        for name in ("b0", "f1", "f1-nms60", "f1-nms80"):
+            with self.subTest(name=name):
+                run = json.loads((records / f"{name}-run.json").read_bytes())
+                self.assertEqual(PREDICTIONS_SHA256[name], run["predictions_sha256"])
+
+    def test_changed_benchmark_cannot_break_a_tie(self):
+        mac = recorded_mac(Path(__file__).resolve().parents[1])
+        mac["summary"]["F1"]["p95_ms"] = 0.1
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / RECORDS).mkdir(parents=True)
+            write_json(repo / RECORDS / "mac.json", mac)
+            with self.assertRaisesRegex(ValueError, "recorded #19 benchmark"):
+                recorded_mac(repo)
+
     def test_common_metric_then_pedestrian_recall_then_latency(self):
         def result(ap, recall):
             return {
@@ -101,7 +123,8 @@ class GroundTruthTests(unittest.TestCase):
 
 class PredictionTests(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())) / "b0"
+        self.folder.mkdir()
         self.gt = coco_index(
             [{"id": 12, "sample_id": "a"}, {"id": 15, "sample_id": "b"}],
             [{"id": 0, "name": "vehicle"}],
@@ -123,6 +146,10 @@ class PredictionTests(unittest.TestCase):
                 ],
             },
         ]
+        self.run = self.write_predictions(self.records)
+        self.enterContext(
+            patch.dict(PREDICTIONS_SHA256, b0=self.run["predictions_sha256"])
+        )
 
     def write_predictions(self, records):
         raw = "".join(json.dumps(row) + "\n" for row in records).encode()
@@ -134,10 +161,9 @@ class PredictionTests(unittest.TestCase):
         }
 
     def test_low_scores_come_from_checked_rows_even_with_stale_coco_output(self):
-        run = self.write_predictions(self.records)
         (self.folder / "predictions.coco.json").write_text("[]")
         self.assertEqual(
-            verified_predictions(self.folder, run, self.gt),
+            verified_predictions(self.folder, self.run, self.gt),
             [
                 {
                     "image_id": 15,
@@ -150,7 +176,23 @@ class PredictionTests(unittest.TestCase):
         self.records[1]["detections"][0]["confidence"] = 0.12
         self.write_predictions(self.records)
         with self.assertRaisesRegex(ValueError, "invalid raw predictions"):
-            verified_predictions(self.folder, run, self.gt)
+            verified_predictions(self.folder, self.run, self.gt)
+
+    def test_changed_prediction_with_a_matching_run_hash_is_rejected(self):
+        self.records[1]["detections"][0]["confidence"] = 0.99
+        forged = self.write_predictions(self.records)
+        with self.assertRaisesRegex(ValueError, "recorded #19 run"):
+            verified_predictions(self.folder, forged, self.gt)
+
+    def test_crlf_run_must_match_its_own_digest_before_normalization(self):
+        expected = verified_predictions(self.folder, self.run, self.gt)
+        path = self.folder / "predictions.jsonl"
+        raw = path.read_bytes().replace(b"\n", b"\r\n")
+        path.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError, "invalid raw predictions"):
+            verified_predictions(self.folder, self.run, self.gt)
+        run = dict(self.run, predictions_sha256=hashlib.sha256(raw).hexdigest())
+        self.assertEqual(verified_predictions(self.folder, run, self.gt), expected)
 
     def test_missing_duplicate_failed_or_mismatched_samples_are_rejected(self):
         empty, detected = self.records
@@ -160,5 +202,12 @@ class PredictionTests(unittest.TestCase):
             [dict(empty, status="error"), detected],
             [dict(empty, sample_id="b"), detected],
         ):
-            with self.subTest(rows=rows), self.assertRaises(ValueError):
-                verified_predictions(self.folder, self.write_predictions(rows), self.gt)
+            run = self.write_predictions(rows)
+            with (
+                self.subTest(rows=rows),
+                patch.dict(PREDICTIONS_SHA256, b0=run["predictions_sha256"]),
+                self.assertRaisesRegex(
+                    ValueError, "prediction record|prediction counts"
+                ),
+            ):
+                verified_predictions(self.folder, run, self.gt)

@@ -11,6 +11,7 @@ import numpy as np
 from roadeye.detection.benchmark import development_frames
 from roadeye.detection.dataset_intake import MANIFEST_SHA256, sha256
 from roadeye.detection.evaluate import verified_val_export, write_json
+from roadeye.detection.selection_evidence import recorded_mac, verified_prediction_bytes
 
 SAMPLES = (
     "aihub597__bb_3_160511_pedestrian_118_008__070",
@@ -73,10 +74,14 @@ def main():
     parser.add_argument(
         "--videos",
         type=Path,
-        help="개발 영상 manifest. root/mac.json의 74번 프레임 예측을 그린다.",
+        help="개발 영상 manifest. 이슈 19에서 기록한 74번 프레임 예측을 그린다.",
     )
     args = parser.parse_args()
     gt = json.loads(verified_val_export(args.root / "b0"))
+    if args.videos:
+        bench = recorded_mac(Path(__file__).resolve().parents[2])
+        if sha256(args.videos) != bench["manifest_sha256"]:
+            raise ValueError("benchmark and video manifest differ")
     manifest = args.dataset / "manifest.csv"
     if sha256(manifest) != MANIFEST_SHA256:
         raise ValueError("unexpected dataset manifest")
@@ -89,14 +94,13 @@ def main():
     items = {row["sample_id"]: row for row in gt["images"]}
     predictions = {}
     for name in ("b0", "f1"):
-        with (args.root / name / "predictions.jsonl").open() as stream:
-            predictions[name] = {
-                r["sample_id"]: [
-                    obj for obj in r["detections"] if obj["confidence"] > 0.25
-                ]
-                for line in stream
-                if (r := json.loads(line))["sample_id"] in SAMPLES
-            }
+        folder = args.root / name
+        run = json.loads((folder / "run.json").read_bytes())
+        predictions[name] = {
+            r["sample_id"]: [obj for obj in r["detections"] if obj["confidence"] > 0.25]
+            for line in verified_prediction_bytes(folder, run).splitlines()
+            if (r := json.loads(line))["sample_id"] in SAMPLES
+        }
     args.output.mkdir(parents=True, exist_ok=False)
     records = []
     diagrams = []
@@ -180,9 +184,6 @@ def main():
     )
 
     if args.videos:
-        bench = json.loads((args.root / "mac.json").read_text())
-        if sha256(args.videos) != bench["manifest_sha256"]:
-            raise ValueError("benchmark and video manifest differ")
         frames = {
             (r["video_id"], r["frame_index"], r["model"]): r for r in bench["frames"]
         }

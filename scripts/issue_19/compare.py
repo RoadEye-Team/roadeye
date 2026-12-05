@@ -1,7 +1,6 @@
 """고정 v1.1 검증 실행에서 공통 비교표·운영점·장면별 오류 수를 재생성한다."""
 
 import argparse
-import hashlib
 import json
 from collections import Counter, defaultdict
 from dataclasses import asdict
@@ -24,6 +23,7 @@ from roadeye.detection.evaluation import (
     operating_matches,
     result_index,
 )
+from roadeye.detection.selection_evidence import recorded_mac, verified_prediction_bytes
 
 THRESHOLDS = (0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50)
 COMMON_CONF = 0.25
@@ -117,9 +117,7 @@ def check_inputs(folder, common, ref, expected, nms):
 
 def verified_predictions(folder: Path, run: dict, gt: COCO) -> list[dict]:
     """실행 해시를 대조한 원본에서 AP와 운영점에 공통으로 쓸 예측을 복원한다."""
-    raw = (folder / "predictions.jsonl").read_bytes()
-    if run["predictions_sha256"] != hashlib.sha256(raw).hexdigest():
-        raise ValueError(f"{folder}: invalid raw predictions")
+    raw = verified_prediction_bytes(folder, run)
     remaining = set(gt.imgs)
     predictions = []
     for line in raw.splitlines():
@@ -237,14 +235,15 @@ def main():
     ref = load(base, "run.json")
     gt = coco_index(**json.loads(verified_val_export(base)))
     grid, class_grid, scene_rows = [], [], []
-    configs = Path(__file__).resolve().parents[2] / "configs"
+    repo = Path(__file__).resolve().parents[2]
+    configs = repo / "configs"
     expected_configs = {
         "B0": load_config(configs / "detection.toml"),
         "F1": load_config(configs / "detection-f1-common.toml"),
     }
     metrics = {}
     candidates = []
-    mac = load(args.root, "mac.json")
+    mac = recorded_mac(repo)
     for name, cfg in expected_configs.items():
         if mac["configs"][name] != {**asdict(cfg), "weights": cfg.weights.name}:
             raise ValueError(f"{name}: unexpected benchmark config")
