@@ -1,0 +1,98 @@
+{
+  "run_id": "f1-20261204T150600600080Z",
+  "source": {
+    "commit": "e4748b29058dbf0bb7ee5994d0cda91de83e0a86",
+    "dirty": false
+  },
+  "release": "aihub597-road-objects-v1.1",
+  "manifest_sha256": "6763cea94e2e0428131268292c0f08692953f28eebc4f52da5be022babbdf502",
+  "initial_weights_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+  "intake_sha256": "b4da8beccecbecd821a6b0f03870a12b363d12e5a98d5f9305cd8bbaee390eb6",
+  "classes": [
+    "vehicle",
+    "pedestrian",
+    "motorcycle",
+    "bicycle"
+  ],
+  "training": {
+    "epochs": 30,
+    "patience": 10,
+    "imgsz": 640,
+    "batch": 8,
+    "workers": 2,
+    "seed": 0,
+    "deterministic": true,
+    "cache": false,
+    "val": true,
+    "split": "val",
+    "plots": true,
+    "save": true
+  },
+  "environment": {
+    "python": "3.13.16",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "torch": "2.14.1+cu130",
+    "torchvision": "0.29.1+cu130",
+    "ultralytics": "8.4.226",
+    "numpy": "2.4.6",
+    "opencv": "4.14.0",
+    "device": "cuda:0",
+    "gpu": "Tesla T4",
+    "cuda": "13.0"
+  },
+  "completed_epochs": 27,
+  "status": "early_stopped",
+  "started_at": "2026-12-04T15:10:39.331281+00:00",
+  "elapsed_seconds": 3071.88,
+  "images": {
+    "train": 1960,
+    "val": 520
+  },
+  "best_epoch": 17,
+  "last_epoch_val_metrics": {
+    "precision": 0.68457,
+    "recall": 0.42803,
+    "mAP50": 0.45581,
+    "mAP50-95": 0.28313
+  },
+  "effective_batch": 8,
+  "checkpoint_sha256": {
+    "best.pt": "ef9ef3f8cfa6105bbad0d02304937b185535402385c396a8566521334189ae60",
+    "last.pt": "c7fd4fd916e45e4a85ebe3dfdbf5a48172c519db5d3d36e17f5c86e8eec2f5c6"
+  },
+  "best_val_classes": [
+    {
+      "class_id": 0,
+      "class_name": "vehicle",
+      "precision": 0.821788063304574,
+      "recall": 0.7831138851547015,
+      "mAP50": 0.8378833353076569,
+      "mAP50-95": 0.5685005846257212
+    },
+    {
+      "class_id": 1,
+      "class_name": "pedestrian",
+      "precision": 0.3390966176732335,
+      "recall": 0.16774193548387098,
+      "mAP50": 0.13835054604270894,
+      "mAP50-95": 0.055641825045613505
+    },
+    {
+      "class_id": 2,
+      "class_name": "motorcycle",
+      "precision": 0.6992896837360938,
+      "recall": 0.36875,
+      "mAP50": 0.44641634514172523,
+      "mAP50-95": 0.23417243754582945
+    },
+    {
+      "class_id": 3,
+      "class_name": "bicycle",
+      "precision": 0.7725969885453481,
+      "recall": 0.4623859470013316,
+      "mAP50": 0.48811905802266364,
+      "mAP50-95": 0.3028440704864987
+    }
+  ],
+  "finished_at": "2026-12-04T16:01:51.217736+00:00"
+}
