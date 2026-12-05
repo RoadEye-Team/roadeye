@@ -4,12 +4,12 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import platform
 import shutil
 import signal
 import subprocess
 import time
-from contextlib import nullcontext
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -50,10 +50,11 @@ COMPATIBLE_F1_COMMITS = {
     "e4748b29058dbf0bb7ee5994d0cda91de83e0a86",
     "721c7324292819f736669b73385045be6d3dbf8e",
     "561331093d10d121fc12eaca600392a7397db8a4",
+    "06379dca8986a0425b84cfbf680ddba909d3a6a3",
 }
 
 
-def archive_run(output: Path, archive: Path) -> str:
+def archive_run(output: Path, archive: Path, digest_dir: Path, epoch: int) -> str:
     temporary = archive.with_suffix(".tmp")
     # 공유 저장소에 올리기 전, 로컬에서 생성한 바이트로 복구용 해시를 계산한다.
     with TemporaryFile(dir=output.parent) as local:
@@ -68,8 +69,14 @@ def archive_run(output: Path, archive: Path) -> str:
                 digest.update(block)
                 target.write(block)
     checksum = digest.hexdigest()
-    print(f"{archive} SHA-256: {checksum}", flush=True)
+    # 이전 epoch의 해시는 유지한다. 기록이 실패하면 기존 ZIP을 교체하지 않는다.
+    digest_file = digest_dir / f"{epoch:04d}-{archive.name}.sha256"
+    with digest_file.open("x", encoding="ascii") as saved:
+        saved.write(checksum + "\n")
+        saved.flush()
+        os.fsync(saved.fileno())
     temporary.replace(archive)
+    print(f"{archive} SHA-256: {checksum}", flush=True)
     return checksum
 
 
@@ -191,6 +198,11 @@ def main() -> None:
         help="persistent parent directory for run backups",
     )
     parser.add_argument(
+        "--digest-root",
+        type=Path,
+        help="private persistent hash directory, separate from backups (default: beside output)",
+    )
+    parser.add_argument(
         "--resume",
         type=Path,
         help="trusted epoch backup, or final.zip for status repair",
@@ -229,12 +241,7 @@ def main() -> None:
     run_root = backup_root / output.name
     try:
         checksum = args.resume_sha256
-        with (
-            verified_checkpoint(args.resume, checksum)
-            if args.resume
-            else nullcontext() as snapshot,
-            checked_run(run_root, args.resume, snapshot) as final,
-        ):
+        with checked_run(run_root, args.resume, checksum) as (snapshot, final):
             if final is None:
                 final, checksum = run_training(
                     parser, args, output, run_root / uuid4().hex[:12], snapshot
@@ -259,6 +266,13 @@ def main() -> None:
 def run_training(
     parser, args, output: Path, backup: Path, resume_snapshot: Path | None
 ) -> tuple[Path, str]:
+    digest_root = (args.digest_root or output.parent / "roadeye-sha256").resolve()
+    for other in (output, args.backup_root.resolve()):
+        if digest_root.is_relative_to(other) or other.is_relative_to(digest_root):
+            parser.error("--digest-root must be separate from output and --backup-root")
+    digest_dir = digest_root / output.name / backup.name
+    if digest_dir.resolve() != digest_dir:
+        parser.error("unexpected link under --digest-root")
     config = load_config(args.config)
     if (
         config.model_kind != "coco"
@@ -330,9 +344,11 @@ def run_training(
         "started_at": datetime.now(UTC).isoformat(),
     }
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    digest_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
     backup.mkdir(parents=True, exist_ok=False)
     (output / "intake.json").write_bytes(intake_bytes)
     print(f"Run {output.name}, backup: {backup}", flush=True)
+    print(f"Private ZIP hashes: {digest_dir}", flush=True)
     previous_seconds = 0.0
     start = time.monotonic()
 
@@ -372,7 +388,7 @@ def run_training(
             },
         )
         save_status("running")
-        archive_run(output, backup / "latest.zip")
+        archive_run(output, backup / "latest.zip", digest_dir, epoch)
         print(f"Epoch {epoch}: backup saved", flush=True)
 
     signal.signal(signal.SIGTERM, interrupt)
@@ -496,7 +512,7 @@ def run_training(
             finished_at=datetime.now(UTC).isoformat(),
         )
         write_json(output / "run.json", record)
-        checksum = archive_run(output, backup / "final.zip")
+        checksum = archive_run(output, backup / "final.zip", digest_dir, completed)
     except (Exception, KeyboardInterrupt) as error:
         if not (backup / "final.zip").is_file():
             record["error"] = f"{type(error).__name__}: {error}"

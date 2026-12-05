@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -121,15 +121,18 @@ def write_json(path: Path, data: dict) -> None:
 
 @contextmanager
 def checked_run(
-    run_root: Path, resume: Path | None, snapshot: Path | None
-) -> Iterator[Path | None]:
+    run_root: Path, resume: Path | None, checksum: str | None
+) -> Iterator[tuple[Path | None, Path | None]]:
     """완료 결과와 최신 epoch를 검사하고 작업이 끝날 때까지 실행 잠금을 유지한다."""
     run_root.mkdir(parents=True, exist_ok=True)
-    with FileLock(run_root / ".writer.lock", timeout=0):
+    with (
+        FileLock(run_root / ".writer.lock", timeout=0),
+        verified_checkpoint(resume, checksum) if resume else nullcontext() as snapshot,
+    ):
         final = existing_result(run_root, resume, snapshot)
         if final is None:
             check_latest(run_root, resume, snapshot)
-        yield final
+        yield snapshot, final
 
 
 def main() -> None:
@@ -138,16 +141,15 @@ def main() -> None:
     parser.add_argument("--resume", type=Path, required=True)
     parser.add_argument("--resume-sha256", type=archive_digest, required=True)
     args = parser.parse_args()
-    with verified_checkpoint(args.resume, args.resume_sha256) as snapshot:
-        run_id = read_record(snapshot)["run_id"]
-        if not run_id or Path(run_id).name != run_id or run_id in (".", ".."):
-            parser.error("invalid run ID in backup")
-        root = args.backup_root.resolve() / run_id
-        with checked_run(root, args.resume, snapshot) as final:
-            result = {"run_id": run_id, "archive": None}
-            if final:
-                result.update(archive=str(final), archive_sha256=args.resume_sha256)
-            print(json.dumps(result))
+    # ZIP을 열기 전에 원래 백업 경로에서 잠금 위치를 찾는다.
+    root = args.resume.parent.parent.resolve()
+    if root.parent != args.backup_root.resolve():
+        parser.error("select an archive under --backup-root/<run-id>/<segment>")
+    with checked_run(root, args.resume, args.resume_sha256) as (_, final):
+        result = {"run_id": root.name, "archive": None}
+        if final:
+            result.update(archive=str(final), archive_sha256=args.resume_sha256)
+        print(json.dumps(result))
 
 
 if __name__ == "__main__":

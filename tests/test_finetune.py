@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 
-from filelock import FileLock
+from filelock import FileLock, Timeout
 
 from roadeye.detection import finetune as f
 from roadeye.detection import finetune_recovery as recovery
@@ -71,15 +71,56 @@ class FinetuneRecoveryTest(unittest.TestCase):
     def test_published_digest_matches_complete_zip(self):
         output = self.root.parent.parent / "local"
         output.mkdir()
+        hashes = output.with_name("private")
+        hashes.mkdir()
         self.root.mkdir(parents=True)
         archive = self.root / "latest.zip"
         for epoch in (1, 2):
             (output / "run.json").write_text(json.dumps({"completed_epochs": epoch}))
             with redirect_stdout(io.StringIO()) as console:
-                checksum = f.archive_run(output, archive)
+                checksum = f.archive_run(output, archive, hashes, epoch)
             self.assertEqual(checksum, f.sha256(archive))
+            self.assertEqual(
+                (hashes / f"{epoch:04d}-latest.zip.sha256").read_text().strip(),
+                checksum,
+            )
             self.assertIn(f"{archive} SHA-256: {checksum}", console.getvalue())
             self.assertEqual(f.read_record(archive)["completed_epochs"], epoch)
+        with patch.object(os, "fsync", side_effect=OSError), self.assertRaises(OSError):
+            f.archive_run(output, archive, hashes, 3)
+        self.assertEqual(f.sha256(archive), checksum)
+        final = archive.with_name("final.zip")
+        with (
+            patch("builtins.print", side_effect=BrokenPipeError),
+            self.assertRaises(BrokenPipeError),
+        ):
+            f.archive_run(output, final, hashes, 2)
+        self.assertEqual(
+            (hashes / "0002-final.zip.sha256").read_text().strip(), f.sha256(final)
+        )
+
+    def test_backup_snapshot_is_created_under_run_lock(self):
+        latest = self.archive("first", "latest.zip")
+        checksum = f.sha256(latest)
+        verify = recovery.verified_checkpoint
+
+        def snapshot(path, digest):
+            with (
+                self.assertRaises(Timeout),
+                FileLock(self.root / ".writer.lock", timeout=0),
+            ):
+                self.fail("a writer could replace the selected backup")
+            return verify(path, digest)
+
+        with (
+            patch.object(
+                recovery, "verified_checkpoint", side_effect=snapshot
+            ) as check,
+            recovery.checked_run(self.root, latest, checksum) as (copy, final),
+        ):
+            self.assertIsNone(final)
+            self.assertEqual(f.sha256(copy), checksum)
+        check.assert_called_once()
 
     def test_resume_requires_external_digest_before_reading_zip(self):
         for runner in (f, recovery):
@@ -159,6 +200,7 @@ class FinetuneRecoveryTest(unittest.TestCase):
             "e4748b29058dbf0bb7ee5994d0cda91de83e0a86",
             "721c7324292819f736669b73385045be6d3dbf8e",
             "561331093d10d121fc12eaca600392a7397db8a4",
+            "06379dca8986a0425b84cfbf680ddba909d3a6a3",
         )
         for commit in documented_commits:
             with self.subTest(commit=commit):
