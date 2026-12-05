@@ -15,7 +15,7 @@ from tempfile import mkdtemp
 
 import cv2
 
-from .config import load_config
+from .config import MultiPassConfig, load_config
 from .contract import Detection
 from .dataset_intake import (
     RELEASE_VERSION,
@@ -218,7 +218,15 @@ def main() -> None:
     config = load_config(args.config)
     if not config.mapping or config.mapping.version != RELEASE_VERSION:
         parser.error("use the v1.1 class mapping")
-    if not 0 <= args.ap_conf <= config.conf:
+    operating_conf = (
+        config.operating_conf if isinstance(config, MultiPassConfig) else config.conf
+    )
+    minimum = (
+        min(operating_conf.values())
+        if isinstance(operating_conf, dict)
+        else operating_conf
+    )
+    if not 0 <= args.ap_conf <= minimum:
         parser.error("--ap-conf must be between zero and the operating confidence")
     intake = args.intake.read_bytes()
     report = json.loads(intake)
@@ -250,7 +258,7 @@ def main() -> None:
     write_json(output / "ground_truth.coco.json", gt.dataset)
     write_json(output / "predictions.coco.json", predictions)
     metrics, diagnostics, errors = evaluate_split(
-        gt, predictions, config.conf, collect_errors=args.figures
+        gt, predictions, operating_conf, collect_errors=args.figures
     )
     totals = {str(c["class_id"]): c["gt"] for c in metrics["all"]["classes"]}
     if (
