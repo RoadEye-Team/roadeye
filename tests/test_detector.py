@@ -191,6 +191,7 @@ class VideoTests(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "sample.mp4"):
             detect_video(self.path, self.detector)
         self.capture.isOpened.return_value = True
+        self.capture.get.side_effect = [1, 0.0]
         self.detector.detect.side_effect = ValueError("bad frame")
         with self.assertRaisesRegex(ValueError, "bad frame"):
             detect_video(self.path, self.detector)
