@@ -290,6 +290,27 @@ class FinetuneRecoveryTest(unittest.TestCase):
         self.assertIn("cleanup done", (work / "train.log").read_text())
 
     @unittest.skipUnless(os.name == "posix", "Colab uses POSIX signals")
+    def test_colab_console_failure_keeps_burst_and_split_utf8(self):
+        run_module, work = self.colab_runner()
+        (work / "burst.py").write_text(
+            "import os, signal, time\n"
+            "tail = '완료\\n'.encode()\n"
+            "def finish(*_):\n"
+            "    os.write(1, tail[1:])\n"
+            "    raise SystemExit\n"
+            "signal.signal(signal.SIGTERM, finish)\n"
+            "os.write(1, b'ready\\nsecond\\r\\n' + tail[:1])\n"
+            "time.sleep(5)\n"
+        )
+        log = work / "train.log"
+        with (
+            patch("builtins.print", side_effect=BrokenPipeError),
+            self.assertRaises(BrokenPipeError),
+        ):
+            run_module("burst", log=log)
+        self.assertEqual(log.read_text(), "ready\nsecond\n완료\n")
+
+    @unittest.skipUnless(os.name == "posix", "Colab uses POSIX signals")
     def test_colab_tail_write_failure_preserves_console_error(self):
         run_module, work = self.colab_runner()
         log = MagicMock()
@@ -314,7 +335,7 @@ class FinetuneRecoveryTest(unittest.TestCase):
             self.assertRaises(BrokenPipeError) as caught,
         ):
             child = popen.return_value.__enter__.return_value
-            child.stdout = ["ready\n"]
+            child.stdout = io.BytesIO(b"ready\n")
             child.poll.return_value = None
             child.communicate.side_effect = subprocess.TimeoutExpired(
                 "runner", 30, output=b"stopping\n"
