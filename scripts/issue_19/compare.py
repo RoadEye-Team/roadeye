@@ -11,9 +11,15 @@ from pycocotools.coco import COCO
 
 from roadeye.detection.config import load_config
 from roadeye.detection.dataset_intake import MANIFEST_SHA256, RELEASE_VERSION, sha256
-from roadeye.detection.evaluate import coco_prediction, write_csv, write_json
+from roadeye.detection.evaluate import (
+    coco_prediction,
+    verified_val_export,
+    write_csv,
+    write_json,
+)
 from roadeye.detection.evaluation import (
     _evaluate,
+    coco_index,
     evaluate_split,
     operating_matches,
     result_index,
@@ -78,9 +84,10 @@ def check_inputs(folder, common, ref, expected, nms):
     ):
         if run[key] != ref[key]:
             raise ValueError(f"{folder}: incompatible {key}")
-    for name in ("image_ids.csv", "ground_truth.coco.json"):
-        if sha256(folder / name) != sha256(common / name):
-            raise ValueError(f"{folder}: incompatible {name}")
+    if folder != common:
+        verified_val_export(folder)
+        if sha256(folder / "image_ids.csv") != sha256(common / "image_ids.csv"):
+            raise ValueError(f"{folder}: incompatible image_ids.csv")
     for name in ("detector.py", "evaluate.py", "evaluation.py"):
         if run["code"]["source_sha256"][name] != ref["code"]["source_sha256"][name]:
             raise ValueError(f"{folder}: incompatible {name}")
@@ -228,7 +235,7 @@ def main():
     args = parser.parse_args()
     base = args.root / "b0"
     ref = load(base, "run.json")
-    gt = COCO(str(base / "ground_truth.coco.json"))
+    gt = coco_index(**json.loads(verified_val_export(base)))
     grid, class_grid, scene_rows = [], [], []
     configs = Path(__file__).resolve().parents[2] / "configs"
     expected_configs = {

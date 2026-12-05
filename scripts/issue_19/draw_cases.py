@@ -10,7 +10,7 @@ import numpy as np
 
 from roadeye.detection.benchmark import development_frames
 from roadeye.detection.dataset_intake import MANIFEST_SHA256, sha256
-from roadeye.detection.evaluate import write_json
+from roadeye.detection.evaluate import verified_val_export, write_json
 
 SAMPLES = (
     "aihub597__bb_3_160511_pedestrian_118_008__070",
@@ -76,7 +76,7 @@ def main():
         help="개발 영상 manifest. root/mac.json의 74번 프레임 예측을 그린다.",
     )
     args = parser.parse_args()
-    gt = json.loads((args.root / "b0/ground_truth.coco.json").read_text())
+    gt = json.loads(verified_val_export(args.root / "b0"))
     manifest = args.dataset / "manifest.csv"
     if sha256(manifest) != MANIFEST_SHA256:
         raise ValueError("unexpected dataset manifest")

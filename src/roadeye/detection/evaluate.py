@@ -27,6 +27,20 @@ from .dataset_intake import (
 from .detector import INFERENCE_MAX_DET, ObjectDetector
 from .evaluation import AP_MAX_DETS, MATCH_IOU, coco_index, evaluate_split
 
+# 고정 v1.1 manifest의 val PNG·TXT를 검증해 재생성한 COCO 정답 (UTF-8, LF).
+VAL_GROUND_TRUTH_SHA256 = (
+    "4bb4de0d2b35b746e8204282076d44830f7cb33d6aae1c09111fcab2ad63aecb"
+)
+
+
+def verified_val_export(folder: Path) -> bytes:
+    """v1.1 검증 정답의 해시를 확인하고 대조에 사용한 바이트를 반환한다."""
+    path = folder / "ground_truth.coco.json"
+    raw = path.read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(raw).hexdigest() != VAL_GROUND_TRUTH_SHA256:
+        raise ValueError(f"{path}: differs from the fixed v1.1 val ground truth")
+    return raw
+
 
 def write_json(path, value):
     path.write_text(

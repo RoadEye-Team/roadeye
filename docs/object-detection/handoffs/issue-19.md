@@ -61,7 +61,9 @@ v1.1 val 520장·13장면·2,011박스에서 두 모델을 다시 실행했다. 
 
 ## 재현과 다음 이슈
 
-`compare.py`는 각 실행의 `predictions.jsonl`을 `run.json`의 SHA-256과 대조하고 이미지 ID·표본 ID·처리 상태·건수를 검사한다. 이 원시 예측과 공통 정답에서 모델 비교 지표와 임계값별 결과를 다시 계산한다.
+고정 v1.1 manifest와 인수 보고서를 대조하고 검증 이미지 520장과 각 YOLO 라벨의 해시를 확인했다. 이 자료에서 평가기의 `image_map`과 `annotation`으로 COCO 정답 2,011개를 다시 만들었다. 이미지·클래스·정답을 모두 담은 `ground_truth.coco.json`의 SHA-256을 [평가기의 `VAL_GROUND_TRUTH_SHA256`](../../../src/roadeye/detection/evaluate.py)에 고정했다. 아래 명령으로 재생성한 파일도 줄바꿈을 LF로 통일하면 같은 해시가 나온다.
+
+`compare.py`는 비교 대상 네 실행의 정답을 각각 이 해시와 대조한다. 한 곳이라도 다르면 비교표와 모델 선택 결과를 저장하지 않는다. 비교와 사례 그림 모두 해시를 확인한 바이트에서 정답을 읽는다. `compare.py`는 각 실행의 `predictions.jsonl`도 `run.json`의 SHA-256과 대조하고 이미지 ID·표본 ID·처리 상태·건수를 검사한다. 이 원시 예측과 검증된 정답에서 모델 비교 지표와 임계값별 결과를 다시 계산한다.
 
 1. [설치와 B0 가중치](../../../README.md#객체-탐지-개발-환경), [데이터 인수](issue-16.md#mac에서-재현하기)를 따른다. `ROADEYE_DATASET`은 v1.1 데이터 루트, `ROADEYE_INTAKE`는 그 루트로 생성한 인수 보고서, `VIDEO_MANIFEST`는 개발 영상 배포본의 `video_manifest.csv`로 지정한다.
 2. F1은 팀 Drive의 `RoadEye-issue18-results/f1-20261204T150600600080Z/f271f05170cf/final.zip` 안의 `train/weights/best.pt`를 `weights/f1-best.pt`로 복사한다. 해시는 배포 설정과 로더가 확인한다. 이 작업에서 실물 사본으로 검증했으며 다른 계정의 Drive 수령 여부는 미확인이다. [고정 학습 기록과 가중치 취득 경로](https://github.com/RoadEye-Team/roadeye/blob/2e74d515adbb26b5b8ba647b8741a8e81e44ca2f/docs/object-detection/handoffs/issue-18.md)

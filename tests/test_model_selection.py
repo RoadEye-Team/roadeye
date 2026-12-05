@@ -3,11 +3,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from roadeye.detection.evaluate import verified_val_export, write_json
 from roadeye.detection.evaluation import coco_index
 from scripts.issue_19.compare import (
     choose_model,
     choose_operating_point,
+    main,
     verified_predictions,
 )
 
@@ -52,6 +55,48 @@ class SelectionTests(unittest.TestCase):
             {**reference, "model": "F1", "macro_f1": 0.95},
         ]
         self.assertEqual(choose_operating_point(rows, "B0"), better)
+
+
+class GroundTruthTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.truth = {
+            "images": [{"id": 12, "sample_id": "a"}],
+            "categories": [{"id": 0, "name": "vehicle"}],
+            "annotations": [
+                {"id": 1, "image_id": 12, "category_id": 0, "bbox": [1, 2, 3, 4]}
+            ],
+        }
+        self.path = self.root / "ground_truth.coco.json"
+        write_json(self.path, self.truth)
+        self.original = self.path.read_bytes().replace(b"\r\n", b"\n")
+        self.enterContext(
+            patch(
+                "roadeye.detection.evaluate.VAL_GROUND_TRUTH_SHA256",
+                hashlib.sha256(self.original).hexdigest(),
+            )
+        )
+
+    def test_verified_export_accepts_both_line_endings(self):
+        for newline in (b"\n", b"\r\n"):
+            with self.subTest(newline=newline):
+                self.path.write_bytes(self.original.replace(b"\n", newline))
+                self.assertEqual(verified_val_export(self.root), self.original)
+
+    def test_identical_label_changes_cannot_produce_a_recommendation(self):
+        self.truth["annotations"][0]["bbox"][0] += 1
+        for name in ("b0", "f1", "f1-nms60", "f1-nms80"):
+            folder = self.root / name
+            folder.mkdir()
+            write_json(folder / self.path.name, self.truth)
+            write_json(folder / "run.json", {})
+        output = self.root / "tables"
+        with (
+            patch("sys.argv", ["compare.py", str(self.root), str(output)]),
+            self.assertRaisesRegex(ValueError, "fixed v1.1 val ground truth"),
+        ):
+            main()
+        self.assertFalse(output.exists())
 
 
 class PredictionTests(unittest.TestCase):
