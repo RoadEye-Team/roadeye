@@ -1,4 +1,4 @@
-"""고정 v1.1 train/val로 YOLO11n F1을 학습하고 체크포인트를 백업한다."""
+"""v1.1과 선택한 야간 추가분으로 YOLO11n을 학습하고 체크포인트를 백업한다."""
 
 import argparse
 import hashlib

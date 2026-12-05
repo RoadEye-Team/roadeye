@@ -1,4 +1,4 @@
-"""학습 장비와 데이터 없이 F1 백업을 확인하고 완료 상태를 복구한다."""
+"""학습 장비와 데이터 없이 학습 백업을 확인하고 완료 상태를 복구한다."""
 
 import argparse
 import hashlib
@@ -12,6 +12,7 @@ from zipfile import ZipFile
 from filelock import FileLock
 
 from .checkpoint import verified_checkpoint
+from .night_addon import check_addition
 
 CHECKPOINTS = tuple(Path("train/weights") / name for name in ("best.pt", "last.pt"))
 RUN_KEYS = (
@@ -36,6 +37,8 @@ def read_record(archive: Path) -> dict:
 
 
 def check_run(record: dict, expected: dict) -> None:
+    check_addition(record)
+    check_addition(expected)
     for key in RUN_KEYS:
         if record[key] != expected[key]:
             raise ValueError(f"resume backup differs in {key}")
@@ -58,6 +61,7 @@ def existing_result(
         raise ValueError(f"select {final} with its own trusted --resume-sha256")
     with ZipFile(snapshot) as bundle:
         record = json.loads(bundle.read("run.json"))
+        check_addition(record)
         if record["run_id"] != run_root.name or record["status"] not in {
             "completed",
             "early_stopped",
@@ -95,6 +99,7 @@ def check_latest(run_root: Path, resume: Path | None, snapshot: Path | None) -> 
             "use the original --backup-root to recover the published final archive"
         )
     source = read_record(snapshot)
+    check_addition(source)
     if source["run_id"] != run_root.name or source["status"] != "running":
         raise ValueError("expected a running epoch backup for the requested run ID")
     for archive in latest:

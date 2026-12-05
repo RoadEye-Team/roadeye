@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 import cv2
 import numpy as np
 
+from roadeye.detection import night_addon
 from roadeye.detection.dataset_intake import sha256
 from roadeye.detection.evaluate import (
     coco_prediction,
@@ -24,7 +25,7 @@ from roadeye.detection.evaluation import (
     operating_matches,
     result_index,
 )
-from roadeye.detection.selection_evidence import RECORDS
+from roadeye.detection.selection_evidence import PREDICTIONS_SHA256, RECORDS
 
 LOGS = RECORDS.parent / "night-selection"
 IMAGE_IDS_SHA = "c8af90038087bfbcd73064f7c9cb66f7b74ad889a4d5f59b2aa440b4ae105056"
@@ -39,6 +40,12 @@ def read_run(folder: Path, record: Path):
     raw = (folder / "predictions.jsonl").read_bytes()
     if hashlib.sha256(raw).hexdigest() != run["predictions_sha256"]:
         raise ValueError(f"{folder}: unexpected predictions")
+    key = "f1-nms60" if folder.name == "final" else folder.name
+    if (
+        key in PREDICTIONS_SHA256
+        and run["predictions_sha256"] != PREDICTIONS_SHA256[key]
+    ):
+        raise ValueError(f"{folder}: predictions differ from #19")
     records = [json.loads(line) for line in raw.splitlines()]
     detections = []
     for row, image in zip(records, gt.dataset["images"], strict=True):
@@ -73,6 +80,13 @@ def check_candidate(run, setting):
         if run["code"]["source_sha256"][key] != previous["code"]["source_sha256"][key]:
             raise ValueError(f"candidate differs in {key}")
     training = json.loads((LOGS / "training.json").read_bytes())
+    night_addon.check_addition(training)
+    if (
+        training["release"] != night_addon.RELEASE
+        or training["manifest_sha256"] != previous["manifest_sha256"]
+        or training["status"] not in {"completed", "early_stopped"}
+    ):
+        raise ValueError("expected completed v1.2 night training")
     expected = {
         **previous["config"],
         "weights": "f2-best.pt",

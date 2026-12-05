@@ -3,13 +3,19 @@
 import hashlib
 from pathlib import Path
 
-from .dataset_intake import csv_rows, read_sample
-
 RELEASE = "aihub597-road-objects-v1.2-night"
 MANIFEST_SHA256 = "3b1f155cc156e408b1e424b3910755fa3ffce7c81b8b622be37bcaae5241eaab"
 
 
+def check_addition(record: dict) -> None:
+    expected = MANIFEST_SHA256 if record.get("release") == RELEASE else None
+    if record.get("addition_manifest_sha256") != expected:
+        raise ValueError("unexpected addition_manifest_sha256")
+
+
 def add_training_inputs(addon: Path, snapshot: Path, names: dict[int, str]) -> int:
+    from .dataset_intake import csv_rows, read_sample
+
     manifest = (addon / "manifest_additions.csv").read_bytes()
     if hashlib.sha256(manifest).hexdigest() != MANIFEST_SHA256:
         raise ValueError("unexpected v1.2 night manifest")
