@@ -41,20 +41,106 @@ class FinetuneRecoveryTest(unittest.TestCase):
             "checkpoint_sha256": weights,
         }
 
-    def archive(self, segment, name, **changes):
+    def archive(self, segment, name, *, last=b"last.pt", **changes):
         archive = self.root / segment / name
         archive.parent.mkdir(parents=True, exist_ok=True)
         record = {**self.record, **changes}
         with ZipFile(archive, "w") as bundle:
             bundle.writestr("run.json", json.dumps(record))
             for file in f.CHECKPOINTS:
-                bundle.writestr(file.as_posix(), file.name.encode())
+                data = last if file.name == "last.pt" else file.name.encode()
+                bundle.writestr(file.as_posix(), data)
             bundle.writestr("train/args.yaml", "epochs: 2")
             bundle.writestr("train/results.png", b"plot")
             header = "epoch," + ",".join(f"metrics/{k}(B)" for k in f.METRICS)
             rows = [f"{i},0,0,0,0" for i in range(1, record["completed_epochs"] + 1)]
             bundle.writestr("train/results.csv", "\n".join([header, *rows]))
         return archive
+
+    def resume_args(self, path, digest, *, probe=False):
+        args = ["runner", "--backup-root", str(self.root.parent), "--resume", str(path)]
+        if digest is not None:
+            args.extend(["--resume-sha256", digest])
+        if not probe:
+            output = self.root.parent.parent / "work" / self.root.name
+            args.extend(
+                ["--dataset", "unused", "--intake", "unused", "--output", str(output)]
+            )
+        return args
+
+    def test_published_digest_matches_complete_zip(self):
+        output = self.root.parent.parent / "local"
+        output.mkdir()
+        self.root.mkdir(parents=True)
+        archive = self.root / "latest.zip"
+        for epoch in (1, 2):
+            (output / "run.json").write_text(json.dumps({"completed_epochs": epoch}))
+            with redirect_stdout(io.StringIO()) as console:
+                checksum = f.archive_run(output, archive)
+            self.assertEqual(checksum, f.sha256(archive))
+            self.assertIn(f"{archive} SHA-256: {checksum}", console.getvalue())
+            self.assertEqual(f.read_record(archive)["completed_epochs"], epoch)
+
+    def test_resume_requires_external_digest_before_reading_zip(self):
+        for runner in (f, recovery):
+            for digest in (None, "", "bad"):
+                args = self.resume_args(
+                    self.root / "missing.zip", digest, probe=runner is recovery
+                )
+                with (
+                    self.subTest(runner=runner, digest=digest),
+                    patch.object(sys, "argv", args),
+                    patch.object(sys, "stderr", io.StringIO()),
+                    self.assertRaises(SystemExit) as caught,
+                ):
+                    runner.main()
+                self.assertEqual(caught.exception.code, 2)
+        self.assertFalse(self.root.exists())
+
+    def test_self_consistent_replacement_rejected_before_use(self):
+        for name, status in (("latest.zip", "running"), ("final.zip", "completed")):
+            archive = self.archive("first", name, status=status)
+            original = f.sha256(archive)
+            forged = b"replacement"
+            hashes = {
+                **self.record["checkpoint_sha256"],
+                "last.pt": hashlib.sha256(forged).hexdigest(),
+            }
+            self.archive(
+                "first", name, status=status, last=forged, checkpoint_sha256=hashes
+            )
+            for runner in (f, recovery):
+                args = self.resume_args(archive, original, probe=runner is recovery)
+                with (
+                    self.subTest(name=name, runner=runner),
+                    patch.object(sys, "argv", args),
+                    patch.object(f, "YOLO") as model,
+                    self.assertRaisesRegex(ValueError, "SHA-256 mismatch"),
+                ):
+                    runner.main()
+                model.assert_not_called()
+                self.assertFalse(archive.with_name("status.json").exists())
+
+    def test_replacement_after_verification_cannot_change_restored_weights(self):
+        latest = self.archive("first", "latest.zip")
+        digest = f.sha256(latest)
+
+        def restore(parser, args, output, backup, snapshot):
+            self.assertNotEqual(snapshot, latest)
+            latest.write_bytes(b"replaced")
+            f.restore_run(snapshot, output, self.record)
+            self.assertEqual(
+                (output / "train/weights/last.pt").read_bytes(), b"last.pt"
+            )
+            return backup / "final.zip", digest
+
+        with (
+            patch.object(sys, "argv", self.resume_args(latest, digest.upper())),
+            patch.object(f, "run_training", side_effect=restore) as training,
+            redirect_stdout(io.StringIO()),
+        ):
+            f.main()
+        training.assert_called_once()
 
     def test_terminal_backup_restores_settings_csv_and_weights(self):
         latest = self.archive("first", "latest.zip")
@@ -72,6 +158,7 @@ class FinetuneRecoveryTest(unittest.TestCase):
         documented_commits = (
             "e4748b29058dbf0bb7ee5994d0cda91de83e0a86",
             "721c7324292819f736669b73385045be6d3dbf8e",
+            "561331093d10d121fc12eaca600392a7397db8a4",
         )
         for commit in documented_commits:
             with self.subTest(commit=commit):
@@ -161,7 +248,7 @@ class FinetuneRecoveryTest(unittest.TestCase):
 
     def test_colab_probe_uses_all_segments_before_requesting_training(self):
         old = self.archive("first", "latest.zip", completed_epochs=1)
-        args = ["probe", "--backup-root", str(self.root.parent), "--resume", str(old)]
+        args = self.resume_args(old, f.sha256(old), probe=True)
         with patch.object(sys, "argv", args), redirect_stdout(io.StringIO()) as output:
             recovery.main()
             self.assertEqual(
@@ -172,8 +259,16 @@ class FinetuneRecoveryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "stale"):
                 recovery.main()
             final = self.archive("second", "final.zip", status="completed")
-            with redirect_stdout(io.StringIO()) as published:
+            with self.assertRaisesRegex(ValueError, "own trusted --resume-sha256"):
                 recovery.main()
+            self.assertFalse(final.with_name("status.json").exists())
+        with (
+            patch.object(
+                sys, "argv", self.resume_args(final, f.sha256(final), probe=True)
+            ),
+            redirect_stdout(io.StringIO()) as published,
+        ):
+            recovery.main()
         self.assertEqual(
             Path(json.loads(published.getvalue())["archive"]), final.resolve()
         )
@@ -186,29 +281,17 @@ class FinetuneRecoveryTest(unittest.TestCase):
         old = self.archive("first", "latest.zip", completed_epochs=1)
         current = self.archive("second", "latest.zip")
         with self.assertRaisesRegex(ValueError, "stale"):
-            f.check_latest(self.root, old)
-        f.check_latest(self.root, current)
+            f.check_latest(self.root, old, old)
+        f.check_latest(self.root, current, current)
 
     def test_retry_repairs_published_status_and_returns_exact_archive(self):
-        old = self.archive("first", "latest.zip", completed_epochs=1)
+        self.archive("first", "latest.zip", completed_epochs=1)
         final = self.archive("child", "final.zip", status="completed")
         status = final.with_name("status.json")
         status.write_text('{"status":"failed"}')
         before = final.read_bytes()
         receipt = self.root.parent / "result.json"
-        output = self.root.parent.parent / "work" / self.root.name
-        args = [
-            "finetune",
-            "--dataset",
-            "unused",
-            "--intake",
-            "unused",
-            "--resume",
-            str(old),
-            "--backup-root",
-            str(self.root.parent),
-            "--output",
-            str(output),
+        args = self.resume_args(final, f.sha256(final)) + [
             "--result-file",
             str(receipt),
         ]
@@ -224,9 +307,12 @@ class FinetuneRecoveryTest(unittest.TestCase):
             json.loads(receipt.read_text())["archive"], str(final.resolve())
         )
         self.assertEqual(final.read_bytes(), before)
+        self.assertEqual(
+            json.loads(receipt.read_text())["archive_sha256"], f.sha256(final)
+        )
 
     def test_corrupt_or_ambiguous_finals_do_not_repair_status(self):
-        latest = self.archive("original", "latest.zip")
+        self.archive("original", "latest.zip")
         final = self.archive(
             "child",
             "final.zip",
@@ -234,11 +320,11 @@ class FinetuneRecoveryTest(unittest.TestCase):
             checkpoint_sha256={"best.pt": "wrong"},
         )
         with self.assertRaisesRegex(ValueError, "checksum"):
-            f.existing_result(self.root, latest)
+            f.existing_result(self.root, final, final)
         self.assertFalse(final.with_name("status.json").exists())
         self.archive("another", "final.zip", status="completed")
         with self.assertRaisesRegex(ValueError, "multiple final"):
-            f.existing_result(self.root, latest)
+            f.existing_result(self.root, final, final)
 
     def test_competing_writer_cannot_enter_training(self):
         self.root.mkdir(parents=True)

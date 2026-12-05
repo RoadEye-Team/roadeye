@@ -9,10 +9,11 @@ import shutil
 import signal
 import subprocess
 import time
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 from uuid import uuid4
 from zipfile import ZipFile
 
@@ -30,6 +31,7 @@ from .config import load_config
 from .dataset_intake import MANIFEST_SHA256, RELEASE_VERSION, csv_rows, sha256
 from .finetune_recovery import (
     CHECKPOINTS,
+    archive_digest,
     check_latest,  # noqa: F401 - 기존 복구 API
     check_run,
     checked_run,
@@ -43,20 +45,32 @@ from .smoke_train import prepare_training_data
 OFFICIAL_SHA256 = "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
 METRICS = ("precision", "recall", "mAP50", "mAP50-95")
 RESUME_FILES = (*CHECKPOINTS, Path("train/results.csv"), Path("train/args.yaml"))
-# 두 배포본은 같은 Ultralytics 학습 옵션과 체크포인트 형식을 사용한다.
+# 이전 노트북 배포본은 같은 학습 옵션과 체크포인트 형식을 사용한다.
 COMPATIBLE_F1_COMMITS = {
     "e4748b29058dbf0bb7ee5994d0cda91de83e0a86",
     "721c7324292819f736669b73385045be6d3dbf8e",
+    "561331093d10d121fc12eaca600392a7397db8a4",
 }
 
 
-def archive_run(output: Path, archive: Path) -> None:
+def archive_run(output: Path, archive: Path) -> str:
     temporary = archive.with_suffix(".tmp")
-    with ZipFile(temporary, "w") as bundle:
-        for path in sorted(output.rglob("*")):
-            if path.is_file():
-                bundle.write(path, path.relative_to(output))
+    # 공유 저장소에 올리기 전, 로컬에서 생성한 바이트로 복구용 해시를 계산한다.
+    with TemporaryFile(dir=output.parent) as local:
+        with ZipFile(local, "w") as bundle:
+            for path in sorted(output.rglob("*")):
+                if path.is_file():
+                    bundle.write(path, path.relative_to(output))
+        local.seek(0)
+        digest = hashlib.sha256()
+        with temporary.open("xb") as target:
+            while block := local.read(1024 * 1024):
+                digest.update(block)
+                target.write(block)
+    checksum = digest.hexdigest()
+    print(f"{archive} SHA-256: {checksum}", flush=True)
     temporary.replace(archive)
+    return checksum
 
 
 def git_state() -> dict:
@@ -182,6 +196,11 @@ def main() -> None:
         help="trusted epoch backup, or final.zip for status repair",
     )
     parser.add_argument(
+        "--resume-sha256",
+        type=archive_digest,
+        help="ZIP SHA-256 saved independently by the producer (required with --resume)",
+    )
+    parser.add_argument(
         "--result-file",
         type=Path,
         help="write the published archive path as JSON on success",
@@ -193,6 +212,8 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
+    if bool(args.resume) != bool(args.resume_sha256):
+        parser.error("--resume and --resume-sha256 must be supplied together")
     if (
         min(args.epochs, args.patience, args.batch) < 1
         or min(args.workers, args.seed) < 0
@@ -207,12 +228,27 @@ def main() -> None:
         parser.error("output and persistent backup root must be separate")
     run_root = backup_root / output.name
     try:
-        with checked_run(run_root, args.resume) as final:
+        checksum = args.resume_sha256
+        with (
+            verified_checkpoint(args.resume, checksum)
+            if args.resume
+            else nullcontext() as snapshot,
+            checked_run(run_root, args.resume, snapshot) as final,
+        ):
             if final is None:
-                final = run_training(parser, args, output, run_root / uuid4().hex[:12])
+                final, checksum = run_training(
+                    parser, args, output, run_root / uuid4().hex[:12], snapshot
+                )
             if args.result_file:
                 with args.result_file.open("x", encoding="utf-8") as receipt:
-                    json.dump({"run_id": run_root.name, "archive": str(final)}, receipt)
+                    json.dump(
+                        {
+                            "run_id": run_root.name,
+                            "archive": str(final),
+                            "archive_sha256": checksum,
+                        },
+                        receipt,
+                    )
             print(final, flush=True)
     except Timeout as error:
         if Path(error.lock_file) != run_root / ".writer.lock":
@@ -220,7 +256,9 @@ def main() -> None:
         parser.exit(1, f"Another writer is active for {run_root}.\n")
 
 
-def run_training(parser, args, output: Path, backup: Path) -> Path:
+def run_training(
+    parser, args, output: Path, backup: Path, resume_snapshot: Path | None
+) -> tuple[Path, str]:
     config = load_config(args.config)
     if (
         config.model_kind != "coco"
@@ -291,7 +329,7 @@ def run_training(parser, args, output: Path, backup: Path) -> Path:
         "status": "preparing",
         "started_at": datetime.now(UTC).isoformat(),
     }
-    output.mkdir(parents=True, exist_ok=False)
+    output.mkdir(mode=0o700, parents=True, exist_ok=False)
     backup.mkdir(parents=True, exist_ok=False)
     (output / "intake.json").write_bytes(intake_bytes)
     print(f"Run {output.name}, backup: {backup}", flush=True)
@@ -371,8 +409,8 @@ def run_training(parser, args, output: Path, backup: Path) -> Path:
                 "save_dir": str(training_dir),
             }
             terminal_status = None
-            if args.resume:
-                saved = restore_run(args.resume, output, record)
+            if resume_snapshot is not None:
+                saved = restore_run(resume_snapshot, output, record)
                 for key in (
                     "completed_epochs",
                     "best_epoch",
@@ -386,6 +424,7 @@ def run_training(parser, args, output: Path, backup: Path) -> Path:
                 record["initial_source"] = saved.get("initial_source", saved["source"])
                 record["resumed_from"] = {
                     "archive": args.resume.name,
+                    "archive_sha256": args.resume_sha256,
                     "segment": args.resume.parent.name,
                     "completed_epochs": saved["completed_epochs"],
                     "environment": saved["environment"],
@@ -457,7 +496,7 @@ def run_training(parser, args, output: Path, backup: Path) -> Path:
             finished_at=datetime.now(UTC).isoformat(),
         )
         write_json(output / "run.json", record)
-        archive_run(output, backup / "final.zip")
+        checksum = archive_run(output, backup / "final.zip")
     except (Exception, KeyboardInterrupt) as error:
         if not (backup / "final.zip").is_file():
             record["error"] = f"{type(error).__name__}: {error}"
@@ -467,7 +506,7 @@ def run_training(parser, args, output: Path, backup: Path) -> Path:
         raise
     write_json(backup / "status.json", record)
     print(f"best.pt SHA-256: {record['checkpoint_sha256']['best.pt']}")
-    return backup / "final.zip"
+    return backup / "final.zip", checksum
 
 
 if __name__ == "__main__":
