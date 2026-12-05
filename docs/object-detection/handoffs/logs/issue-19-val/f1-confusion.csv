@@ -1,0 +1,6 @@
+ground_truth,vehicle,pedestrian,motorcycle,bicycle,background
+vehicle,1036,1,1,0,334
+pedestrian,0,49,3,2,256
+motorcycle,3,34,58,0,65
+bicycle,1,2,4,75,87
+background,236,79,15,13,0

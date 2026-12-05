@@ -1,0 +1,5230 @@
+{
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "cpu": "Apple M4 Pro",
+  "python": "3.13.7",
+  "packages": {
+    "torch": "2.15.0",
+    "torchvision": "0.29.2",
+    "opencv-python": "5.1.0.95",
+    "numpy": "2.5.5",
+    "ultralytics": "8.4.226"
+  },
+  "torch_threads": 8,
+  "device": "cpu",
+  "precision": "FP32",
+  "fallback": false,
+  "clock": "perf_counter_ns; synchronous CPU detect(frame) only",
+  "timestamp_source": "OpenCV CAP_PROP_POS_MSEC after sequential read",
+  "warmup_per_model": 5,
+  "manifest_sha256": "e5a6a435ee77dcf5652c6212353ad810d02a2f17b45a39e1185ece0d5c674061",
+  "configs": {
+    "B0": {
+      "weights": "yolo11n.pt",
+      "weights_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+      "model_kind": "coco",
+      "device": "cpu",
+      "imgsz": 640,
+      "conf": 0.25,
+      "nms_iou": 0.7,
+      "mapping": {
+        "version": "aihub597-road-objects-v1.1",
+        "project_names": [
+          "vehicle",
+          "pedestrian",
+          "motorcycle",
+          "bicycle"
+        ],
+        "coco_to_project": {
+          "person": "pedestrian",
+          "bicycle": "bicycle",
+          "car": "vehicle",
+          "motorcycle": "motorcycle",
+          "bus": "vehicle",
+          "truck": "vehicle"
+        }
+      }
+    },
+    "F1": {
+      "weights": "f1-best.pt",
+      "weights_sha256": "ef9ef3f8cfa6105bbad0d02304937b185535402385c396a8566521334189ae60",
+      "model_kind": "finetuned",
+      "device": "cpu",
+      "imgsz": 640,
+      "conf": 0.25,
+      "nms_iou": 0.7,
+      "mapping": {
+        "version": "aihub597-road-objects-v1.1",
+        "project_names": [
+          "vehicle",
+          "pedestrian",
+          "motorcycle",
+          "bicycle"
+        ],
+        "coco_to_project": {}
+      }
+    }
+  },
+  "summary": {
+    "B0": {
+      "frames": 48,
+      "mean_ms": 16.908062520833337,
+      "median_ms": 16.8742295,
+      "p95_ms": 17.6718978
+    },
+    "F1": {
+      "frames": 48,
+      "mean_ms": 16.540348958333333,
+      "median_ms": 16.4095205,
+      "p95_ms": 17.501726849999997
+    }
+  },
+  "frames": [
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 0,
+      "timestamp_ms": 0.0,
+      "model": "B0",
+      "ms": 17.175291,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2558825612068176,
+          "bbox_xyxy": [
+            1166.220458984375,
+            640.19775390625,
+            1216.969970703125,
+            695.81494140625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 0,
+      "timestamp_ms": 0.0,
+      "model": "F1",
+      "ms": 15.983292,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5819694399833679,
+          "bbox_xyxy": [
+            1162.2066650390625,
+            639.5106811523438,
+            1222.7320556640625,
+            696.7628173828125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 15,
+      "timestamp_ms": 1000.0,
+      "model": "F1",
+      "ms": 17.663833,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.724827229976654,
+          "bbox_xyxy": [
+            1167.0374755859375,
+            638.5174560546875,
+            1228.1524658203125,
+            696.5685424804688
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 15,
+      "timestamp_ms": 1000.0,
+      "model": "B0",
+      "ms": 16.61025,
+      "detections": []
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 30,
+      "timestamp_ms": 2000.0,
+      "model": "B0",
+      "ms": 17.81325,
+      "detections": []
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 30,
+      "timestamp_ms": 2000.0,
+      "model": "F1",
+      "ms": 17.074334,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7365804314613342,
+          "bbox_xyxy": [
+            1179.46630859375,
+            645.85986328125,
+            1245.7166748046875,
+            703.8539428710938
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 45,
+      "timestamp_ms": 3000.0,
+      "model": "F1",
+      "ms": 17.168333,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7878435254096985,
+          "bbox_xyxy": [
+            1191.1640625,
+            625.955810546875,
+            1258.2640380859375,
+            691.051025390625
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.5632119178771973,
+          "bbox_xyxy": [
+            1116.62744140625,
+            623.172607421875,
+            1141.760498046875,
+            680.1259155273438
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 45,
+      "timestamp_ms": 3000.0,
+      "model": "B0",
+      "ms": 16.961708,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3373626470565796,
+          "bbox_xyxy": [
+            781.2020874023438,
+            655.2849731445312,
+            859.8912963867188,
+            713.0311889648438
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 60,
+      "timestamp_ms": 4000.0,
+      "model": "B0",
+      "ms": 17.686875,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.31701919436454773,
+          "bbox_xyxy": [
+            1197.5657958984375,
+            635.4937133789062,
+            1265.666748046875,
+            696.835693359375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2657153308391571,
+          "bbox_xyxy": [
+            894.3257446289062,
+            626.3787841796875,
+            978.6187133789062,
+            683.8815307617188
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 60,
+      "timestamp_ms": 4000.0,
+      "model": "F1",
+      "ms": 16.585042,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7727294564247131,
+          "bbox_xyxy": [
+            1196.35498046875,
+            630.174560546875,
+            1270.0662841796875,
+            698.9821166992188
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6016449332237244,
+          "bbox_xyxy": [
+            1119.300048828125,
+            625.7021484375,
+            1150.9520263671875,
+            698.4534301757812
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 74,
+      "timestamp_ms": 4933.333333333334,
+      "model": "F1",
+      "ms": 16.276208,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7981606125831604,
+          "bbox_xyxy": [
+            1208.180908203125,
+            619.041748046875,
+            1281.79150390625,
+            691.5011596679688
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6711307168006897,
+          "bbox_xyxy": [
+            1137.461669921875,
+            613.6126098632812,
+            1177.1480712890625,
+            723.1285400390625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 74,
+      "timestamp_ms": 4933.333333333334,
+      "model": "B0",
+      "ms": 16.583625,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7361522912979126,
+          "bbox_xyxy": [
+            889.29345703125,
+            757.8655395507812,
+            1060.525390625,
+            889.6791381835938
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 75,
+      "timestamp_ms": 5000.0,
+      "model": "B0",
+      "ms": 17.212917,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7290682196617126,
+          "bbox_xyxy": [
+            889.197509765625,
+            757.8370971679688,
+            1060.5267333984375,
+            889.6190185546875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 75,
+      "timestamp_ms": 5000.0,
+      "model": "F1",
+      "ms": 16.353917,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8030955791473389,
+          "bbox_xyxy": [
+            1208.0736083984375,
+            619.1596069335938,
+            1281.8218994140625,
+            691.3248291015625
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6666934490203857,
+          "bbox_xyxy": [
+            1137.63427734375,
+            613.8552856445312,
+            1177.1143798828125,
+            723.439453125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 90,
+      "timestamp_ms": 6000.0,
+      "model": "F1",
+      "ms": 16.374,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.836037278175354,
+          "bbox_xyxy": [
+            1183.961181640625,
+            574.3174438476562,
+            1304.835205078125,
+            878.0518798828125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 90,
+      "timestamp_ms": 6000.0,
+      "model": "B0",
+      "ms": 17.091708,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.7981091141700745,
+          "bbox_xyxy": [
+            1162.07666015625,
+            560.0399780273438,
+            1303.42724609375,
+            862.9363403320312
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 105,
+      "timestamp_ms": 7000.0,
+      "model": "B0",
+      "ms": 16.987042,
+      "detections": []
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 105,
+      "timestamp_ms": 7000.0,
+      "model": "F1",
+      "ms": 16.134334,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7468879818916321,
+          "bbox_xyxy": [
+            1232.439208984375,
+            616.9373779296875,
+            1298.49755859375,
+            681.6090087890625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 120,
+      "timestamp_ms": 8000.0,
+      "model": "F1",
+      "ms": 16.121208,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7423596978187561,
+          "bbox_xyxy": [
+            1232.4100341796875,
+            621.1569213867188,
+            1296.4317626953125,
+            676.8473510742188
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 120,
+      "timestamp_ms": 8000.0,
+      "model": "B0",
+      "ms": 16.157875,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.420511394739151,
+          "bbox_xyxy": [
+            1237.2520751953125,
+            622.1043701171875,
+            1291.449462890625,
+            675.8123168945312
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 135,
+      "timestamp_ms": 9000.0,
+      "model": "B0",
+      "ms": 16.725375,
+      "detections": []
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 135,
+      "timestamp_ms": 9000.0,
+      "model": "F1",
+      "ms": 15.629875,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6906825304031372,
+          "bbox_xyxy": [
+            1231.519287109375,
+            616.1387329101562,
+            1284.7315673828125,
+            672.4676513671875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6222847104072571,
+          "bbox_xyxy": [
+            759.7518310546875,
+            570.281982421875,
+            808.2266235351562,
+            612.6322021484375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 149,
+      "timestamp_ms": 9933.333333333334,
+      "model": "F1",
+      "ms": 16.163709,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6885464191436768,
+          "bbox_xyxy": [
+            1226.8126220703125,
+            611.3093872070312,
+            1278.311767578125,
+            662.7376708984375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.656537652015686,
+          "bbox_xyxy": [
+            766.9033813476562,
+            572.3040161132812,
+            817.0257568359375,
+            616.2993774414062
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170402_pedestrian_112_329.mp4",
+      "source_video_id": "bb_1_170402_pedestrian_112_329",
+      "frame_index": 149,
+      "timestamp_ms": 9933.333333333334,
+      "model": "B0",
+      "ms": 16.427167,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4134814739227295,
+          "bbox_xyxy": [
+            774.59033203125,
+            582.868896484375,
+            817.20263671875,
+            620.1533813476562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.25051674246788025,
+          "bbox_xyxy": [
+            353.3968505859375,
+            820.1932983398438,
+            1423.89013671875,
+            972.1554565429688
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 0,
+      "timestamp_ms": 0.0,
+      "model": "B0",
+      "ms": 17.413458,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8160163164138794,
+          "bbox_xyxy": [
+            502.4468994140625,
+            596.9122924804688,
+            770.139404296875,
+            760.6776123046875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7311921715736389,
+          "bbox_xyxy": [
+            1329.21875,
+            581.6312255859375,
+            1765.237548828125,
+            830.146728515625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6545184254646301,
+          "bbox_xyxy": [
+            750.9398803710938,
+            607.6856689453125,
+            892.1863403320312,
+            715.4920654296875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5148824453353882,
+          "bbox_xyxy": [
+            1145.3363037109375,
+            594.6649169921875,
+            1247.18505859375,
+            677.7986450195312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.32401522994041443,
+          "bbox_xyxy": [
+            886.4273071289062,
+            604.2542724609375,
+            943.8502807617188,
+            686.145263671875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.30287638306617737,
+          "bbox_xyxy": [
+            859.474609375,
+            607.5341186523438,
+            941.46923828125,
+            689.6702270507812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.26564761996269226,
+          "bbox_xyxy": [
+            1238.9754638671875,
+            592.827392578125,
+            1403.0009765625,
+            723.5537109375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 0,
+      "timestamp_ms": 0.0,
+      "model": "F1",
+      "ms": 16.101542,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.9081206917762756,
+          "bbox_xyxy": [
+            1329.22314453125,
+            578.9249267578125,
+            1764.087646484375,
+            824.3743286132812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.9062146544456482,
+          "bbox_xyxy": [
+            505.6029968261719,
+            597.123046875,
+            766.7627563476562,
+            756.3596801757812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7977129817008972,
+          "bbox_xyxy": [
+            1240.01123046875,
+            587.5706176757812,
+            1400.9869384765625,
+            740.2523803710938
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7918509840965271,
+          "bbox_xyxy": [
+            1144.119140625,
+            593.79296875,
+            1249.4976806640625,
+            679.919921875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7612280249595642,
+          "bbox_xyxy": [
+            754.481689453125,
+            607.465576171875,
+            887.7822875976562,
+            717.4828491210938
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 15,
+      "timestamp_ms": 1000.0,
+      "model": "F1",
+      "ms": 16.101666,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8915494084358215,
+          "bbox_xyxy": [
+            256.67095947265625,
+            586.2879638671875,
+            642.4345092773438,
+            816.4515991210938
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8794415593147278,
+          "bbox_xyxy": [
+            1520.3826904296875,
+            528.5534057617188,
+            1879.092529296875,
+            824.4715576171875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8736590147018433,
+          "bbox_xyxy": [
+            1297.6348876953125,
+            580.05126953125,
+            1598.0025634765625,
+            801.1256103515625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8636812567710876,
+          "bbox_xyxy": [
+            623.1629028320312,
+            604.11865234375,
+            816.7595825195312,
+            758.9024658203125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8241016864776611,
+          "bbox_xyxy": [
+            1153.442626953125,
+            599.1040649414062,
+            1287.2667236328125,
+            699.451904296875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.49945294857025146,
+          "bbox_xyxy": [
+            914.784912109375,
+            630.294677734375,
+            990.6262817382812,
+            697.0819702148438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.47238993644714355,
+          "bbox_xyxy": [
+            779.9430541992188,
+            609.9818115234375,
+            885.5663452148438,
+            724.954833984375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 15,
+      "timestamp_ms": 1000.0,
+      "model": "B0",
+      "ms": 16.3355,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.9023262858390808,
+          "bbox_xyxy": [
+            261.08880615234375,
+            585.6897583007812,
+            652.2733154296875,
+            822.1432495117188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8533332347869873,
+          "bbox_xyxy": [
+            1293.845947265625,
+            581.7383422851562,
+            1605.012451171875,
+            800.433837890625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7173928618431091,
+          "bbox_xyxy": [
+            1156.8970947265625,
+            602.432373046875,
+            1288.291015625,
+            699.1693725585938
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6945531964302063,
+          "bbox_xyxy": [
+            625.5719604492188,
+            605.0953369140625,
+            818.7503051757812,
+            755.411376953125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4058215320110321,
+          "bbox_xyxy": [
+            794.6297607421875,
+            615.5109252929688,
+            869.8531494140625,
+            719.8609008789062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3839126527309418,
+          "bbox_xyxy": [
+            591.1287231445312,
+            446.2178649902344,
+            880.507568359375,
+            717.416259765625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3120099902153015,
+          "bbox_xyxy": [
+            793.52490234375,
+            613.9304809570312,
+            914.00390625,
+            712.6509399414062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3092455267906189,
+          "bbox_xyxy": [
+            923.0469970703125,
+            630.2965087890625,
+            985.8380737304688,
+            675.87109375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.30416205525398254,
+          "bbox_xyxy": [
+            839.0700073242188,
+            617.3109741210938,
+            919.3434448242188,
+            705.4290161132812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2538006901741028,
+          "bbox_xyxy": [
+            920.707763671875,
+            628.0488891601562,
+            991.8233642578125,
+            696.6984252929688
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 30,
+      "timestamp_ms": 2000.0,
+      "model": "B0",
+      "ms": 16.6325,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8612839579582214,
+          "bbox_xyxy": [
+            42.87721252441406,
+            545.6370849609375,
+            381.04522705078125,
+            871.0654907226562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7685117721557617,
+          "bbox_xyxy": [
+            1169.9510498046875,
+            598.0718994140625,
+            1355.4248046875,
+            716.5663452148438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6040943264961243,
+          "bbox_xyxy": [
+            674.8751220703125,
+            608.975830078125,
+            821.297607421875,
+            750.2612915039062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.39943742752075195,
+          "bbox_xyxy": [
+            317.4326477050781,
+            597.6084594726562,
+            712.6975708007812,
+            840.6239013671875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3630111813545227,
+          "bbox_xyxy": [
+            767.6572875976562,
+            600.1723022460938,
+            878.3575439453125,
+            724.7526245117188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.36056333780288696,
+          "bbox_xyxy": [
+            896.42578125,
+            601.8770751953125,
+            972.4017333984375,
+            679.7587890625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.35631921887397766,
+          "bbox_xyxy": [
+            1462.4947509765625,
+            629.1226196289062,
+            1853.725341796875,
+            938.9231567382812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.30877792835235596,
+          "bbox_xyxy": [
+            1456.3182373046875,
+            319.8417663574219,
+            1875.7060546875,
+            937.7335205078125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2540522813796997,
+          "bbox_xyxy": [
+            555.2785034179688,
+            449.56329345703125,
+            873.1160888671875,
+            717.1373291015625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 30,
+      "timestamp_ms": 2000.0,
+      "model": "F1",
+      "ms": 16.53625,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.895806610584259,
+          "bbox_xyxy": [
+            345.50189208984375,
+            592.9286499023438,
+            709.4572143554688,
+            834.1690063476562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8895414471626282,
+          "bbox_xyxy": [
+            45.05451965332031,
+            541.6532592773438,
+            360.4984130859375,
+            877.8641967773438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8347572088241577,
+          "bbox_xyxy": [
+            1456.450927734375,
+            517.1830444335938,
+            1876.477294921875,
+            925.1622314453125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8301612138748169,
+          "bbox_xyxy": [
+            1173.7398681640625,
+            593.7444458007812,
+            1357.7974853515625,
+            724.487060546875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8078517317771912,
+          "bbox_xyxy": [
+            678.4548950195312,
+            606.9560546875,
+            824.027587890625,
+            751.4627075195312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4640706479549408,
+          "bbox_xyxy": [
+            901.4055786132812,
+            629.5609130859375,
+            971.8070678710938,
+            681.4594116210938
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 45,
+      "timestamp_ms": 3000.0,
+      "model": "F1",
+      "ms": 16.649,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8936344385147095,
+          "bbox_xyxy": [
+            1222.156494140625,
+            581.6568603515625,
+            1491.10107421875,
+            760.080322265625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8436538577079773,
+          "bbox_xyxy": [
+            364.14019775390625,
+            582.5462036132812,
+            708.0465087890625,
+            803.9876098632812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8008983731269836,
+          "bbox_xyxy": [
+            40.78744125366211,
+            528.8612060546875,
+            386.8797302246094,
+            914.9896240234375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7375512719154358,
+          "bbox_xyxy": [
+            856.0909423828125,
+            623.0538330078125,
+            952.771728515625,
+            685.8942260742188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2759762704372406,
+          "bbox_xyxy": [
+            700.445068359375,
+            568.3673095703125,
+            821.4049072265625,
+            753.150146484375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 45,
+      "timestamp_ms": 3000.0,
+      "model": "B0",
+      "ms": 16.858125,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7496321201324463,
+          "bbox_xyxy": [
+            1218.963623046875,
+            584.7429809570312,
+            1490.030029296875,
+            758.18212890625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7462444305419922,
+          "bbox_xyxy": [
+            350.3070373535156,
+            584.7356567382812,
+            711.7614135742188,
+            807.2036743164062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5732837319374084,
+          "bbox_xyxy": [
+            857.1406860351562,
+            617.3895263671875,
+            950.2205200195312,
+            686.2760620117188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4897211492061615,
+          "bbox_xyxy": [
+            44.080535888671875,
+            531.7141723632812,
+            400.6988525390625,
+            896.1231079101562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.27372294664382935,
+          "bbox_xyxy": [
+            994.9052124023438,
+            620.0943603515625,
+            1049.384765625,
+            664.5155639648438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.26428911089897156,
+          "bbox_xyxy": [
+            1135.3033447265625,
+            631.63623046875,
+            1181.756103515625,
+            672.6522216796875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 60,
+      "timestamp_ms": 4000.0,
+      "model": "B0",
+      "ms": 16.856542,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8029190897941589,
+          "bbox_xyxy": [
+            823.676025390625,
+            628.0653076171875,
+            934.0122680664062,
+            697.44873046875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7653680443763733,
+          "bbox_xyxy": [
+            429.7957763671875,
+            551.289794921875,
+            718.2785034179688,
+            809.5852661132812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4814572036266327,
+          "bbox_xyxy": [
+            1280.056640625,
+            545.8013916015625,
+            1764.1475830078125,
+            847.5128173828125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.391684353351593,
+          "bbox_xyxy": [
+            143.47718811035156,
+            540.4608764648438,
+            450.3233947753906,
+            789.9072875976562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.35665953159332275,
+          "bbox_xyxy": [
+            913.5653686523438,
+            624.2576904296875,
+            976.4712524414062,
+            683.4659423828125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3229936361312866,
+          "bbox_xyxy": [
+            1213.48876953125,
+            632.2670288085938,
+            1271.2413330078125,
+            711.6121215820312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3097322881221771,
+          "bbox_xyxy": [
+            1029.9171142578125,
+            616.750244140625,
+            1119.0791015625,
+            691.3480224609375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.29651403427124023,
+          "bbox_xyxy": [
+            42.57506561279297,
+            567.5454711914062,
+            281.5517883300781,
+            852.806396484375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 60,
+      "timestamp_ms": 4000.0,
+      "model": "F1",
+      "ms": 17.222917,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8967186212539673,
+          "bbox_xyxy": [
+            432.09649658203125,
+            551.0565185546875,
+            736.7803344726562,
+            802.9479370117188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8823674321174622,
+          "bbox_xyxy": [
+            1290.8592529296875,
+            545.6572875976562,
+            1757.3826904296875,
+            841.9920043945312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8123142719268799,
+          "bbox_xyxy": [
+            821.6918334960938,
+            627.4513549804688,
+            929.1535034179688,
+            698.0325317382812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7940226793289185,
+          "bbox_xyxy": [
+            42.78163146972656,
+            532.9963989257812,
+            450.81072998046875,
+            914.0742797851562
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.46146202087402344,
+          "bbox_xyxy": [
+            1092.199951171875,
+            622.8501586914062,
+            1128.78515625,
+            705.5594482421875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4309833347797394,
+          "bbox_xyxy": [
+            916.3465576171875,
+            627.6502075195312,
+            976.8063354492188,
+            682.4783325195312
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.4070025086402893,
+          "bbox_xyxy": [
+            751.4051513671875,
+            608.4571533203125,
+            793.166015625,
+            708.5755615234375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 74,
+      "timestamp_ms": 4933.333333333334,
+      "model": "F1",
+      "ms": 17.171666,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8810957074165344,
+          "bbox_xyxy": [
+            44.94305419921875,
+            485.1602783203125,
+            589.5104370117188,
+            907.6878662109375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8360207676887512,
+          "bbox_xyxy": [
+            779.8519287109375,
+            617.5966186523438,
+            910.5841064453125,
+            703.0686645507812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8146288394927979,
+          "bbox_xyxy": [
+            1452.564697265625,
+            456.1553649902344,
+            1880.770751953125,
+            913.5732421875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6273412704467773,
+          "bbox_xyxy": [
+            1203.72216796875,
+            598.144287109375,
+            1289.6766357421875,
+            682.3223876953125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6182298064231873,
+          "bbox_xyxy": [
+            660.111572265625,
+            596.7191162109375,
+            702.5350952148438,
+            714.6485595703125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.5905040502548218,
+          "bbox_xyxy": [
+            1127.9271240234375,
+            605.726318359375,
+            1169.463134765625,
+            722.7385864257812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.41666078567504883,
+          "bbox_xyxy": [
+            1309.07373046875,
+            518.9392700195312,
+            1481.696044921875,
+            825.493896484375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2857336401939392,
+          "bbox_xyxy": [
+            898.7178955078125,
+            616.8370361328125,
+            970.2279052734375,
+            683.2884521484375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 74,
+      "timestamp_ms": 4933.333333333334,
+      "model": "B0",
+      "ms": 16.352417,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7097007632255554,
+          "bbox_xyxy": [
+            783.9871826171875,
+            622.7719116210938,
+            906.3309326171875,
+            701.687255859375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7000391483306885,
+          "bbox_xyxy": [
+            1441.322509765625,
+            462.147216796875,
+            1876.00830078125,
+            929.4517822265625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.43961194157600403,
+          "bbox_xyxy": [
+            42.356689453125,
+            479.3477783203125,
+            498.4617919921875,
+            894.4912719726562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4125334918498993,
+          "bbox_xyxy": [
+            1209.2259521484375,
+            600.4383544921875,
+            1285.605224609375,
+            683.4449462890625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.35937926173210144,
+          "bbox_xyxy": [
+            903.375244140625,
+            617.5039672851562,
+            965.9026489257812,
+            680.0571899414062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3561089038848877,
+          "bbox_xyxy": [
+            1256.638671875,
+            626.8908081054688,
+            1353.60107421875,
+            727.2747802734375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2853764593601227,
+          "bbox_xyxy": [
+            1306.9908447265625,
+            628.8963012695312,
+            1435.0313720703125,
+            823.84814453125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 75,
+      "timestamp_ms": 5000.0,
+      "model": "B0",
+      "ms": 16.7775,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7845085859298706,
+          "bbox_xyxy": [
+            775.6217651367188,
+            622.1196899414062,
+            911.8829956054688,
+            702.4683227539062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6783978343009949,
+          "bbox_xyxy": [
+            1467.0933837890625,
+            441.4380798339844,
+            1875.9697265625,
+            928.8274536132812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5611269474029541,
+          "bbox_xyxy": [
+            1274.3397216796875,
+            628.6957397460938,
+            1360.5384521484375,
+            736.4490966796875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5191509127616882,
+          "bbox_xyxy": [
+            42.93269348144531,
+            465.340576171875,
+            595.1629028320312,
+            897.2578125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.48045092821121216,
+          "bbox_xyxy": [
+            897.85693359375,
+            615.3209838867188,
+            966.3944091796875,
+            680.6358032226562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.45103591680526733,
+          "bbox_xyxy": [
+            1207.9267578125,
+            598.3423461914062,
+            1290.346923828125,
+            683.7313842773438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3747882544994354,
+          "bbox_xyxy": [
+            1318.2205810546875,
+            631.3643188476562,
+            1437.5826416015625,
+            802.623779296875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2909039855003357,
+          "bbox_xyxy": [
+            50.35716247558594,
+            299.96356201171875,
+            606.2382202148438,
+            902.5731811523438
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.27538159489631653,
+          "bbox_xyxy": [
+            651.6694946289062,
+            597.1891479492188,
+            695.0150756835938,
+            708.6179809570312
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 75,
+      "timestamp_ms": 5000.0,
+      "model": "F1",
+      "ms": 16.044916,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8550902605056763,
+          "bbox_xyxy": [
+            40.29437255859375,
+            480.515625,
+            564.2940673828125,
+            901.598876953125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8382338881492615,
+          "bbox_xyxy": [
+            774.5855712890625,
+            619.0155639648438,
+            910.938720703125,
+            704.3884887695312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8116064667701721,
+          "bbox_xyxy": [
+            1471.767822265625,
+            463.1908264160156,
+            1881.8826904296875,
+            916.8297729492188
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6815054416656494,
+          "bbox_xyxy": [
+            1132.4901123046875,
+            604.4055786132812,
+            1174.411376953125,
+            722.421630859375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6793439388275146,
+          "bbox_xyxy": [
+            1205.0419921875,
+            596.0408325195312,
+            1300.72705078125,
+            683.132568359375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6431642770767212,
+          "bbox_xyxy": [
+            1318.9573974609375,
+            531.7745971679688,
+            1504.3485107421875,
+            824.8818969726562
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6422362327575684,
+          "bbox_xyxy": [
+            649.29638671875,
+            595.765380859375,
+            695.5052490234375,
+            715.4319458007812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4008748531341553,
+          "bbox_xyxy": [
+            894.4951171875,
+            613.128173828125,
+            969.74853515625,
+            684.715087890625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 90,
+      "timestamp_ms": 6000.0,
+      "model": "F1",
+      "ms": 17.145167,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8620621562004089,
+          "bbox_xyxy": [
+            38.270347595214844,
+            442.3098449707031,
+            262.5604553222656,
+            864.6436157226562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.832578718662262,
+          "bbox_xyxy": [
+            763.6995849609375,
+            609.793212890625,
+            927.8534545898438,
+            718.2862548828125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.746926486492157,
+          "bbox_xyxy": [
+            540.5612182617188,
+            566.938720703125,
+            600.17138671875,
+            732.0126342773438
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6672576665878296,
+          "bbox_xyxy": [
+            1394.711181640625,
+            428.9435119628906,
+            1655.28857421875,
+            975.26318359375
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6170205473899841,
+          "bbox_xyxy": [
+            1252.1427001953125,
+            605.1016845703125,
+            1301.8985595703125,
+            752.5281982421875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.605854332447052,
+          "bbox_xyxy": [
+            919.6610107421875,
+            607.0243530273438,
+            1000.249755859375,
+            685.966064453125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.47203683853149414,
+          "bbox_xyxy": [
+            1617.33984375,
+            389.9341735839844,
+            1878.069580078125,
+            817.3466186523438
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.44632789492607117,
+          "bbox_xyxy": [
+            1362.0150146484375,
+            310.7406005859375,
+            1644.115478515625,
+            983.5415649414062
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.3107227087020874,
+          "bbox_xyxy": [
+            400.1862487792969,
+            574.6514282226562,
+            454.7763977050781,
+            735.999267578125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.25413984060287476,
+          "bbox_xyxy": [
+            412.9075012207031,
+            574.5272827148438,
+            472.6725769042969,
+            737.4615478515625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 90,
+      "timestamp_ms": 6000.0,
+      "model": "B0",
+      "ms": 16.368041,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.799939751625061,
+          "bbox_xyxy": [
+            765.7686767578125,
+            612.0071411132812,
+            928.6629638671875,
+            716.9420166015625
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.7230589389801025,
+          "bbox_xyxy": [
+            546.4823608398438,
+            567.03515625,
+            596.5684814453125,
+            730.3577270507812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6658785343170166,
+          "bbox_xyxy": [
+            919.6572875976562,
+            606.3681640625,
+            1000.0852661132812,
+            690.5700073242188
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.662865936756134,
+          "bbox_xyxy": [
+            1386.810546875,
+            479.3250732421875,
+            1640.2239990234375,
+            966.3718872070312
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.33223241567611694,
+          "bbox_xyxy": [
+            437.91009521484375,
+            580.8446044921875,
+            487.1095275878906,
+            734.4624633789062
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.32489925622940063,
+          "bbox_xyxy": [
+            1256.4415283203125,
+            625.233642578125,
+            1302.1834716796875,
+            744.5974731445312
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.3115149736404419,
+          "bbox_xyxy": [
+            488.0673522949219,
+            589.41357421875,
+            527.4785766601562,
+            708.988037109375
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.28149932622909546,
+          "bbox_xyxy": [
+            723.0965576171875,
+            592.468017578125,
+            751.6707153320312,
+            682.612060546875
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.27787986397743225,
+          "bbox_xyxy": [
+            725.61865234375,
+            591.0736083984375,
+            759.7744140625,
+            685.1220703125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.27638205885887146,
+          "bbox_xyxy": [
+            682.4536743164062,
+            580.4510498046875,
+            710.5446166992188,
+            661.845703125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.25972965359687805,
+          "bbox_xyxy": [
+            500.83355712890625,
+            590.0724487304688,
+            527.630859375,
+            703.3724365234375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2585466206073761,
+          "bbox_xyxy": [
+            1288.3985595703125,
+            626.6744384765625,
+            1359.50390625,
+            687.66650390625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 105,
+      "timestamp_ms": 7000.0,
+      "model": "B0",
+      "ms": 17.233917,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.532168984413147,
+          "bbox_xyxy": [
+            505.9989013671875,
+            573.9694213867188,
+            557.3318481445312,
+            743.4492797851562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5212588310241699,
+          "bbox_xyxy": [
+            1523.075927734375,
+            379.2210388183594,
+            1877.1031494140625,
+            920.999267578125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 105,
+      "timestamp_ms": 7000.0,
+      "model": "F1",
+      "ms": 16.781291,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.870432436466217,
+          "bbox_xyxy": [
+            1509.9788818359375,
+            374.41571044921875,
+            1883.09619140625,
+            885.2177124023438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8332453966140747,
+          "bbox_xyxy": [
+            42.731624603271484,
+            436.7762145996094,
+            226.22164916992188,
+            888.87744140625
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6899070739746094,
+          "bbox_xyxy": [
+            947.193603515625,
+            350.63433837890625,
+            1527.9876708984375,
+            966.0100708007812
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.600904107093811,
+          "bbox_xyxy": [
+            390.8941955566406,
+            581.003173828125,
+            442.5506286621094,
+            750.3392944335938
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.5208962559700012,
+          "bbox_xyxy": [
+            505.6257019042969,
+            589.76220703125,
+            556.4916381835938,
+            745.1986083984375
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.3234206736087799,
+          "bbox_xyxy": [
+            942.1381225585938,
+            509.6560363769531,
+            1508.199462890625,
+            976.9287109375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 120,
+      "timestamp_ms": 8000.0,
+      "model": "F1",
+      "ms": 16.622791,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8693686127662659,
+          "bbox_xyxy": [
+            1502.3519287109375,
+            371.3994140625,
+            1885.3594970703125,
+            909.9266967773438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8451069593429565,
+          "bbox_xyxy": [
+            771.352294921875,
+            619.2227783203125,
+            937.9293823242188,
+            729.5919799804688
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8395545482635498,
+          "bbox_xyxy": [
+            42.44563293457031,
+            434.5953369140625,
+            222.89407348632812,
+            896.9932250976562
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.794029951095581,
+          "bbox_xyxy": [
+            1094.5125732421875,
+            778.06201171875,
+            1387.2213134765625,
+            973.3650512695312
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.5830498933792114,
+          "bbox_xyxy": [
+            473.8705749511719,
+            609.7365112304688,
+            529.7492065429688,
+            762.93701171875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5603683590888977,
+          "bbox_xyxy": [
+            1308.6375732421875,
+            591.8399047851562,
+            1408.742431640625,
+            685.414306640625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5479860901832581,
+          "bbox_xyxy": [
+            1442.3375244140625,
+            590.3519897460938,
+            1639.2388916015625,
+            786.6600952148438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5433225035667419,
+          "bbox_xyxy": [
+            929.949462890625,
+            612.0706787109375,
+            1014.0671997070312,
+            689.681396484375
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.4615961015224457,
+          "bbox_xyxy": [
+            377.89178466796875,
+            586.5725708007812,
+            431.5485534667969,
+            758.9229125976562
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 120,
+      "timestamp_ms": 8000.0,
+      "model": "B0",
+      "ms": 16.6315,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7712377309799194,
+          "bbox_xyxy": [
+            770.7332153320312,
+            620.3311767578125,
+            942.46728515625,
+            723.6654052734375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7497228980064392,
+          "bbox_xyxy": [
+            1311.55419921875,
+            592.8904418945312,
+            1404.4571533203125,
+            678.0095825195312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5512123703956604,
+          "bbox_xyxy": [
+            918.8616943359375,
+            606.0371704101562,
+            1011.9129638671875,
+            688.9896240234375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.43806132674217224,
+          "bbox_xyxy": [
+            1474.4759521484375,
+            594.3850708007812,
+            1652.2252197265625,
+            779.5736083984375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.35081565380096436,
+          "bbox_xyxy": [
+            899.120361328125,
+            581.1245727539062,
+            1012.3566284179688,
+            690.2703247070312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3322678804397583,
+          "bbox_xyxy": [
+            1532.1453857421875,
+            376.5676574707031,
+            1876.8443603515625,
+            921.4303588867188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.26308494806289673,
+          "bbox_xyxy": [
+            1461.810546875,
+            594.4049072265625,
+            1590.0264892578125,
+            759.4722290039062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2515987753868103,
+          "bbox_xyxy": [
+            1394.8582763671875,
+            601.4439697265625,
+            1471.142578125,
+            712.9918823242188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.25002482533454895,
+          "bbox_xyxy": [
+            1524.6678466796875,
+            571.4990844726562,
+            1841.753173828125,
+            879.3592529296875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 135,
+      "timestamp_ms": 9000.0,
+      "model": "B0",
+      "ms": 17.195458,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7368201017379761,
+          "bbox_xyxy": [
+            770.28466796875,
+            622.544921875,
+            939.1707153320312,
+            724.0567626953125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6312445402145386,
+          "bbox_xyxy": [
+            1448.7333984375,
+            586.0687866210938,
+            1553.6705322265625,
+            804.220703125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6260326504707336,
+          "bbox_xyxy": [
+            1263.9752197265625,
+            593.5963134765625,
+            1409.8714599609375,
+            701.081787109375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5849347710609436,
+          "bbox_xyxy": [
+            1311.662353515625,
+            593.9754638671875,
+            1406.7213134765625,
+            702.6344604492188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.50583815574646,
+          "bbox_xyxy": [
+            930.9721069335938,
+            608.8093872070312,
+            1012.9550170898438,
+            690.851806640625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3908045291900635,
+          "bbox_xyxy": [
+            1520.5587158203125,
+            562.3079223632812,
+            1873.8515625,
+            923.8507690429688
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.36271780729293823,
+          "bbox_xyxy": [
+            1218.916748046875,
+            626.28173828125,
+            1269.08837890625,
+            677.8313598632812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.34726884961128235,
+          "bbox_xyxy": [
+            1250.07470703125,
+            633.3545532226562,
+            1317.3179931640625,
+            693.8225708007812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3316473662853241,
+          "bbox_xyxy": [
+            1067.0372314453125,
+            619.21435546875,
+            1129.7666015625,
+            662.1278686523438
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.30075758695602417,
+          "bbox_xyxy": [
+            442.01275634765625,
+            607.4505615234375,
+            491.0045471191406,
+            755.3232421875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.285981148481369,
+          "bbox_xyxy": [
+            1523.31201171875,
+            378.5672607421875,
+            1877.34130859375,
+            922.8936767578125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.28488948941230774,
+          "bbox_xyxy": [
+            709.2244262695312,
+            612.2395629882812,
+            746.475341796875,
+            693.0244140625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 135,
+      "timestamp_ms": 9000.0,
+      "model": "F1",
+      "ms": 15.997833,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8741555213928223,
+          "bbox_xyxy": [
+            1513.360107421875,
+            374.1107482910156,
+            1889.1884765625,
+            915.0715942382812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8533389568328857,
+          "bbox_xyxy": [
+            42.65437316894531,
+            436.4546813964844,
+            223.44918823242188,
+            891.08154296875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8381533026695251,
+          "bbox_xyxy": [
+            770.8403930664062,
+            620.4658203125,
+            937.90380859375,
+            730.3458251953125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8125591278076172,
+          "bbox_xyxy": [
+            1301.19921875,
+            591.8701782226562,
+            1411.770751953125,
+            701.0433349609375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6339690089225769,
+          "bbox_xyxy": [
+            928.5532836914062,
+            612.8880004882812,
+            1012.9718627929688,
+            691.4581909179688
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.48409369587898254,
+          "bbox_xyxy": [
+            432.7004089355469,
+            571.6858520507812,
+            491.36199951171875,
+            763.7772216796875
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.4297485649585724,
+          "bbox_xyxy": [
+            1459.51025390625,
+            578.90869140625,
+            1529.9080810546875,
+            804.5999145507812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3783383071422577,
+          "bbox_xyxy": [
+            1392.96826171875,
+            584.4288940429688,
+            1629.4002685546875,
+            796.5707397460938
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.37544092535972595,
+          "bbox_xyxy": [
+            1392.8851318359375,
+            585.2440795898438,
+            1536.3773193359375,
+            798.7551879882812
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.32777249813079834,
+          "bbox_xyxy": [
+            1432.9215087890625,
+            587.6023559570312,
+            1533.1915283203125,
+            794.0696411132812
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 149,
+      "timestamp_ms": 9933.333333333334,
+      "model": "F1",
+      "ms": 15.569708,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8695967793464661,
+          "bbox_xyxy": [
+            1505.2291259765625,
+            378.8526306152344,
+            1885.4879150390625,
+            915.5572509765625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8483036756515503,
+          "bbox_xyxy": [
+            42.78721618652344,
+            438.57293701171875,
+            223.3253631591797,
+            872.89892578125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8365716338157654,
+          "bbox_xyxy": [
+            770.3466796875,
+            619.984375,
+            937.105224609375,
+            730.5609741210938
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8132064342498779,
+          "bbox_xyxy": [
+            1301.0322265625,
+            591.91357421875,
+            1411.7154541015625,
+            700.1318359375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6858236193656921,
+          "bbox_xyxy": [
+            928.3375854492188,
+            612.2098999023438,
+            1012.6475830078125,
+            691.1184692382812
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6427072286605835,
+          "bbox_xyxy": [
+            404.4814758300781,
+            567.945068359375,
+            462.9248046875,
+            764.4181518554688
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6173020005226135,
+          "bbox_xyxy": [
+            1396.2994384765625,
+            584.2593994140625,
+            1659.8966064453125,
+            788.3494873046875
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.4685668647289276,
+          "bbox_xyxy": [
+            311.1631164550781,
+            582.0509643554688,
+            367.5157775878906,
+            753.231689453125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_180414_pedestrian_117_200.mp4",
+      "source_video_id": "bb_1_180414_pedestrian_117_200",
+      "frame_index": 149,
+      "timestamp_ms": 9933.333333333334,
+      "model": "B0",
+      "ms": 16.596625,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7601579427719116,
+          "bbox_xyxy": [
+            769.6286010742188,
+            620.52734375,
+            938.4804077148438,
+            723.7622680664062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6410354375839233,
+          "bbox_xyxy": [
+            1309.691162109375,
+            594.6325073242188,
+            1407.0362548828125,
+            702.369384765625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5789607167243958,
+          "bbox_xyxy": [
+            1397.940673828125,
+            604.9061279296875,
+            1528.515380859375,
+            759.3804931640625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5745688080787659,
+          "bbox_xyxy": [
+            932.1312255859375,
+            608.7890625,
+            1011.9540405273438,
+            690.9081420898438
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.5305467247962952,
+          "bbox_xyxy": [
+            401.13299560546875,
+            580.8380126953125,
+            463.17388916015625,
+            758.2035522460938
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.41322988271713257,
+          "bbox_xyxy": [
+            1062.0887451171875,
+            616.8360595703125,
+            1127.9041748046875,
+            665.00634765625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.33919277787208557,
+          "bbox_xyxy": [
+            1249.682861328125,
+            628.2535400390625,
+            1317.1748046875,
+            692.0335693359375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3379257917404175,
+          "bbox_xyxy": [
+            1479.355224609375,
+            382.6791687011719,
+            1875.7294921875,
+            927.9141235351562
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.3323165774345398,
+          "bbox_xyxy": [
+            738.6936645507812,
+            600.8030395507812,
+            772.617431640625,
+            695.062255859375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.32834821939468384,
+          "bbox_xyxy": [
+            1219.9635009765625,
+            626.2704467773438,
+            1265.868896484375,
+            678.4588623046875
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.2888627052307129,
+          "bbox_xyxy": [
+            304.73175048828125,
+            589.9963989257812,
+            369.228271484375,
+            750.86279296875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.28822389245033264,
+          "bbox_xyxy": [
+            1493.129150390625,
+            572.6222534179688,
+            1874.4642333984375,
+            927.8483276367188
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 0,
+      "timestamp_ms": 0.0,
+      "model": "B0",
+      "ms": 17.644083,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6727008819580078,
+          "bbox_xyxy": [
+            1050.249755859375,
+            662.8416748046875,
+            1257.7034912109375,
+            777.9798583984375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4651387333869934,
+          "bbox_xyxy": [
+            133.1736602783203,
+            80.02599334716797,
+            707.3630981445312,
+            759.0623168945312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4032015800476074,
+          "bbox_xyxy": [
+            1246.703369140625,
+            441.6457214355469,
+            1783.732177734375,
+            902.78125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 0,
+      "timestamp_ms": 0.0,
+      "model": "F1",
+      "ms": 16.339167,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6944299936294556,
+          "bbox_xyxy": [
+            1255.3011474609375,
+            593.41796875,
+            1784.48046875,
+            966.259521484375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4433968961238861,
+          "bbox_xyxy": [
+            1334.5546875,
+            593.6709594726562,
+            1757.87548828125,
+            732.1798706054688
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4185754954814911,
+          "bbox_xyxy": [
+            1030.551025390625,
+            509.5400390625,
+            1257.3289794921875,
+            784.8006591796875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3815233111381531,
+          "bbox_xyxy": [
+            1250.81982421875,
+            593.6463012695312,
+            1754.33056640625,
+            792.2897338867188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2639440894126892,
+          "bbox_xyxy": [
+            1028.634521484375,
+            623.6873168945312,
+            1253.4398193359375,
+            784.81884765625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 15,
+      "timestamp_ms": 1000.0,
+      "model": "F1",
+      "ms": 18.114292,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6630591750144958,
+          "bbox_xyxy": [
+            1171.5411376953125,
+            644.0272827148438,
+            1710.318359375,
+            940.2623291015625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5354073643684387,
+          "bbox_xyxy": [
+            641.0193481445312,
+            524.3761596679688,
+            829.7036743164062,
+            699.2224731445312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5333346724510193,
+          "bbox_xyxy": [
+            1077.6739501953125,
+            549.1453857421875,
+            1250.1160888671875,
+            745.1676635742188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.39176350831985474,
+          "bbox_xyxy": [
+            1321.1553955078125,
+            646.106689453125,
+            1703.7388916015625,
+            938.0035400390625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3278067708015442,
+          "bbox_xyxy": [
+            944.3668212890625,
+            543.10693359375,
+            995.485107421875,
+            581.8441162109375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 15,
+      "timestamp_ms": 1000.0,
+      "model": "B0",
+      "ms": 17.122542,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5513900518417358,
+          "bbox_xyxy": [
+            1075.317138671875,
+            566.8302612304688,
+            1270.7034912109375,
+            754.0078735351562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.26465103030204773,
+          "bbox_xyxy": [
+            943.6212158203125,
+            547.7739868164062,
+            994.7323608398438,
+            579.7667236328125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 30,
+      "timestamp_ms": 2000.0,
+      "model": "B0",
+      "ms": 17.311542,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7360069155693054,
+          "bbox_xyxy": [
+            1241.3116455078125,
+            500.83648681640625,
+            1712.788818359375,
+            824.6927490234375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 30,
+      "timestamp_ms": 2000.0,
+      "model": "F1",
+      "ms": 15.946834,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5427578687667847,
+          "bbox_xyxy": [
+            1244.9415283203125,
+            441.8227844238281,
+            1748.857666015625,
+            817.2109375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5249928832054138,
+          "bbox_xyxy": [
+            1236.7921142578125,
+            508.55126953125,
+            1632.4647216796875,
+            831.93017578125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5072199106216431,
+          "bbox_xyxy": [
+            1250.871826171875,
+            603.9722900390625,
+            1721.42138671875,
+            825.2741088867188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4811464250087738,
+          "bbox_xyxy": [
+            574.8516235351562,
+            582.338623046875,
+            701.234130859375,
+            651.096923828125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.426731139421463,
+          "bbox_xyxy": [
+            1242.4676513671875,
+            504.0555725097656,
+            1535.0137939453125,
+            811.77783203125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 45,
+      "timestamp_ms": 3000.0,
+      "model": "F1",
+      "ms": 16.92475,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7787114977836609,
+          "bbox_xyxy": [
+            433.51495361328125,
+            579.8232421875,
+            598.0504150390625,
+            668.4635009765625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7747412323951721,
+          "bbox_xyxy": [
+            318.7391052246094,
+            560.2041015625,
+            458.2521057128906,
+            730.7481689453125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.26440128684043884,
+          "bbox_xyxy": [
+            1560.4564208984375,
+            321.5823669433594,
+            1754.7130126953125,
+            896.6347045898438
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 45,
+      "timestamp_ms": 3000.0,
+      "model": "B0",
+      "ms": 16.409417,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7488283514976501,
+          "bbox_xyxy": [
+            436.8664855957031,
+            577.7876586914062,
+            599.8429565429688,
+            667.18603515625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3523661494255066,
+          "bbox_xyxy": [
+            244.54165649414062,
+            565.8579711914062,
+            290.63958740234375,
+            594.3843994140625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.32213374972343445,
+          "bbox_xyxy": [
+            1553.0628662109375,
+            421.5824890136719,
+            1781.5931396484375,
+            910.5478515625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3180525302886963,
+          "bbox_xyxy": [
+            319.8729553222656,
+            564.0760498046875,
+            462.52276611328125,
+            676.5380859375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 60,
+      "timestamp_ms": 4000.0,
+      "model": "B0",
+      "ms": 16.39475,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3942723274230957,
+          "bbox_xyxy": [
+            1574.839599609375,
+            547.38330078125,
+            1644.4130859375,
+            608.7095336914062
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.3107796907424927,
+          "bbox_xyxy": [
+            1544.1961669921875,
+            581.8260498046875,
+            1568.9000244140625,
+            619.1571044921875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3094663918018341,
+          "bbox_xyxy": [
+            184.6153564453125,
+            545.553955078125,
+            349.9184875488281,
+            646.77099609375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.26528429985046387,
+          "bbox_xyxy": [
+            1583.2581787109375,
+            552.5941772460938,
+            1635.19091796875,
+            609.082763671875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 60,
+      "timestamp_ms": 4000.0,
+      "model": "F1",
+      "ms": 16.500584,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.677530825138092,
+          "bbox_xyxy": [
+            184.2811737060547,
+            540.6300659179688,
+            357.88348388671875,
+            656.7615966796875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.40020135045051575,
+          "bbox_xyxy": [
+            1566.1475830078125,
+            541.1934204101562,
+            1657.4447021484375,
+            610.515869140625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 74,
+      "timestamp_ms": 4933.333333333334,
+      "model": "F1",
+      "ms": 16.381291,
+      "detections": [
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.8655024170875549,
+          "bbox_xyxy": [
+            178.11529541015625,
+            460.95135498046875,
+            747.67529296875,
+            929.9877319335938
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6542611122131348,
+          "bbox_xyxy": [
+            1455.7489013671875,
+            539.134521484375,
+            1578.4654541015625,
+            625.2010498046875
+          ]
+        },
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.6364994049072266,
+          "bbox_xyxy": [
+            1295.1981201171875,
+            581.176513671875,
+            1379.592041015625,
+            651.576171875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3584669530391693,
+          "bbox_xyxy": [
+            1453.4322509765625,
+            555.987548828125,
+            1562.246337890625,
+            628.8963012695312
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 74,
+      "timestamp_ms": 4933.333333333334,
+      "model": "B0",
+      "ms": 16.189583,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6934491395950317,
+          "bbox_xyxy": [
+            330.5053405761719,
+            457.6623229980469,
+            591.2367553710938,
+            931.8820190429688
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.5566198825836182,
+          "bbox_xyxy": [
+            1508.022216796875,
+            568.037109375,
+            1538.10693359375,
+            647.2066040039062
+          ]
+        },
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.32576224207878113,
+          "bbox_xyxy": [
+            206.60157775878906,
+            685.4066772460938,
+            746.3697509765625,
+            945.42578125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2961772680282593,
+          "bbox_xyxy": [
+            614.7411499023438,
+            581.4290161132812,
+            686.7933349609375,
+            630.05615234375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 75,
+      "timestamp_ms": 5000.0,
+      "model": "B0",
+      "ms": 16.438167,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6259146928787231,
+          "bbox_xyxy": [
+            1511.1201171875,
+            568.941162109375,
+            1540.8677978515625,
+            648.258056640625
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.5213068723678589,
+          "bbox_xyxy": [
+            388.9031982421875,
+            454.3704528808594,
+            802.617431640625,
+            941.7462158203125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.4481849670410156,
+          "bbox_xyxy": [
+            390.1164855957031,
+            448.8849792480469,
+            670.7588500976562,
+            935.1450805664062
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 75,
+      "timestamp_ms": 5000.0,
+      "model": "F1",
+      "ms": 15.875042,
+      "detections": [
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.8806740641593933,
+          "bbox_xyxy": [
+            155.142333984375,
+            455.9078063964844,
+            803.2298583984375,
+            933.0516967773438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6709131598472595,
+          "bbox_xyxy": [
+            1448.8111572265625,
+            543.4775390625,
+            1567.709228515625,
+            629.816162109375
+          ]
+        },
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.6371910572052002,
+          "bbox_xyxy": [
+            1266.565185546875,
+            543.17626953125,
+            1355.7989501953125,
+            653.748046875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 90,
+      "timestamp_ms": 6000.0,
+      "model": "F1",
+      "ms": 16.223667,
+      "detections": [
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.7388153076171875,
+          "bbox_xyxy": [
+            910.48046875,
+            533.6494750976562,
+            1127.1236572265625,
+            939.85400390625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7205934524536133,
+          "bbox_xyxy": [
+            1426.96044921875,
+            554.5545043945312,
+            1555.45654296875,
+            641.2307739257812
+          ]
+        },
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.6662824749946594,
+          "bbox_xyxy": [
+            804.4663696289062,
+            577.7620849609375,
+            917.5274047851562,
+            700.28564453125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.5339399576187134,
+          "bbox_xyxy": [
+            1542.26513671875,
+            576.33984375,
+            1583.5784912109375,
+            666.1802978515625
+          ]
+        },
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.2596299946308136,
+          "bbox_xyxy": [
+            807.7879028320312,
+            519.971435546875,
+            1127.2625732421875,
+            920.93798828125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 90,
+      "timestamp_ms": 6000.0,
+      "model": "B0",
+      "ms": 16.288958,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6770495772361755,
+          "bbox_xyxy": [
+            1544.6949462890625,
+            566.9832153320312,
+            1580.2313232421875,
+            664.6754150390625
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.2715798020362854,
+          "bbox_xyxy": [
+            924.2918701171875,
+            600.615234375,
+            1125.83935546875,
+            879.0397338867188
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.256000816822052,
+          "bbox_xyxy": [
+            548.3583984375,
+            585.4872436523438,
+            623.6279296875,
+            638.5427856445312
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 105,
+      "timestamp_ms": 7000.0,
+      "model": "B0",
+      "ms": 16.738208,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.31641626358032227,
+          "bbox_xyxy": [
+            1598.7012939453125,
+            564.9608154296875,
+            1631.0443115234375,
+            666.877685546875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 105,
+      "timestamp_ms": 7000.0,
+      "model": "F1",
+      "ms": 16.2265,
+      "detections": [
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.9042158126831055,
+          "bbox_xyxy": [
+            965.915771484375,
+            559.6268920898438,
+            1159.7669677734375,
+            925.1795654296875
+          ]
+        },
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.777932345867157,
+          "bbox_xyxy": [
+            503.33563232421875,
+            574.0048828125,
+            644.3442993164062,
+            703.2863159179688
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7401480078697205,
+          "bbox_xyxy": [
+            1429.4642333984375,
+            553.0779418945312,
+            1560.146240234375,
+            638.6563110351562
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.521080732345581,
+          "bbox_xyxy": [
+            1596.1461181640625,
+            577.3739624023438,
+            1634.0115966796875,
+            665.72021484375
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.2791929841041565,
+          "bbox_xyxy": [
+            1596.6292724609375,
+            573.1792602539062,
+            1646.2698974609375,
+            667.9631958007812
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 120,
+      "timestamp_ms": 8000.0,
+      "model": "F1",
+      "ms": 16.221875,
+      "detections": [
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.8764244318008423,
+          "bbox_xyxy": [
+            963.4010009765625,
+            538.0847778320312,
+            1161.4742431640625,
+            920.4285888671875
+          ]
+        },
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.7873275279998779,
+          "bbox_xyxy": [
+            359.0364074707031,
+            571.27392578125,
+            493.93634033203125,
+            704.3126831054688
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7571216225624084,
+          "bbox_xyxy": [
+            1429.8714599609375,
+            552.24169921875,
+            1560.6358642578125,
+            639.03662109375
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.4886597990989685,
+          "bbox_xyxy": [
+            1646.9967041015625,
+            574.0101318359375,
+            1687.7947998046875,
+            668.7666625976562
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 120,
+      "timestamp_ms": 8000.0,
+      "model": "B0",
+      "ms": 16.507542,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.4002041816711426,
+          "bbox_xyxy": [
+            419.9004821777344,
+            574.3698120117188,
+            452.8631286621094,
+            645.7855224609375
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.39221593737602234,
+          "bbox_xyxy": [
+            1650.7750244140625,
+            575.453857421875,
+            1686.223876953125,
+            667.3885498046875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 135,
+      "timestamp_ms": 9000.0,
+      "model": "B0",
+      "ms": 16.953333,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.26216548681259155,
+          "bbox_xyxy": [
+            1705.7047119140625,
+            568.3388671875,
+            1740.134765625,
+            669.809326171875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 135,
+      "timestamp_ms": 9000.0,
+      "model": "F1",
+      "ms": 16.056667,
+      "detections": [
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.8989070057868958,
+          "bbox_xyxy": [
+            994.3154296875,
+            553.7391967773438,
+            1194.3321533203125,
+            912.6299438476562
+          ]
+        },
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.792652428150177,
+          "bbox_xyxy": [
+            231.8152313232422,
+            554.8719482421875,
+            380.20001220703125,
+            709.2933959960938
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7661288380622864,
+          "bbox_xyxy": [
+            1429.6636962890625,
+            551.6947631835938,
+            1558.924072265625,
+            638.5109252929688
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6994189620018005,
+          "bbox_xyxy": [
+            1703.816162109375,
+            576.2052612304688,
+            1742.792724609375,
+            668.7642822265625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 149,
+      "timestamp_ms": 9933.333333333334,
+      "model": "F1",
+      "ms": 16.213333,
+      "detections": [
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.8143835067749023,
+          "bbox_xyxy": [
+            1059.057861328125,
+            544.51025390625,
+            1274.58740234375,
+            913.636474609375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7660194635391235,
+          "bbox_xyxy": [
+            1430.1497802734375,
+            551.8055419921875,
+            1557.9075927734375,
+            638.6987915039062
+          ]
+        },
+        {
+          "class_id": 2,
+          "class_name": "motorcycle",
+          "confidence": 0.4192177355289459,
+          "bbox_xyxy": [
+            142.82261657714844,
+            559.14697265625,
+            260.72296142578125,
+            705.6340942382812
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_181226_two-wheeled-vehicle_245_21964.mp4",
+      "source_video_id": "bb_1_181226_two-wheeled-vehicle_245_21964",
+      "frame_index": 149,
+      "timestamp_ms": 9933.333333333334,
+      "model": "B0",
+      "ms": 16.4835,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.4471201002597809,
+          "bbox_xyxy": [
+            1208.8309326171875,
+            639.4716796875,
+            1272.697021484375,
+            797.7811889648438
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.2777944505214691,
+          "bbox_xyxy": [
+            1088.7275390625,
+            607.40283203125,
+            1273.2879638671875,
+            803.0643920898438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.26259952783584595,
+          "bbox_xyxy": [
+            1431.83935546875,
+            550.5397338867188,
+            1563.3211669921875,
+            634.5884399414062
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 0,
+      "timestamp_ms": 0.0,
+      "model": "B0",
+      "ms": 17.71375,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.9006945490837097,
+          "bbox_xyxy": [
+            390.30596923828125,
+            570.2340087890625,
+            612.413330078125,
+            702.44091796875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6035667657852173,
+          "bbox_xyxy": [
+            912.2547607421875,
+            562.7678833007812,
+            983.7382202148438,
+            617.1730346679688
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.43784812092781067,
+          "bbox_xyxy": [
+            178.8186492919922,
+            575.3731079101562,
+            322.6686706542969,
+            658.48828125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3323349952697754,
+          "bbox_xyxy": [
+            744.745361328125,
+            558.947509765625,
+            792.9113159179688,
+            605.9203491210938
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.2931501269340515,
+          "bbox_xyxy": [
+            0.15986251831054688,
+            594.32373046875,
+            34.86127853393555,
+            751.3422241210938
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 0,
+      "timestamp_ms": 0.0,
+      "model": "F1",
+      "ms": 16.912042,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.9004777669906616,
+          "bbox_xyxy": [
+            387.7628173828125,
+            570.5321044921875,
+            612.1331176757812,
+            701.9945068359375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7592403292655945,
+          "bbox_xyxy": [
+            913.5618896484375,
+            559.2685546875,
+            983.2320556640625,
+            616.8348999023438
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3766402304172516,
+          "bbox_xyxy": [
+            184.4380340576172,
+            580.3225708007812,
+            320.636962890625,
+            658.3095703125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.31911641359329224,
+          "bbox_xyxy": [
+            737.9813842773438,
+            561.4692993164062,
+            801.2820434570312,
+            614.59423828125
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 15,
+      "timestamp_ms": 1000.0,
+      "model": "F1",
+      "ms": 17.60925,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7243899703025818,
+          "bbox_xyxy": [
+            922.0570678710938,
+            566.0925903320312,
+            987.1931762695312,
+            614.66845703125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5180825591087341,
+          "bbox_xyxy": [
+            721.5782470703125,
+            558.2088012695312,
+            787.4805908203125,
+            617.0402221679688
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.49600404500961304,
+          "bbox_xyxy": [
+            1248.3564453125,
+            548.0433349609375,
+            1297.299072265625,
+            614.5723266601562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.45777180790901184,
+          "bbox_xyxy": [
+            350.3291015625,
+            553.2456665039062,
+            470.42926025390625,
+            637.0325927734375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 15,
+      "timestamp_ms": 1000.0,
+      "model": "B0",
+      "ms": 17.482542,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.4321393072605133,
+          "bbox_xyxy": [
+            727.2800903320312,
+            559.2422485351562,
+            773.8518676757812,
+            610.5932006835938
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 30,
+      "timestamp_ms": 2000.0,
+      "model": "B0",
+      "ms": 17.021417,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.33366045355796814,
+          "bbox_xyxy": [
+            700.4016723632812,
+            558.758544921875,
+            744.7172241210938,
+            619.088134765625
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.3159845769405365,
+          "bbox_xyxy": [
+            1319.0386962890625,
+            535.9293823242188,
+            1349.4232177734375,
+            610.9048461914062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.29413920640945435,
+          "bbox_xyxy": [
+            286.56390380859375,
+            560.1802978515625,
+            397.4709777832031,
+            647.0991821289062
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 30,
+      "timestamp_ms": 2000.0,
+      "model": "F1",
+      "ms": 16.169083,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.777411937713623,
+          "bbox_xyxy": [
+            264.8459777832031,
+            556.3872680664062,
+            398.41253662109375,
+            648.759765625
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.7296392917633057,
+          "bbox_xyxy": [
+            1122.2784423828125,
+            543.9024047851562,
+            1201.6363525390625,
+            623.1105346679688
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7175981402397156,
+          "bbox_xyxy": [
+            926.3477783203125,
+            570.2289428710938,
+            979.825927734375,
+            611.7876586914062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6292858719825745,
+          "bbox_xyxy": [
+            693.1741943359375,
+            558.4600219726562,
+            773.8863525390625,
+            624.1051635742188
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.5668561458587646,
+          "bbox_xyxy": [
+            1299.951904296875,
+            533.1187133789062,
+            1386.9442138671875,
+            625.9266357421875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 45,
+      "timestamp_ms": 3000.0,
+      "model": "F1",
+      "ms": 16.886958,
+      "detections": [
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.9275161027908325,
+          "bbox_xyxy": [
+            1407.26416015625,
+            533.1724243164062,
+            1503.4632568359375,
+            644.885009765625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.820864200592041,
+          "bbox_xyxy": [
+            150.58676147460938,
+            548.47265625,
+            287.4302978515625,
+            652.6173706054688
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.715400218963623,
+          "bbox_xyxy": [
+            641.7597045898438,
+            545.2657470703125,
+            738.4161987304688,
+            627.7977905273438
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.7001571655273438,
+          "bbox_xyxy": [
+            845.8441772460938,
+            549.6340942382812,
+            971.3278198242188,
+            663.1697387695312
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.2741049528121948,
+          "bbox_xyxy": [
+            1563.5621337890625,
+            504.24627685546875,
+            1640.2108154296875,
+            588.6956787109375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2586651146411896,
+          "bbox_xyxy": [
+            937.87451171875,
+            563.8649291992188,
+            983.0133056640625,
+            597.2882690429688
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 45,
+      "timestamp_ms": 3000.0,
+      "model": "B0",
+      "ms": 16.837167,
+      "detections": [
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.49114227294921875,
+          "bbox_xyxy": [
+            1411.77001953125,
+            563.02783203125,
+            1500.09423828125,
+            640.1065063476562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.484186589717865,
+          "bbox_xyxy": [
+            934.3045043945312,
+            564.2410278320312,
+            985.607177734375,
+            599.9888916015625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.465297669172287,
+          "bbox_xyxy": [
+            650.951171875,
+            551.0299682617188,
+            735.8642578125,
+            624.2060546875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.43659964203834534,
+          "bbox_xyxy": [
+            1109.0174560546875,
+            555.6132202148438,
+            1148.33056640625,
+            590.0813598632812
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.42983055114746094,
+          "bbox_xyxy": [
+            152.34242248535156,
+            553.5921630859375,
+            288.9037170410156,
+            659.6550903320312
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.337041974067688,
+          "bbox_xyxy": [
+            1414.6771240234375,
+            541.7979125976562,
+            1498.6497802734375,
+            633.8794555664062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2745317220687866,
+          "bbox_xyxy": [
+            4.855224609375,
+            794.603271484375,
+            1914.7998046875,
+            1060.3837890625
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.26422473788261414,
+          "bbox_xyxy": [
+            1153.3758544921875,
+            549.7450561523438,
+            1203.50390625,
+            592.6556396484375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 60,
+      "timestamp_ms": 4000.0,
+      "model": "B0",
+      "ms": 17.521875,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.484960675239563,
+          "bbox_xyxy": [
+            938.5236206054688,
+            564.0198364257812,
+            995.2394409179688,
+            595.0450439453125
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.3786719739437103,
+          "bbox_xyxy": [
+            1371.066650390625,
+            512.7808227539062,
+            1412.5858154296875,
+            622.482421875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3617570698261261,
+          "bbox_xyxy": [
+            1158.6339111328125,
+            547.2975463867188,
+            1203.2845458984375,
+            593.9692993164062
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.30975180864334106,
+          "bbox_xyxy": [
+            1552.8779296875,
+            570.1652221679688,
+            1678.06787109375,
+            664.690673828125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2834893465042114,
+          "bbox_xyxy": [
+            0.235565185546875,
+            549.3023071289062,
+            102.47552490234375,
+            680.6619873046875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2679769694805145,
+          "bbox_xyxy": [
+            1212.7899169921875,
+            543.18896484375,
+            1251.15576171875,
+            585.9618530273438
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 60,
+      "timestamp_ms": 4000.0,
+      "model": "F1",
+      "ms": 16.805709,
+      "detections": [
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.8398433923721313,
+          "bbox_xyxy": [
+            1554.2984619140625,
+            490.33831787109375,
+            1680.9803466796875,
+            665.8138427734375
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7806112170219421,
+          "bbox_xyxy": [
+            1.2612075805664062,
+            543.5659790039062,
+            102.03815460205078,
+            681.169921875
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7742863893508911,
+          "bbox_xyxy": [
+            555.1693725585938,
+            542.2239990234375,
+            678.3092651367188,
+            638.0670776367188
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.699833333492279,
+          "bbox_xyxy": [
+            276.4859619140625,
+            594.5388793945312,
+            384.3369445800781,
+            732.0460205078125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.5758218169212341,
+          "bbox_xyxy": [
+            941.9813232421875,
+            564.2089233398438,
+            982.5999755859375,
+            593.7659912109375
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.43883398175239563,
+          "bbox_xyxy": [
+            273.53887939453125,
+            534.0432739257812,
+            384.77838134765625,
+            730.6796875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 74,
+      "timestamp_ms": 4933.333333333334,
+      "model": "F1",
+      "ms": 17.302041,
+      "detections": [
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.9104171395301819,
+          "bbox_xyxy": [
+            1372.439208984375,
+            414.71942138671875,
+            1800.2197265625,
+            864.08203125
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8717070817947388,
+          "bbox_xyxy": [
+            426.0242614746094,
+            507.7943420410156,
+            591.8401489257812,
+            638.4343872070312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.612831175327301,
+          "bbox_xyxy": [
+            948.3056030273438,
+            532.6717529296875,
+            986.5369262695312,
+            561.9918823242188
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 74,
+      "timestamp_ms": 4933.333333333334,
+      "model": "B0",
+      "ms": 17.408375,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.7318936586380005,
+          "bbox_xyxy": [
+            1452.398681640625,
+            406.9380798339844,
+            1747.9515380859375,
+            844.3027954101562
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.44851699471473694,
+          "bbox_xyxy": [
+            428.7986755371094,
+            510.9066467285156,
+            597.7821044921875,
+            638.0435180664062
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.2847077250480652,
+          "bbox_xyxy": [
+            945.0437622070312,
+            537.2845458984375,
+            986.7185668945312,
+            562.3203735351562
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 75,
+      "timestamp_ms": 5000.0,
+      "model": "B0",
+      "ms": 17.089792,
+      "detections": [
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.8671448230743408,
+          "bbox_xyxy": [
+            1400.4013671875,
+            408.8887023925781,
+            1771.433837890625,
+            862.8129272460938
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6391013860702515,
+          "bbox_xyxy": [
+            422.7007141113281,
+            512.3060913085938,
+            594.8502197265625,
+            641.461181640625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 75,
+      "timestamp_ms": 5000.0,
+      "model": "F1",
+      "ms": 16.66575,
+      "detections": [
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.9007330536842346,
+          "bbox_xyxy": [
+            1270.83447265625,
+            402.4205017089844,
+            1790.3543701171875,
+            863.9789428710938
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8738912343978882,
+          "bbox_xyxy": [
+            418.61334228515625,
+            508.27166748046875,
+            587.7733154296875,
+            641.4080200195312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.6053181290626526,
+          "bbox_xyxy": [
+            949.6528930664062,
+            535.7360229492188,
+            987.4667358398438,
+            562.8609619140625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 90,
+      "timestamp_ms": 6000.0,
+      "model": "F1",
+      "ms": 17.25825,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8606104254722595,
+          "bbox_xyxy": [
+            413.4275207519531,
+            523.4271850585938,
+            587.2500610351562,
+            661.0466918945312
+          ]
+        },
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.3259088099002838,
+          "bbox_xyxy": [
+            970.7493896484375,
+            554.4021606445312,
+            1001.3822021484375,
+            579.57275390625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 90,
+      "timestamp_ms": 6000.0,
+      "model": "B0",
+      "ms": 16.831375,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7907905578613281,
+          "bbox_xyxy": [
+            412.3883056640625,
+            521.7006225585938,
+            588.6615600585938,
+            661.348388671875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 105,
+      "timestamp_ms": 7000.0,
+      "model": "B0",
+      "ms": 16.890334,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7805016040802002,
+          "bbox_xyxy": [
+            413.9252014160156,
+            522.2861328125,
+            588.0945434570312,
+            659.6000366210938
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 105,
+      "timestamp_ms": 7000.0,
+      "model": "F1",
+      "ms": 16.75775,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8543866276741028,
+          "bbox_xyxy": [
+            414.6719055175781,
+            523.6876220703125,
+            585.6085205078125,
+            658.9490966796875
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 120,
+      "timestamp_ms": 8000.0,
+      "model": "F1",
+      "ms": 16.0085,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8669177293777466,
+          "bbox_xyxy": [
+            412.9406433105469,
+            520.7429809570312,
+            586.57568359375,
+            659.5305786132812
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.6776225566864014,
+          "bbox_xyxy": [
+            1165.263671875,
+            712.655517578125,
+            1294.8292236328125,
+            812.5390014648438
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 120,
+      "timestamp_ms": 8000.0,
+      "model": "B0",
+      "ms": 17.065459,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8071724772453308,
+          "bbox_xyxy": [
+            414.3994445800781,
+            521.3732299804688,
+            588.772216796875,
+            660.9481201171875
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6712436079978943,
+          "bbox_xyxy": [
+            1162.177734375,
+            719.3717651367188,
+            1289.0950927734375,
+            812.0711059570312
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.31245917081832886,
+          "bbox_xyxy": [
+            145.5285186767578,
+            613.0397338867188,
+            169.9357452392578,
+            684.3585815429688
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.2763598561286926,
+          "bbox_xyxy": [
+            322.8296813964844,
+            599.8597412109375,
+            355.57415771484375,
+            659.7778930664062
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 135,
+      "timestamp_ms": 9000.0,
+      "model": "B0",
+      "ms": 17.480208,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.7280235290527344,
+          "bbox_xyxy": [
+            414.4178771972656,
+            523.169677734375,
+            590.3755493164062,
+            660.4762573242188
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.6898370385169983,
+          "bbox_xyxy": [
+            1166.821044921875,
+            719.0079345703125,
+            1320.776123046875,
+            816.9494018554688
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.34229275584220886,
+          "bbox_xyxy": [
+            322.209716796875,
+            599.9998779296875,
+            357.8478088378906,
+            657.7277221679688
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.26813429594039917,
+          "bbox_xyxy": [
+            1163.0101318359375,
+            719.8508911132812,
+            1274.3800048828125,
+            813.0150146484375
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 135,
+      "timestamp_ms": 9000.0,
+      "model": "F1",
+      "ms": 16.43775,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8658770322799683,
+          "bbox_xyxy": [
+            413.3864440917969,
+            522.4017944335938,
+            586.2271118164062,
+            658.9768676757812
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.643191397190094,
+          "bbox_xyxy": [
+            1164.522216796875,
+            711.885009765625,
+            1394.442626953125,
+            823.1975708007812
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 149,
+      "timestamp_ms": 9933.333333333334,
+      "model": "F1",
+      "ms": 16.626833,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8623411655426025,
+          "bbox_xyxy": [
+            416.3449401855469,
+            522.9773559570312,
+            585.5457153320312,
+            659.2222900390625
+          ]
+        },
+        {
+          "class_id": 3,
+          "class_name": "bicycle",
+          "confidence": 0.7995036244392395,
+          "bbox_xyxy": [
+            1192.783935546875,
+            700.0726318359375,
+            1421.7886962890625,
+            826.0250244140625
+          ]
+        }
+      ]
+    },
+    {
+      "video_id": "bb_1_170503_bike_144_094.mp4",
+      "source_video_id": "bb_1_170503_bike_144_094",
+      "frame_index": 149,
+      "timestamp_ms": 9933.333333333334,
+      "model": "B0",
+      "ms": 17.078416,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "vehicle",
+          "confidence": 0.8003320097923279,
+          "bbox_xyxy": [
+            416.1468200683594,
+            522.5284423828125,
+            589.6795043945312,
+            660.6561279296875
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.773195207118988,
+          "bbox_xyxy": [
+            1201.3465576171875,
+            702.4751586914062,
+            1343.7586669921875,
+            822.3425903320312
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.4317440390586853,
+          "bbox_xyxy": [
+            322.5326232910156,
+            599.3991088867188,
+            356.1875,
+            657.7256469726562
+          ]
+        },
+        {
+          "class_id": 1,
+          "class_name": "pedestrian",
+          "confidence": 0.2653381824493408,
+          "bbox_xyxy": [
+            145.2940673828125,
+            611.6847534179688,
+            169.84059143066406,
+            680.6536254882812
+          ]
+        }
+      ]
+    }
+  ]
+}

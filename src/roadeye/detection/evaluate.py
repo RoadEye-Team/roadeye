@@ -16,6 +16,7 @@ from tempfile import mkdtemp
 import cv2
 
 from .config import load_config
+from .contract import Detection
 from .dataset_intake import (
     RELEASE_VERSION,
     YoloBox,
@@ -25,6 +26,20 @@ from .dataset_intake import (
 )
 from .detector import INFERENCE_MAX_DET, ObjectDetector
 from .evaluation import AP_MAX_DETS, MATCH_IOU, coco_index, evaluate_split
+
+# 고정 v1.1 manifest의 val PNG·TXT를 검증해 재생성한 COCO 정답 (UTF-8, LF).
+VAL_GROUND_TRUTH_SHA256 = (
+    "4bb4de0d2b35b746e8204282076d44830f7cb33d6aae1c09111fcab2ad63aecb"
+)
+
+
+def verified_val_export(folder: Path) -> bytes:
+    """v1.1 검증 정답의 해시를 확인하고 대조에 사용한 바이트를 반환한다."""
+    path = folder / "ground_truth.coco.json"
+    raw = path.read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(raw).hexdigest() != VAL_GROUND_TRUTH_SHA256:
+        raise ValueError(f"{path}: differs from the fixed v1.1 val ground truth")
+    return raw
 
 
 def write_json(path, value):
@@ -86,6 +101,16 @@ def annotation(image: dict, box: YoloBox, annotation_id: int) -> dict:
     }
 
 
+def coco_prediction(image_id: int, detection: Detection) -> dict:
+    x1, y1, x2, y2 = detection["bbox_xyxy"]
+    return {
+        "image_id": image_id,
+        "category_id": detection["class_id"],
+        "score": detection["confidence"],
+        "bbox": [x1, y1, x2 - x1, y2 - y1],
+    }
+
+
 def collect_predictions(root, rows, images, names, detector, floor, output):
     annotations, predictions = [], []
     with (output / "predictions.jsonl").open("w", encoding="utf-8") as stream:
@@ -96,16 +121,9 @@ def collect_predictions(root, rows, images, names, detector, floor, output):
                 detections = detector.detect(frame, conf=floor)
                 for box in boxes:
                     annotations.append(annotation(image, box, len(annotations) + 1))
-                for obj in detections:
-                    x1, y1, x2, y2 = obj["bbox_xyxy"]
-                    predictions.append(
-                        {
-                            "image_id": image["id"],
-                            "category_id": obj["class_id"],
-                            "score": obj["confidence"],
-                            "bbox": [x1, y1, x2 - x1, y2 - y1],
-                        }
-                    )
+                predictions.extend(
+                    coco_prediction(image["id"], obj) for obj in detections
+                )
                 record = {**key, "status": "ok", "detections": detections}
             except Exception as exc:
                 stream.write(
