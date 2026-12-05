@@ -47,7 +47,7 @@ class SelectionTests(unittest.TestCase):
         rows = [
             reference,
             better,
-            {**better, "conf": 0.2, "fp": 110},
+            {**better, "conf": 0.10, "fp": 110},
             {**better, "conf": 0.3, "macro_f1": 0.60, "pedestrian_recall": 0.3},
             {**reference, "model": "F1", "macro_f1": 0.95},
         ]
