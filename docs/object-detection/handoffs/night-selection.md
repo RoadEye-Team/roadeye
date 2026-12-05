@@ -41,3 +41,38 @@ AI Hub 597의 추가분은 배포자가 원본 JSON과 대조한 차량 124, 보
 |640 / 0.15|123 / 10 / 0 / 49|170|553|
 |960 / 0.15|167 / 4 / 1 / 43|141|653|
 |640 / 0.05|158 / 11 / 6 / 52|363|1,241|
+
+### 추가 장면의 지원 범위
+
+[학습 사본 인수 결과](logs/night-selection/v12-intake.json) · [추가 장면별 박스 수와 크기](logs/night-selection/addition-scenes.csv)
+
+|추가 train 정답|지원 장면|박스|작은 박스|큰 박스|
+|---|---:|---:|---:|---:|
+|차량|8|124|51|20|
+|보행자|3|9|3|0|
+|이륜차|7|56|11|25|
+|자전거|3|32|0|11|
+
+88장 모두 대상 정답이 하나 이상이다. 열 장면에서 각각 가운데 순번을 확인했다. `bb_1_200108_bike_088_004` 88번은 자전거와 탑승자가 한 박스에 있고, `bb_1_190907_bike_192_102` 76번에는 횡단 자전거 뒤로 전조등 빛이 번진다. `bb_1_220718_two-wheeled-vehicle_218_21457` 132번은 인접 차량과 이륜차가 겹친다. 이 표본으로 조건별 전체 발생률을 추정하지 않았다. 88장에 거리·가림·역광·번짐·탑승자별 태그는 없다. 추가분에 작은 자전거와 큰 보행자 정답이 없다는 점도 비교에 남긴다.
+
+### 중단 시 같은 학습 이어가기
+
+[Colab 노트북](../../../notebooks/night-v12.ipynb)의 학습 커밋은 `3419107644e553a2b749a23e46735923745f3ee6`이다. 기존 F1과 같은 Tesla T4와 공식 B0를 사용한다. 실행 ID는 `f2-night-v12-20261206`, 최초 구간은 `1d8889fa33e4`다. 채팅이 끊기면 먼저 기존 노트북과 Drive의 `RoadEye-night-results/<실행 ID>/<구간>/status.json`을 확인한다. 실행 중이면 그대로 둔다. 완료 시 해당 구간의 `final.zip`을 회수한다. 런타임이 사라졌다면 같은 실행 ID와 마지막으로 완성된 `latest.zip`의 MyDrive 상대 경로, `RoadEye-night-private-sha256/<실행 ID>/<구간>/<epoch>-latest.zip.sha256`의 일치하는 SHA로 재개한다. 원본 v1.1 TAR·F1 ZIP·v1.2 ZIP 해시는 노트북에 고정돼 있다. 원본에서 v1.2 입력 ZIP을 다시 만들 때는 아래처럼 파일명 순서와 ZIP 메타데이터를 고정한다. `ADDON`은 배포 원본 폴더이며 생성된 `ready_*` 폴더를 포함하지 않는다.
+
+```bash
+python - "$ADDON" <<'PY'
+from pathlib import Path
+from sys import argv
+from zipfile import ZipFile, ZipInfo
+root = Path(argv[1])
+with ZipFile("RoadEye-night-v12.zip", "x") as z:
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root)
+        if p.is_file() and (rel.parts[0] in {"images", "labels"} or
+                            (len(rel.parts) == 1 and p.name in {
+                                "ROLE2_NIGHT_ADDON_V1_2.md", "manifest_additions.csv",
+                                "prepare.py", "release_summary.json", "scene_additions.json"})):
+            z.writestr(ZipInfo(rel.as_posix()), p.read_bytes())
+PY
+shasum -a 256 RoadEye-night-v12.zip
+```
