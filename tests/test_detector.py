@@ -150,9 +150,33 @@ class VideoTests(unittest.TestCase):
         self.capture.get.return_value = 1
         detect_video(self.path, self.detector)
         self.assertEqual(
-            json.loads(self.stdout.getvalue()), {"frame_index": 0, "detections": []}
+            json.loads(self.stdout.getvalue()),
+            {
+                "video_id": "sample.mp4",
+                "frame_index": 0,
+                "timestamp_ms": 0.0,
+                "detections": [],
+            },
         )
         self.capture.release.assert_called_once()
+
+    def test_relative_decoder_time_and_unavailable_timestamps(self):
+        for times, expected in (
+            ([300, 340, 340, 320, 460], [0, 40, None, None, 160]),
+            ([float("nan"), 50], [None, None]),
+        ):
+            self.stdout.seek(0)
+            self.stdout.truncate()
+            self.capture.get.side_effect = [len(times), *times]
+            self.capture.read.side_effect = [(True, Mock())] * len(times) + [
+                (False, None)
+            ]
+            detect_video(self.path, self.detector)
+            records = [json.loads(line) for line in self.stdout.getvalue().splitlines()]
+            self.assertEqual([r["timestamp_ms"] for r in records], expected)
+            self.assertEqual(
+                [r["frame_index"] for r in records], list(range(len(times)))
+            )
 
     def test_premature_or_unconfirmed_eof(self):
         for declared in (2, 0):
@@ -167,6 +191,7 @@ class VideoTests(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "sample.mp4"):
             detect_video(self.path, self.detector)
         self.capture.isOpened.return_value = True
+        self.capture.get.side_effect = [1, 0.0]
         self.detector.detect.side_effect = ValueError("bad frame")
         with self.assertRaisesRegex(ValueError, "bad frame"):
             detect_video(self.path, self.detector)

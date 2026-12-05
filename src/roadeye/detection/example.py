@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import math
+from contextlib import closing
 from pathlib import Path
 
 import cv2
@@ -10,13 +12,16 @@ from .config import load_config
 from .detector import ObjectDetector
 
 
-def detect_video(path: Path, detector: ObjectDetector) -> None:
+def video_frames(path: Path):
+    """프레임과 디코더 기준 상대 시각을 순서대로 읽는다."""
     capture = cv2.VideoCapture(str(path))
     try:
         if not capture.isOpened():
             raise OSError(f"cannot open video: {path}")
         expected = capture.get(cv2.CAP_PROP_FRAME_COUNT)
         frame_index = 0
+        origin_ms = None
+        last_ms = None
         while True:
             ok, frame = capture.read()
             if not ok:
@@ -26,14 +31,34 @@ def detect_video(path: Path, detector: ObjectDetector) -> None:
                     f"{path}: read stopped at frame {frame_index}, "
                     f"declared frame count {expected:g}; cannot confirm end of video"
                 )
-            print(
-                json.dumps(
-                    {"frame_index": frame_index, "detections": detector.detect(frame)}
-                )
+            decoder_ms = capture.get(cv2.CAP_PROP_POS_MSEC)
+            if frame_index == 0 and math.isfinite(decoder_ms) and decoder_ms >= 0:
+                origin_ms = decoder_ms
+            timestamp_ms = None
+            if (
+                origin_ms is not None
+                and math.isfinite(decoder_ms)
+                and (last_ms is None or decoder_ms > last_ms)
+            ):
+                timestamp_ms = decoder_ms - origin_ms
+                last_ms = decoder_ms
+            yield (
+                {
+                    "video_id": path.name,
+                    "frame_index": frame_index,
+                    "timestamp_ms": timestamp_ms,
+                },
+                frame,
             )
             frame_index += 1
     finally:
         capture.release()
+
+
+def detect_video(path: Path, detector: ObjectDetector) -> None:
+    with closing(video_frames(path)) as frames:
+        for identity, frame in frames:
+            print(json.dumps({**identity, "detections": detector.detect(frame)}))
 
 
 def main() -> None:
