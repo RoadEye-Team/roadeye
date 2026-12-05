@@ -223,6 +223,11 @@ def main() -> None:
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--night-brightness",
+        action="store_true",
+        help="use hsv_v=0.55 for the preregistered night validation experiment",
+    )
     args = parser.parse_args()
     if bool(args.resume) != bool(args.resume_sha256):
         parser.error("--resume and --resume-sha256 must be supplied together")
@@ -318,6 +323,8 @@ def run_training(
         "plots": True,
         "save": True,
     }
+    if args.night_brightness:
+        options["hsv_v"] = 0.55
     record = {
         "run_id": output.name,
         "source": git_state(),
