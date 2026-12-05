@@ -1,6 +1,8 @@
 import hashlib
 import io
 import json
+import os
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -67,7 +69,11 @@ class FinetuneRecoveryTest(unittest.TestCase):
         )
 
     def test_nonterminal_backup_revision_compatibility(self):
-        for commit in f.COMPATIBLE_F1_COMMITS:
+        documented_commits = (
+            "e4748b29058dbf0bb7ee5994d0cda91de83e0a86",
+            "721c7324292819f736669b73385045be6d3dbf8e",
+        )
+        for commit in documented_commits:
             with self.subTest(commit=commit):
                 latest = self.archive(
                     "legacy",
@@ -79,13 +85,47 @@ class FinetuneRecoveryTest(unittest.TestCase):
                 self.assertEqual(record["completed_epochs"], 1)
         for source in (
             {"commit": "unknown", "dirty": False},
-            {"commit": next(iter(f.COMPATIBLE_F1_COMMITS)), "dirty": True},
+            {"commit": documented_commits[0], "dirty": True},
         ):
             latest = self.archive(
                 "legacy", "latest.zip", completed_epochs=1, source=source
             )
             with self.assertRaisesRegex(ValueError, "incompatible"):
                 f.restore_run(latest, self.root.parent / "work", self.record)
+
+    @unittest.skipUnless(os.name == "posix", "Colab uses POSIX signals")
+    def test_colab_interrupt_waits_for_child_cleanup(self):
+        work = self.root.parent.parent
+        (work / "slow_cleanup.py").write_text(
+            "import signal, time\n"
+            "from pathlib import Path\n"
+            "def finish(*_):\n"
+            "    time.sleep(0.6)\n"
+            "    Path('status').write_text('interrupted')\n"
+            "    raise SystemExit\n"
+            "signal.signal(signal.SIGTERM, finish)\n"
+            "print('ready', flush=True)\n"
+            "time.sleep(5)\n"
+        )
+        notebook = (
+            Path(__file__).resolve().parents[1] / "notebooks/issue-18-colab.ipynb"
+        )
+        cells = json.loads(notebook.read_text())["cells"]
+        runner_cell = next(
+            c
+            for c in cells
+            if any(line.startswith("def run_module(") for line in c["source"])
+        )
+        scope = {"subprocess": subprocess, "sys": sys, "repo": work, "result_zip": True}
+        code = compile("".join(runner_cell["source"]), str(notebook), "exec")
+        exec(code, scope)  # noqa: S102 - 저장소에 포함된 노트북 셀을 그대로 검증한다.
+        # 자식이 신호 처리를 준비하고 첫 줄을 출력한 시점에 셀을 중단한다.
+        with (
+            patch("builtins.print", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            scope["run_module"]("slow_cleanup", log=work / "train.log")
+        self.assertEqual((work / "status").read_text(), "interrupted")
 
     def test_colab_probe_uses_all_segments_before_requesting_training(self):
         old = self.archive("first", "latest.zip", completed_epochs=1)
