@@ -19,10 +19,9 @@ from roadeye.detection.dataset_intake import (
 )
 from roadeye.detection.detector import ObjectDetector
 from roadeye.detection.evaluate import verified_val_export, write_json
-from roadeye.detection.example import video_frames
 from roadeye.detection.selection_evidence import recorded_mac
 from scripts.issue_20.verify import checked_call, stats
-from scripts.night_mac import INDICES, VIDEO
+from scripts.night_mac import INDICES, verified_video_frames
 
 CANDIDATE = Path("configs/detection-night-multiscale.toml")
 
@@ -75,7 +74,8 @@ def verify(dataset, evaluation, manifest):
             if actual != expected:
                 raise ValueError(f"operating call differs on {image['sample_id']}")
             checked.append(len(actual))
-    if sha256(manifest) != recorded_mac(Path("."))["manifest_sha256"]:
+    video_digest = recorded_mac(Path("."))["manifest_sha256"]
+    if sha256(manifest) != video_digest:
         raise ValueError("unexpected development videos")
     times = {k: [] for k in detectors}
     for i, (_, frame) in enumerate(development_frames(manifest)):
@@ -87,7 +87,7 @@ def verify(dataset, evaluation, manifest):
             _, ms = checked_call(detectors[name], frame)
             times[name].append(ms)
     video = []
-    with closing(video_frames(manifest.parent / "videos" / VIDEO)) as frames:
+    with closing(verified_video_frames(manifest, video_digest)) as frames:
         for ident, frame in frames:
             if ident["frame_index"] in INDICES:
                 video.append(
@@ -101,6 +101,8 @@ def verify(dataset, evaluation, manifest):
                 )
             if ident["frame_index"] == max(INDICES):
                 break
+    if [case["frame_index"] for case in video] != list(INDICES):
+        raise ValueError("missing video cases")
     return {
         "val_images": len(checked),
         "matched_detections": sum(checked),
@@ -110,7 +112,7 @@ def verify(dataset, evaluation, manifest):
         "platform": platform.platform(),
         "opencv": cv2.__version__,
         "warmup_per_model": WARMUP,
-        "video_manifest_sha256": sha256(manifest),
+        "video_manifest_sha256": video_digest,
         "latency": {k: stats(v) for k, v in times.items()},
         "timestamp_source": "OpenCV POS_MSEC relative to the first decoded frame",
         "video_cases": video,
