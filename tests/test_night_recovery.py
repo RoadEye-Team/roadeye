@@ -17,7 +17,7 @@ class NightRecoveryTest(unittest.TestCase):
             for c in cells
             if "if result is None:" in "".join(c["source"])
         )
-        exec(guard, {"result": {"archive": "final.zip"}})
+        exec(guard, {"result": {"archive": "final.zip"}})  # noqa: S102 - 저장소의 노트북 셀
 
     def test_case_decoder_reads_verified_snapshot(self):
         with TemporaryDirectory() as tmp:

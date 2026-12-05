@@ -2,9 +2,9 @@
 
 import argparse
 import hashlib
-import shutil
 import json
 import platform
+import shutil
 import subprocess
 from contextlib import closing
 from dataclasses import asdict
