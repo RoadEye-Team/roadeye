@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 
 from filelock import FileLock
@@ -93,8 +93,7 @@ class FinetuneRecoveryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "incompatible"):
                 f.restore_run(latest, self.root.parent / "work", self.record)
 
-    @unittest.skipUnless(os.name == "posix", "Colab uses POSIX signals")
-    def test_colab_interrupt_waits_for_child_cleanup(self):
+    def colab_runner(self):
         work = self.root.parent.parent
         (work / "slow_cleanup.py").write_text(
             "import signal, time\n"
@@ -102,6 +101,7 @@ class FinetuneRecoveryTest(unittest.TestCase):
             "def finish(*_):\n"
             "    time.sleep(0.6)\n"
             "    Path('status').write_text('interrupted')\n"
+            "    print('cleanup done', flush=True)\n"
             "    raise SystemExit\n"
             "signal.signal(signal.SIGTERM, finish)\n"
             "print('ready', flush=True)\n"
@@ -119,12 +119,44 @@ class FinetuneRecoveryTest(unittest.TestCase):
         scope = {"subprocess": subprocess, "sys": sys, "repo": work, "result_zip": True}
         code = compile("".join(runner_cell["source"]), str(notebook), "exec")
         exec(code, scope)  # noqa: S102 - 저장소에 포함된 노트북 셀을 그대로 검증한다.
+        return scope["run_module"], work
+
+    @unittest.skipUnless(os.name == "posix", "Colab uses POSIX signals")
+    def test_colab_interrupt_waits_for_child_cleanup(self):
+        run_module, work = self.colab_runner()
         # 자식이 신호 처리를 준비하고 첫 줄을 출력한 시점에 셀을 중단한다.
         with (
             patch("builtins.print", side_effect=KeyboardInterrupt),
             self.assertRaises(KeyboardInterrupt),
         ):
-            scope["run_module"]("slow_cleanup", log=work / "train.log")
+            run_module("slow_cleanup", log=work / "train.log")
+        self.assertEqual((work / "status").read_text(), "interrupted")
+        self.assertIn("cleanup done", (work / "train.log").read_text())
+
+    @unittest.skipUnless(os.name == "posix", "Colab uses POSIX signals")
+    def test_colab_log_failure_stops_child_and_preserves_write_error(self):
+        run_module, work = self.colab_runner()
+        log = MagicMock()
+        stream = log.open.return_value.__enter__.return_value
+        failure = OSError("Drive write failed")
+        stream.write.side_effect = failure
+        log.open.return_value.__exit__.side_effect = OSError("Drive close failed")
+        with self.assertRaises(OSError) as caught:
+            run_module("slow_cleanup", log=log)
+        self.assertIs(caught.exception, failure)
+        stream.write.assert_called_once_with("ready\n")
+        self.assertEqual((work / "status").read_text(), "interrupted")
+
+    @unittest.skipUnless(os.name == "posix", "Colab uses POSIX signals")
+    def test_colab_console_failure_stops_child(self):
+        run_module, work = self.colab_runner()
+        failure = BrokenPipeError("console disconnected")
+        with (
+            patch("builtins.print", side_effect=failure),
+            self.assertRaises(BrokenPipeError) as caught,
+        ):
+            run_module("slow_cleanup", log=work / "train.log")
+        self.assertIs(caught.exception, failure)
         self.assertEqual((work / "status").read_text(), "interrupted")
 
     def test_colab_probe_uses_all_segments_before_requesting_training(self):
