@@ -1,6 +1,8 @@
 """고정 운영점에서 Mac 한 장 계약, 개발 영상 호출 시간과 #20 야간 사례를 비교한다."""
 
 import argparse
+import hashlib
+import shutil
 import json
 import platform
 import subprocess
@@ -8,6 +10,7 @@ from contextlib import closing
 from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import torch
 
@@ -28,6 +31,19 @@ from scripts.night_selection import LOGS, check_candidate
 
 VIDEO = "bb_1_180414_pedestrian_117_200.mp4"
 INDICES = (94, 95, 96, 97, 100)
+
+
+def verified_video_frames(manifest, expected_digest):
+    raw = manifest.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != expected_digest:
+        raise ValueError("unexpected video manifest")
+    (row,) = (r for r in csv_rows(raw) if Path(r["filename"]).name == VIDEO)
+    with TemporaryDirectory() as tmp:
+        snapshot = Path(tmp) / VIDEO
+        shutil.copyfile(manifest.parent / row["filename"], snapshot)
+        if sha256(snapshot) != row["sha256"]:
+            raise ValueError("video checksum differs from the manifest")
+        yield from video_frames(snapshot)
 
 
 def main():
@@ -100,7 +116,9 @@ def main():
             stats([m["detect_ms"] for m in measurements if m["model"] == model])
         )
 
-    with closing(video_frames(args.manifest.parent / "videos" / VIDEO)) as frames:
+    with closing(
+        verified_video_frames(args.manifest, baseline["manifest_sha256"])
+    ) as frames:
         for identity, frame in frames:
             if identity["frame_index"] not in INDICES:
                 continue
