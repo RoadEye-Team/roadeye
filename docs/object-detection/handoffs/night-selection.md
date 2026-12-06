@@ -119,7 +119,7 @@ AI Hub 597의 추가분은 배포자가 원본 JSON과 대조한 차량 124, 보
 
 ### 중단 시 같은 학습 이어가기
 
-[Colab 노트북](../../../notebooks/night-v12.ipynb)의 학습 커밋은 `3419107644e553a2b749a23e46735923745f3ee6`이다. 기존 F1과 같은 Tesla T4와 공식 B0를 사용한다. 실행 ID는 `f2-night-v12-20261206`, 최초 구간은 `1d8889fa33e4`다. 채팅이 끊기면 먼저 기존 노트북과 Drive의 `RoadEye-night-results/<실행 ID>/<구간>/status.json`을 확인한다. 실행 중이면 그대로 둔다. 완료 시 해당 구간의 `final.zip`과 별도 `<epoch>-final.zip.sha256`을 지정한다. 복구 코드 `1da6a01`은 CPU에서도 실행 잠금 아래 ZIP과 v1.2 릴리스·추가 manifest SHA를 검증하고 상태를 복구한 뒤 다운로드한다. 런타임이 사라졌다면 같은 실행 ID와 마지막으로 완성된 `latest.zip`의 MyDrive 상대 경로, `RoadEye-night-private-sha256/<실행 ID>/<구간>/<epoch>-latest.zip.sha256`의 일치하는 SHA로 재개한다. 로그만 남고 첫 백업 전에 종료된 실행은 같은 ID로 다시 시작할 수 있다. 실행 잠금과 기존 ZIP을 먼저 검사한다. 원본 v1.1 TAR·F1 ZIP·v1.2 ZIP 해시는 노트북에 고정돼 있다. 원본에서 v1.2 입력 ZIP을 다시 만들 때는 아래처럼 파일명 순서와 ZIP 메타데이터를 고정한다. `ADDON`은 배포 원본 폴더이며 생성된 `ready_*` 폴더를 포함하지 않는다.
+[Colab 노트북](../../../notebooks/night-v12.ipynb)의 학습 커밋은 `3419107644e553a2b749a23e46735923745f3ee6`이다. 기존 F1과 같은 Tesla T4와 공식 B0를 사용한다. 실행 ID는 `f2-night-v12-20261206`, 최초 구간은 `1d8889fa33e4`다. 채팅이 끊기면 먼저 기존 노트북과 Drive의 `RoadEye-night-results/<실행 ID>/<구간>/status.json`을 확인한다. 실행 중이면 그대로 둔다. 완료 시 해당 구간의 `final.zip`과 별도 `<epoch>-final.zip.sha256`을 지정한다. 복구 코드 `385b0c1`은 CPU에서도 실행 잠금 아래 ZIP과 v1.2 릴리스·추가 manifest SHA를 검증하고 상태를 복구한 뒤 다운로드한다. 런타임이 사라졌다면 같은 실행 ID와 마지막으로 완성된 `latest.zip`의 MyDrive 상대 경로, `RoadEye-night-private-sha256/<실행 ID>/<구간>/<epoch>-latest.zip.sha256`의 일치하는 SHA로 재개한다. 이때 GPU 실행기도 같은 복구 커밋에서 실행 잠금을 얻고 추가분과 경쟁 구간을 다시 확인한다. 로그만 남고 첫 백업 전에 종료된 실행은 같은 ID로 다시 시작할 수 있다. 실행 잠금과 기존 ZIP을 먼저 검사한다. 원본 v1.1 TAR·F1 ZIP·v1.2 ZIP 해시는 노트북에 고정돼 있다. 원본에서 v1.2 입력 ZIP을 다시 만들 때는 아래처럼 파일명 순서와 ZIP 메타데이터를 고정한다. `ADDON`은 배포 원본 폴더이며 생성된 `ready_*` 폴더를 포함하지 않는다.
 
 ```bash
 python - "$ADDON" <<'PY'

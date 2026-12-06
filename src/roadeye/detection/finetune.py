@@ -106,6 +106,11 @@ def restore_run(archive: Path, output: Path, expected: dict) -> dict:
     with ZipFile(archive) as bundle:
         record = json.loads(bundle.read("run.json"))
         check_run(record, expected)
+        compatible = (
+            {"3419107644e553a2b749a23e46735923745f3ee6"}
+            if expected["release"] == night_addon.RELEASE
+            else COMPATIBLE_F1_COMMITS
+        )
         if (
             record["status"] != "running"
             or record["environment"]["ultralytics"] != ultralytics.__version__
@@ -114,7 +119,7 @@ def restore_run(archive: Path, output: Path, expected: dict) -> dict:
             or expected["source"]["dirty"]
             or (
                 record["source"] != expected["source"]
-                and record["source"]["commit"] not in COMPATIBLE_F1_COMMITS
+                and record["source"]["commit"] not in compatible
             )
             or not 0 < record["completed_epochs"] <= expected["training"]["epochs"]
         ):
