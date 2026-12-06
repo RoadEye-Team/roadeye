@@ -1,6 +1,7 @@
 """고정 val 운영 호출과 AP 예측의 클래스별 필터 결과, 동일 Mac 지연을 대조한다."""
 
 import argparse
+import hashlib
 import json
 import platform
 from contextlib import closing
@@ -12,8 +13,6 @@ import cv2
 from roadeye.detection.benchmark import WARMUP
 from roadeye.detection.config import MultiPassConfig, load_config
 from roadeye.detection.dataset_intake import (
-    MANIFEST_SHA256,
-    csv_rows,
     read_sample,
     sha256,
 )
@@ -24,6 +23,7 @@ from scripts.issue_20.verify import checked_call, stats
 from scripts.night_mac import (
     INDICES,
     verified_development_frames,
+    verified_image_rows,
     verified_video_frames,
 )
 
@@ -40,15 +40,22 @@ def verify(dataset, evaluation, manifest):
         or run["split"] != "val"
     ):
         raise ValueError("evaluation and detector settings differ")
-    predictions = evaluation / "predictions.jsonl"
-    if sha256(predictions) != run["predictions_sha256"]:
+    predictions = (evaluation / "predictions.jsonl").read_bytes()
+    prediction_digest = hashlib.sha256(predictions).hexdigest()
+    recorded = json.loads(
+        Path(
+            "docs/object-detection/handoffs/logs/night-multiscale/run.json"
+        ).read_bytes()
+    )
+    if (
+        prediction_digest != run["predictions_sha256"]
+        or prediction_digest != recorded["predictions_sha256"]
+    ):
         raise ValueError("prediction hash differs from the evaluation record")
     gt = json.loads(verified_val_export(evaluation))
-    if sha256(dataset / "manifest.csv") != MANIFEST_SHA256:
-        raise ValueError("unexpected dataset manifest")
     rows = {
         r["sample_id"]: r
-        for r in csv_rows((dataset / "manifest.csv").read_bytes())
+        for r in verified_image_rows(dataset / "manifest.csv")
         if r["split"] == "val"
     }
     names = dict(enumerate(config.mapping.project_names))
@@ -59,25 +66,24 @@ def verify(dataset, evaluation, manifest):
     }
     checked = []
     thresholds = config.operating_conf
-    with predictions.open() as stream:
-        for image, line in zip(gt["images"], stream, strict=True):
-            record = json.loads(line)
-            if (
-                record["sample_id"] != image["sample_id"]
-                or record["image_id"] != image["id"]
-                or record["status"] != "ok"
-            ):
-                raise ValueError("unexpected prediction identity")
-            frame, _ = read_sample(dataset, rows[image["sample_id"]], classes)
-            actual, _ = checked_call(detectors["multiscale"], frame)
-            expected = [
-                d
-                for d in record["detections"]
-                if d["confidence"] > thresholds[d["class_id"]]
-            ]
-            if actual != expected:
-                raise ValueError(f"operating call differs on {image['sample_id']}")
-            checked.append(len(actual))
+    for image, line in zip(gt["images"], predictions.splitlines(), strict=True):
+        record = json.loads(line)
+        if (
+            record["sample_id"] != image["sample_id"]
+            or record["image_id"] != image["id"]
+            or record["status"] != "ok"
+        ):
+            raise ValueError("unexpected prediction identity")
+        frame, _ = read_sample(dataset, rows[image["sample_id"]], classes)
+        actual, _ = checked_call(detectors["multiscale"], frame)
+        expected = [
+            d
+            for d in record["detections"]
+            if d["confidence"] > thresholds[d["class_id"]]
+        ]
+        if actual != expected:
+            raise ValueError(f"operating call differs on {image['sample_id']}")
+        checked.append(len(actual))
     video_digest = recorded_mac(Path("."))["manifest_sha256"]
     if sha256(manifest) != video_digest:
         raise ValueError("unexpected development videos")
@@ -112,7 +118,7 @@ def verify(dataset, evaluation, manifest):
         "matched_detections": sum(checked),
         "config_sha256": sha256(CANDIDATE),
         "model_sha256": config.weights_sha256,
-        "predictions_sha256": sha256(predictions),
+        "predictions_sha256": prediction_digest,
         "platform": platform.platform(),
         "opencv": cv2.__version__,
         "warmup_per_model": WARMUP,
