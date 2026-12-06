@@ -6,7 +6,7 @@ import json
 import platform
 import shutil
 import subprocess
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
@@ -33,17 +33,39 @@ VIDEO = "bb_1_180414_pedestrian_117_200.mp4"
 INDICES = (94, 95, 96, 97, 100)
 
 
-def verified_video_frames(manifest, expected_digest):
+@contextmanager
+def verified_videos(manifest, expected_digest):
     raw = manifest.read_bytes()
     if hashlib.sha256(raw).hexdigest() != expected_digest:
         raise ValueError("unexpected video manifest")
-    (row,) = (r for r in csv_rows(raw) if Path(r["filename"]).name == VIDEO)
     with TemporaryDirectory() as tmp:
-        snapshot = Path(tmp) / VIDEO
-        shutil.copyfile(manifest.parent / row["filename"], snapshot)
-        if sha256(snapshot) != row["sha256"]:
-            raise ValueError("video checksum differs from the manifest")
-        yield from video_frames(snapshot)
+        snapshot = Path(tmp) / "manifest.csv"
+        for row in csv_rows(raw):
+            relative = Path(row["filename"])
+            if relative.is_absolute() or ".." in relative.parts:
+                raise ValueError("unexpected video path")
+            target = snapshot.parent / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(manifest.parent / relative, target)
+            if sha256(target) != row["sha256"]:
+                raise ValueError("video checksum differs from the manifest")
+        snapshot.write_bytes(raw)
+        yield snapshot
+
+
+def verified_development_frames(manifest, expected_digest):
+    with verified_videos(manifest, expected_digest) as snapshot:
+        yield from development_frames(snapshot)
+
+
+def verified_video_frames(manifest, expected_digest):
+    with verified_videos(manifest, expected_digest) as snapshot:
+        (row,) = (
+            r
+            for r in csv_rows(snapshot.read_bytes())
+            if Path(r["filename"]).name == VIDEO
+        )
+        yield from video_frames(snapshot.parent / row["filename"])
 
 
 def main():
@@ -101,7 +123,9 @@ def main():
         }
 
     measurements = []
-    for i, (identity, frame) in enumerate(development_frames(args.manifest)):
+    for i, (identity, frame) in enumerate(
+        verified_development_frames(args.manifest, baseline["manifest_sha256"])
+    ):
         order = list(detectors) if i % 2 == 0 else list(reversed(detectors))
         if i == 0:
             for _ in range(WARMUP):

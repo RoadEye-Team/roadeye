@@ -19,6 +19,36 @@ class NightRecoveryTest(unittest.TestCase):
         )
         exec(guard, {"result": {"archive": "final.zip"}})  # noqa: S102 - 저장소의 노트북 셀
 
+    def test_latency_pass_reads_pinned_manifest_and_private_video(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            video = root / "a.mp4"
+            video.write_bytes(b"original")
+            manifest = root / "manifest.csv"
+            manifest.write_text(
+                "filename,sha256\na.mp4,"
+                + hashlib.sha256(video.read_bytes()).hexdigest()
+                + "\n"
+            )
+            digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+            original = manifest.read_bytes()
+
+            def frames(snapshot):
+                video.write_bytes(b"replacement")
+                manifest.write_text("changed")
+                yield snapshot.read_bytes(), (snapshot.parent / "a.mp4").read_bytes()
+
+            with patch.object(night_mac, "development_frames", frames):
+                self.assertEqual(
+                    list(night_mac.verified_development_frames(manifest, digest)),
+                    [(original, b"original")],
+                )
+                with self.assertRaisesRegex(ValueError, "manifest"):
+                    list(night_mac.verified_development_frames(manifest, digest))
+                manifest.write_bytes(original)
+                with self.assertRaisesRegex(ValueError, "video checksum"):
+                    list(night_mac.verified_development_frames(manifest, digest))
+
     def test_case_decoder_reads_verified_snapshot(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
