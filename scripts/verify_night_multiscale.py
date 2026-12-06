@@ -9,7 +9,7 @@ from pathlib import Path
 
 import cv2
 
-from roadeye.detection.benchmark import WARMUP, development_frames
+from roadeye.detection.benchmark import WARMUP
 from roadeye.detection.config import MultiPassConfig, load_config
 from roadeye.detection.dataset_intake import (
     MANIFEST_SHA256,
@@ -21,7 +21,11 @@ from roadeye.detection.detector import ObjectDetector
 from roadeye.detection.evaluate import verified_val_export, write_json
 from roadeye.detection.selection_evidence import recorded_mac
 from scripts.issue_20.verify import checked_call, stats
-from scripts.night_mac import INDICES, verified_video_frames
+from scripts.night_mac import (
+    INDICES,
+    verified_development_frames,
+    verified_video_frames,
+)
 
 CANDIDATE = Path("configs/detection-night-multiscale.toml")
 
@@ -78,7 +82,7 @@ def verify(dataset, evaluation, manifest):
     if sha256(manifest) != video_digest:
         raise ValueError("unexpected development videos")
     times = {k: [] for k in detectors}
-    for i, (_, frame) in enumerate(development_frames(manifest)):
+    for i, (_, frame) in enumerate(verified_development_frames(manifest, video_digest)):
         if i == 0:
             for _ in range(WARMUP):
                 for detector in detectors.values():

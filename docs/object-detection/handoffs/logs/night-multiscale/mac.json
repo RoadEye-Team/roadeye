@@ -11,15 +11,15 @@
   "latency": {
     "F1": {
       "frames": 48,
-      "mean_ms": 17.1441614375,
-      "median_ms": 17.153167,
-      "p95_ms": 17.88139385
+      "mean_ms": 17.507624270833333,
+      "median_ms": 17.4460835,
+      "p95_ms": 18.1329693
     },
     "multiscale": {
       "frames": 48,
-      "mean_ms": 37.046940041666666,
-      "median_ms": 37.011521,
-      "p95_ms": 37.959727300000004
+      "mean_ms": 37.627739625000004,
+      "median_ms": 37.500021000000004,
+      "p95_ms": 38.6420478
     }
   },
   "timestamp_source": "OpenCV POS_MSEC relative to the first decoded frame",
