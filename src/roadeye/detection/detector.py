@@ -19,12 +19,13 @@ INFERENCE_MAX_DET = 300
 
 class ObjectDetector:
     def __init__(self, config: DetectionConfig):
+        if isinstance(config, MultiPassConfig):
+            config = deepcopy(config)
+            config.validate_passes()
         mapping = config.mapping
         if mapping is None:
             raise ValueError("detection requires a project class mapping")
-        self._passes = (
-            deepcopy(config.passes) if isinstance(config, MultiPassConfig) else []
-        )
+        self._passes = config.passes if isinstance(config, MultiPassConfig) else []
         self._class_conf = config.operating_conf if self._passes else {}
         self._model = load_model(config)
         self._device = config.device

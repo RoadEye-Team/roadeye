@@ -36,6 +36,41 @@ class InferencePass:
 class MultiPassConfig(DetectionConfig):
     passes: list[InferencePass]
 
+    def validate_passes(self) -> None:
+        if (
+            self.model_kind != "finetuned"
+            or not isinstance(self.passes, list)
+            or not self.passes
+        ):
+            raise ValueError("passes requires a finetuned model and at least one pass")
+        seen = set()
+        for item in self.passes:
+            if not isinstance(item, InferencePass):
+                raise TypeError("expected an InferencePass")
+            if (
+                type(item.imgsz) is not int
+                or item.imgsz <= 0
+                or type(item.flip_horizontal) is not bool
+            ):
+                raise ValueError("invalid pass geometry")
+            thresholds = item.class_conf
+            if (
+                not isinstance(thresholds, dict)
+                or not thresholds
+                or seen.intersection(thresholds)
+            ):
+                raise ValueError(
+                    "each pass must own a non-empty, disjoint set of classes"
+                )
+            if any(
+                type(v) not in (float, int) or not 0 <= v <= 1
+                for v in thresholds.values()
+            ):
+                raise ValueError("pass confidence must be within [0, 1]")
+            seen.update(thresholds)
+        if self.mapping is None or seen != set(self.mapping.project_names):
+            raise ValueError("passes must cover the project classes exactly once")
+
     @property
     def operating_conf(self) -> dict[int, float]:
         return {
@@ -45,35 +80,24 @@ class MultiPassConfig(DetectionConfig):
         }
 
 
-def _read_passes(raw, config: DetectionConfig) -> list[InferencePass]:
-    if config.model_kind != "finetuned" or not isinstance(raw, list) or not raw:
-        raise ValueError("passes requires a finetuned model and at least one pass")
-    seen = set()
+def _read_passes(raw, config: DetectionConfig) -> MultiPassConfig:
+    if not isinstance(raw, list):
+        raise TypeError("passes must be a list")
     passes = []
     for table in raw:
         if not isinstance(table, dict):
             raise TypeError("each pass must be a table")
         _required_keys(table, {"class_conf"}, ("imgsz", "flip_horizontal"))
-        size = table.get("imgsz", config.imgsz)
-        flip = table.get("flip_horizontal", False)
-        thresholds = table["class_conf"]
-        if type(size) is not int or size <= 0 or type(flip) is not bool:
-            raise ValueError("invalid pass geometry")
-        if (
-            not isinstance(thresholds, dict)
-            or not thresholds
-            or seen.intersection(thresholds)
-        ):
-            raise ValueError("each pass must own a non-empty, disjoint set of classes")
-        if any(
-            type(v) not in (float, int) or not 0 <= v <= 1 for v in thresholds.values()
-        ):
-            raise ValueError("pass confidence must be within [0, 1]")
-        seen.update(thresholds)
-        passes.append(InferencePass(size, flip, thresholds))
-    if seen != set(config.mapping.project_names):
-        raise ValueError("passes must cover the project classes exactly once")
-    return passes
+        passes.append(
+            InferencePass(
+                table.get("imgsz", config.imgsz),
+                table.get("flip_horizontal", False),
+                table["class_conf"],
+            )
+        )
+    profile = MultiPassConfig(**vars(config), passes=passes)
+    profile.validate_passes()
+    return profile
 
 
 def _required_keys(
@@ -166,7 +190,5 @@ def load_config(path: Path) -> DetectionConfig:
         mapping,
     )
     if "passes" in data:
-        return MultiPassConfig(
-            **vars(config), passes=_read_passes(data["passes"], config)
-        )
+        return _read_passes(data["passes"], config)
     return config

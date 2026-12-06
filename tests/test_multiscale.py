@@ -97,7 +97,22 @@ class MultiScaleTest(unittest.TestCase):
         self.config.passes.clear()
         self.assertEqual(self.detector.detect(self.frame), expected)
 
+    def test_rejects_invalid_python_profiles_before_loading_weights(self):
+        first, second = self.config.passes
+        self.loader.reset_mock()
+        for passes in (
+            [],
+            [first],
+            [first, first],
+            [second, replace(first, imgsz=0)],
+            [first, replace(second, class_conf={"motorcycle": float("nan")})],
+        ):
+            with self.subTest(passes=passes), self.assertRaises(ValueError):
+                ObjectDetector(replace(self.config, passes=passes))
+        self.loader.assert_not_called()
+
     def test_rejects_missing_repeated_unknown_classes_and_invalid_geometry(self):
+        base = load_config(Path("configs/detection-final.toml"))
         first = {"class_conf": {"vehicle": 0.1, "pedestrian": 0.2, "bicycle": 0.2}}
         last = {"class_conf": {"motorcycle": 0.1}}
         for passes in (
@@ -109,6 +124,6 @@ class MultiScaleTest(unittest.TestCase):
             [first, {"class_conf": {"motorcycle": float("nan")}}],
         ):
             with self.subTest(passes=passes), self.assertRaises(ValueError):
-                _read_passes(passes, self.config)
+                _read_passes(passes, base)
         with self.assertRaises(ValueError):
-            _read_passes([first, last], replace(self.config, model_kind="coco"))
+            _read_passes([first, last], replace(base, model_kind="coco"))
