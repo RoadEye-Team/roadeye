@@ -1,0 +1,8 @@
+# 모델 경로는 이 파일을 기준으로 해석합니다.
+weights = "../weights/ufldv2_culane_res18.onnx"
+ego_x_ratio = 0.5
+reference_y_ratio = 0.85
+min_span_ratio = 0.15
+min_lane_width_ratio = 0.08
+max_lane_width_ratio = 0.90
+margin_ratio = 0.5

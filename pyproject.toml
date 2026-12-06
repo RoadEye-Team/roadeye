@@ -10,6 +10,7 @@ dependencies = ["ultralytics==8.4.226", "numpy", "torch", "filelock>=4.3.2", "py
 
 [project.optional-dependencies]
 dev = ["ruff==0.17.6"]
+lane = ["onnxruntime>=1.20,<2", "opencv-python"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
