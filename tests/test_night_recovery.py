@@ -63,6 +63,7 @@ class NightRecoveryTest(unittest.TestCase):
 
     def test_interrupted_training_waits_for_child(self):
         import subprocess
+
         from roadeye.detection import colab_process
 
         child = Mock()
