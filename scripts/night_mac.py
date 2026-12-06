@@ -68,6 +68,13 @@ def verified_video_frames(manifest, expected_digest):
         yield from video_frames(snapshot.parent / row["filename"])
 
 
+def verified_image_rows(manifest, expected_digest=MANIFEST_SHA256):
+    raw = manifest.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != expected_digest:
+        raise ValueError("unexpected image manifest")
+    return csv_rows(raw)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
@@ -79,11 +86,9 @@ def main():
     if sha256(args.manifest) != baseline["manifest_sha256"]:
         raise ValueError("unexpected video manifest")
     manifest = args.dataset / "manifest.csv"
-    if sha256(manifest) != MANIFEST_SHA256:
-        raise ValueError("unexpected image manifest")
     row = next(
         r
-        for r in csv_rows(manifest.read_bytes())
+        for r in verified_image_rows(manifest)
         if r["split"] == "val" and r["light_condition"] == "night"
     )
     report = {

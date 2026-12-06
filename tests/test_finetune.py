@@ -247,6 +247,23 @@ class FinetuneRecoveryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "incompatible"):
                 f.restore_run(latest, self.root.parent / "work", self.record)
 
+    def test_original_night_checkpoint_resumes_only_as_the_pinned_addition(self):
+        expected = {
+            **self.record,
+            "release": f.night_addon.RELEASE,
+            "addition_manifest_sha256": f.night_addon.MANIFEST_SHA256,
+        }
+        source = {"commit": "3419107644e553a2b749a23e46735923745f3ee6", "dirty": False}
+        latest = self.archive(
+            "night",
+            "latest.zip",
+            **{**expected, "source": source, "completed_epochs": 1},
+        )
+        restored = f.restore_run(latest, self.root.parent / "work", expected)
+        self.assertEqual(restored["completed_epochs"], 1)
+        with self.assertRaises(ValueError):
+            f.restore_run(latest, self.root.parent / "wrong", self.record)
+
     def colab_runner(self):
         work = self.root.parent.parent
         (work / "slow_cleanup.py").write_text(

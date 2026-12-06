@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scripts import night_mac
 
@@ -48,6 +48,37 @@ class NightRecoveryTest(unittest.TestCase):
                 manifest.write_bytes(original)
                 with self.assertRaisesRegex(ValueError, "video checksum"):
                     list(night_mac.verified_development_frames(manifest, digest))
+
+    def test_image_manifest_is_parsed_from_the_verified_read(self):
+        raw = b"sample_id,split,light_condition\nfixed,val,night\n"
+        manifest = Mock()
+        manifest.read_bytes.side_effect = [raw, raw.replace(b"fixed", b"other")]
+        self.assertEqual(
+            night_mac.verified_image_rows(manifest, hashlib.sha256(raw).hexdigest())[0][
+                "sample_id"
+            ],
+            "fixed",
+        )
+        manifest.read_bytes.assert_called_once()
+
+    def test_interrupted_training_waits_for_child(self):
+        import subprocess
+        from roadeye.detection import colab_process
+
+        child = Mock()
+        child.wait.side_effect = [
+            KeyboardInterrupt(),
+            subprocess.TimeoutExpired("train", 30),
+            -9,
+        ]
+        with (
+            patch.object(colab_process.subprocess, "Popen", return_value=child),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            colab_process.run_logged(["train"], None, None)
+        child.terminate.assert_called_once()
+        child.kill.assert_called_once()
+        self.assertEqual(child.wait.call_count, 3)
 
     def test_case_decoder_reads_verified_snapshot(self):
         with TemporaryDirectory() as tmp:
