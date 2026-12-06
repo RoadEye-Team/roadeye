@@ -16,6 +16,8 @@ import numpy as np
 from PIL import Image
 
 FORMAT_VERSION = 1
+LABEL_CONVERSION_VERSION = 2
+ANCHOR_PRESENCE_VERSION = 1
 LANE_IDS = set(range(370, 376))
 ROW = np.linspace(0.42, 1, 72)
 COL = np.linspace(0, 1, 81)
@@ -76,16 +78,130 @@ def lane_parts(annotation: dict[str, Any]) -> list[np.ndarray]:
     return parts
 
 
-def lane_targets(
-    data: dict[str, Any], image: dict[str, Any], width: int, height: int
-) -> tuple[list, list, list]:
+def shared_rows(
+    first: np.ndarray, second: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    common = (first >= 0) & (second >= 0) & (ROW >= 0.54)
+    return first[common], second[common], ROW[common]
+
+
+def same_boundary(first: np.ndarray, second: np.ndarray) -> bool:
+    left, right, heights = shared_rows(first, second)
+    # A short overlap also occurs between separate markings at an interchange.
+    if len(heights) < 10 or heights[-1] - heights[0] < 0.20:
+        return False
+    signed_gap = left - right
+    gap = abs(signed_gap)
+    return bool(
+        np.median(gap) <= 0.036
+        and np.quantile(gap, 0.9) <= 0.055
+        and abs(np.polyfit(heights, signed_gap, 1)[0]) <= 0.22
+        and np.quantile(abs(np.diff(signed_gap)), 0.9) <= 0.009
+    )
+
+
+def distance_at_depth(distance: np.ndarray, heights: np.ndarray) -> float:
+    # Compare observed spans at different depths without extending the polylines.
+    return float(np.median(distance / np.maximum(heights - 0.48, 0.075)))
+
+
+def closest_ego_pair(
+    groups: list[list[int]], traces: dict[int, np.ndarray]
+) -> tuple[int | None, int | None]:
+    pairs = []
+    for left_group, right_group in itertools.permutations(groups, 2):
+        for left, right in itertools.product(left_group, right_group):
+            l_x, r_x, heights = shared_rows(traces[left], traces[right])
+            width = r_x - l_x
+            enclosing = (l_x < 0.5) & (r_x > 0.5) & (width >= 0.045) & (width < 0.75)
+            supported = int(enclosing.sum())
+            if supported < 9 or np.any(width < -0.003):
+                continue
+            distance = distance_at_depth(width[enclosing], heights[enclosing])
+            pairs.append((distance, -supported, left, right))
+    if pairs:
+        _, _, left, right = min(pairs)
+        return left, right
+
+    # When only one side is sufficiently supported, keep the partial label.
+    single = []
+    for index, x in traces.items():
+        for sign in (-1, 1):
+            observed = (x >= 0) & (ROW >= 0.55) & (sign * (x - 0.5) > 0)
+            if observed.sum() >= 8:
+                distance = distance_at_depth(abs(x[observed] - 0.5), ROW[observed])
+                single.append((-int(observed.sum()), distance, index, sign))
+    if not single:
+        return None, None
+    _, _, index, sign = min(single)
+    return (index, None) if sign < 0 else (None, index)
+
+
+def closest_outer(
+    ego: int | None,
+    sign: int,
+    groups: list[list[int]],
+    traces: dict[int, np.ndarray],
+    occupied: set[int | None],
+) -> int | None:
+    if ego is None:
+        return None
+    candidates = []
+    for group in groups:
+        if occupied.intersection(group):
+            continue
+        for index in group:
+            inner, outer, heights = shared_rows(traces[ego], traces[index])
+            if len(heights) < 8:
+                continue
+            gap = sign * (outer - inner)
+            if np.quantile(gap, 0.1) < 0.012 or np.median(gap) < 0.035:
+                continue
+            if np.any(gap < -0.003):
+                continue
+            candidates.append((distance_at_depth(gap, heights), -len(heights), index))
+    return min(candidates)[2] if candidates else None
+
+
+def assign_lane_slots(
+    lanes: list[list[np.ndarray]], bounds: tuple[int, int]
+) -> list[list[np.ndarray]]:
+    width, height = bounds
+    traces = {}
+    for index, parts in enumerate(lanes):
+        x = intersections(parts, ROW * (height - 1), 1, bounds) / width
+        if np.count_nonzero(x >= 0) >= 5:
+            traces[index] = x
+
+    groups = []
+    for index, x in traces.items():
+        # Require agreement with every member, so a chain of near lines cannot
+        # merge an entire set of adjacent lane boundaries.
+        for group in groups:
+            if all(same_boundary(x, traces[other]) for other in group):
+                group.append(index)
+                break
+        else:
+            groups.append([index])
+
+    left, right = closest_ego_pair(groups, traces)
+    occupied = {left, right}
+    outer_left = closest_outer(left, -1, groups, traces, occupied)
+    occupied.add(outer_left)
+    outer_right = closest_outer(right, 1, groups, traces, occupied)
+    return [lanes[index] if index is not None else []
+            for index in (outer_left, left, right, outer_right)]
+
+
+def annotated_lanes(
+    data: dict[str, Any], image: dict[str, Any]
+) -> list[list[np.ndarray]]:
     categories = {
         str(c["id"]) for c in data["categories"]
         if str(c["id"]).isdigit() and int(c["id"]) in LANE_IDS
         and c.get("supercategory") == "roadlane"
     }
     lanes = []
-    bounds = (width, height)
     for annotation in data["annotations"]:
         if str(annotation.get("image_id")) != str(image["id"]):
             continue
@@ -93,16 +209,41 @@ def lane_targets(
             continue
         parts = lane_parts(annotation)
         if parts:
-            at_ref = intersections(parts, np.array([0.85 * height]), 1, bounds)[0]
-            if at_ref >= 0:
-                lanes.append((float(at_ref), parts))
-    if not lanes:
+            lanes.append(parts)
+    return lanes
+
+
+def lane_targets(
+    data: dict[str, Any], image: dict[str, Any], width: int, height: int
+) -> tuple[list, list, list]:
+    bounds = (width, height)
+    slots = assign_lane_slots(annotated_lanes(data, image), bounds)
+    return encode_lane_targets(slots, bounds)
+
+
+def lane_targets_v1(
+    data: dict[str, Any], image: dict[str, Any], width: int, height: int
+) -> tuple[list, list, list]:
+    """Reproduce the fixed reference-height labels for before/after audits."""
+    bounds = (width, height)
+    observed = []
+    for parts in annotated_lanes(data, image):
+        x = intersections(parts, np.array([0.85 * height]), 1, bounds)[0]
+        if x >= 0:
+            observed.append((float(x), parts))
+    if not observed:
         raise InvalidSample("no_lane_at_reference")
-    lanes.sort(key=lambda lane: lane[0])
-    left = [lane[1] for lane in lanes if lane[0] < width / 2]
-    right = [lane[1] for lane in lanes if lane[0] > width / 2]
-    slots = ([[], []] + left)[-2:]
-    slots += (right[:2] + [[], []])[:2]
+    observed.sort(key=lambda sample: sample[0])
+    left = [parts for x, parts in observed if x < width / 2]
+    right = [parts for x, parts in observed if x > width / 2]
+    slots = ([[], []] + left)[-2:] + (right[:2] + [[], []])[:2]
+    return encode_lane_targets(slots, bounds)
+
+
+def encode_lane_targets(
+    slots: list[list[np.ndarray]], bounds: tuple[int, int]
+) -> tuple[list, list, list]:
+    width, height = bounds
     rows = np.stack([intersections(p, ROW * (height - 1), 1, bounds) for p in slots], axis=1)
     cols = np.stack([intersections(p, COL * (width - 1), 0, bounds) for p in slots], axis=1)
     for i, j in itertools.combinations(range(4), 2):
@@ -151,6 +292,9 @@ def inspect(entry: ManifestEntry) -> dict[str, Any]:
         "width": width, "height": height,
         "group": [image[k] for k in ("road", "time", "weather", "flow")],
         "row": row_bins, "col": col_bins, "lanes": lanes,
+        # Source annotations establish positive observations, not confirmed absence.
+        "row_presence": np.where(np.asarray(row_bins) >= 0, 1, -1).tolist(),
+        "col_presence": np.where(np.asarray(col_bins) >= 0, 1, -1).tolist(),
     }
 
 
@@ -224,7 +368,10 @@ def write_shard(
     path = output / name
     receipt = path.with_suffix(".receipt.json")
     identity = hashlib.sha256(
-        json.dumps([FORMAT_VERSION, [(s["id"], s["source"], s["row"], s["col"]) for s in samples]]).encode()
+        json.dumps([
+            FORMAT_VERSION, LABEL_CONVERSION_VERSION, ANCHOR_PRESENCE_VERSION,
+            [(s["id"], s["source"], s["row"], s["col"]) for s in samples],
+        ]).encode()
     ).hexdigest()
     if path.is_file() and receipt.is_file():
         record = json.loads(receipt.read_text())
@@ -340,7 +487,11 @@ def main() -> None:
                              "source_manifest_exclusions": dict(source_skips),
                              "groups": dict(Counter("/".join(row["group"]) for row in kept))}
             print(f"{split}: {len(seen)} eligible, {len(kept)} selected, exclusions {dict(skipped)}", flush=True)
-        index = {"version": FORMAT_VERSION, "selection_seed": SEED, "splits": {}}
+        index = {
+            "version": FORMAT_VERSION, "label_conversion_version": LABEL_CONVERSION_VERSION,
+            "anchor_presence_version": ANCHOR_PRESENCE_VERSION,
+            "selection_seed": SEED, "splits": {},
+        }
         for split, samples in selected.items():
             size = 4500 if split == "training" else 1100
             index["splits"][split] = [

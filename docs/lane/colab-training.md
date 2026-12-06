@@ -16,18 +16,18 @@
 - **중복과 검증 추출.** Training에서 같은 이미지 해시에 서로 다른 변환 타깃이 붙은 항목은 제외했다. Validation 후보에서 Training과의 동일 이미지 해시를 확인하고, 차선·해상도 검수를 통과한 16,881장 중 9,395장을 뽑았다. 도로 코드·시간대·날씨·교통 흐름 조합별로 비례 할당하고, 고정 시드 `71258`과 이미지 해시 순으로 선택한다. 해시 검사는 완전히 같은 이미지를 검출한다. 확인된 주행 시퀀스 ID가 없어 다른 프레임끼리의 동일 주행 여부는 아직 확인하지 못했다.
 - **구성.** 각 TAR는 `images/`, `masks/`, `labels.jsonl`을 포함한다. `labels.jsonl`에는 원본 출처, 해상도, 차선 폴리라인, 행·열 앵커가 담긴다. 외부의 `dataset.json`은 분할별 TAR의 파일명·크기·SHA-256·표본 수를 지정한다. `report.json`과 `exclusions.jsonl`에서 통계와 개별 제외 사유를 확인할 수 있다. `.receipt.json`은 로컬 재생성 시 완료된 묶음을 확인하는 데 사용한다.
 
-### 동일한 데이터 다시 만들기
+### 압축을 푼 원본으로 V2 데이터 만들기
 
-기존 데이터셋을 쓸 때는 이 작업을 건너뛴다. 저장소를 담은 프로젝트 최상위에서 실행한다.
+기존 데이터셋을 쓸 때는 이 작업을 건너뛴다. `roadeye/`와 압축을 푼 `train-assets/`가 나란히 있는 프로젝트 최상위에서 실행한다. 변환에는 NumPy, Pillow, OpenCV가 필요하며, 이 패키지가 설치된 기존 `roadeye/.venv`를 사용한다.
 
 ```bash
-python3 -m venv .venv-lane-data
-.venv-lane-data/bin/python -m pip install numpy pillow opencv-python-headless
-.venv-lane-data/bin/python roadeye/scripts/prepare_lane_colab.py \
-  --source train-assets --output colab-lane-dataset
+roadeye/.venv/bin/python roadeye/scripts/prepare_lane_colab.py \
+  --source train-assets --output colab-lane-dataset-v2
 ```
 
 동일한 입력으로 중단된 변환을 이어가려면 같은 명령을 다시 실행한다. 코드나 이미지 인코더 버전을 바꿔 비교하려면 새 출력 폴더를 지정한다. 소량 변환 테스트는 새 폴더를 지정하고 `--limit 200`을 붙인다. 원본 폴더를 출력 경로로 지정할 수 없다.
+
+V2 TAR의 `labels.jsonl`에는 `row_presence`와 `col_presence`가 들어 있다. 자동 변환에서는 관측된 앵커를 `1`, 미확인 앵커를 `-1`로 기록한다. 노트북은 `dataset.json`의 `anchor_presence_version`으로 내장 라벨을 인식한다. 확인된 부재가 없는 자동 생성 V2 모드는 위치 손실만 사용한다. V1 입력과 외부 `REVIEWED_LABELS` 입력은 기존 손실 방식으로 실행할 수 있다.
 
 이번 산출물은 Python 3.14.6, NumPy 2.5.5, Pillow 13.0.0, OpenCV 5.1.0.95로 만들었다. 다른 인코더 버전에서 생성한 JPG와 마스크는 같은 좌표와 선택 목록을 사용해도 파일 해시가 달라질 수 있으므로 새로 생성한 TAR와 그 실행의 `dataset.json`을 함께 사용한다.
 
@@ -57,9 +57,9 @@ Drive에는 업로드할 TAR와 가중치·체크포인트에 필요한 여유�
 ## 3. GPU 소량 시험과 전체 학습
 
 1. Colab에서 **런타임 → 런타임 유형 변경 → T4 GPU**를 선택한다. 무료 할당 상황에 따라 재시도가 필요할 수 있다. 첫 셀은 CUDA가 없으면 중단하고, CUDA 행렬 연산을 실행한 뒤 `nvidia-smi`로 GPU 모델과 드라이버를 출력한다. [Colab 사용 한도](https://research.google.com/colaboratory/faq.html#resource-limits)
-2. 기본값 `SMOKE = True`, `RUN_NAME = "lane-smoke-v1"`로 위에서부터 실행한다. 첫 Training 묶음에서 최대 2천 장, 첫 Validation 묶음에서 최대 300장으로 1 epoch를 시험한다. 학습 셀에서 **`CUDA 가중치 업데이트 확인`**을 확인한다. 이 메시지는 모델·입력·손실·출력·그래디언트가 CUDA에 있고, 옵티마이저가 실제 가중치를 변경했을 때 출력된다. 같은 검증 정보는 `runs/<실행 이름>/gpu-verification.json`에 남는다.
+2. 기본값 `SMOKE = True`, `RUN_NAME = "lane-smoke-v2"`로 위에서부터 실행한다. 첫 Training 묶음에서 최대 2천 장, 첫 Validation 묶음에서 최대 300장으로 1 epoch를 시험한다. 학습 셀에서 **`CUDA 가중치 업데이트 확인`**을 확인한다. 이 메시지는 모델·입력·손실·출력·그래디언트가 CUDA에 있고, 옵티마이저가 실제 가중치를 변경했을 때 출력된다. 같은 검증 정보는 `runs/<실행 이름>/gpu-verification.json`에 남는다.
 3. 첫 학습 업데이트 전에 초기 가중치의 validation loss를 같은 검증 목록에서 측정해 `baseline.json`에 기록한다. 같은 실행을 재개할 때는 저장된 값을 사용한다. 로그에는 배치·묶음·epoch별 loss와 학습률이 표시되며, 각 epoch의 초기값 대비 차이도 `history.json`에 저장된다. 차이가 음수이면 초기 가중치보다 loss가 낮아진 것이다. GPU 메모리가 부족하면 새 실행 이름으로 `BATCH_SIZE`를 4에서 2나 1로 줄인다. FP16에서 loss가 불안정하면 새 이름으로 `AMP = False`를 사용해 비교한다.
-4. 소량 시험을 확인하면 나머지 TAR를 올린다. `SMOKE = False`, `RUN_NAME = "lane-full-v1"`로 바꾸고 노트북을 위에서부터 다시 실행한다. 기본은 최대 5 epoch다. `V1` 9,395장의 validation loss가 이전 최저 loss보다 `MIN_DELTA = 0.001`을 초과해 내려가지 않는 epoch가 `PATIENCE = 2`회 연속이면 종료한다. 같은 기준으로 개선된 가중치를 따로 저장한다.
+4. 소량 시험을 확인하면 나머지 TAR를 올린다. `SMOKE = False`, `RUN_NAME = "lane-full-v2"`로 바꾸고 노트북을 위에서부터 다시 실행한다. 기본은 최대 5 epoch다. `V1` 9,395장의 validation loss가 이전 최저 loss보다 `MIN_DELTA = 0.001`을 초과해 내려가지 않는 epoch가 `PATIENCE = 2`회 연속이면 종료한다. 같은 기준으로 개선된 가중치를 따로 저장한다.
 5. 런타임이 끊기면 GPU를 다시 선택하고 동일한 데이터·옵션·실행 이름으로 위에서부터 실행한다. `latest.pt`에 기록된 epoch·묶음·표본 위치와 옵티마이저·스케줄러·FP16 상태부터 복구하며, 최신 파일을 읽을 수 없으면 `previous.pt`를 시도한다. 완료한 묶음 경계와 약 30분 간격으로 저장한 지점부터 다시 시작한다. 설정이 달라졌으면 새 이름을 사용한다.
 
 ### 결과 확인과 ONNX 반영

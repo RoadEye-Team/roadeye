@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from scripts.prepare_lane_colab import intersections, lane_targets, stratified
+from scripts.prepare_lane_colab import assign_lane_slots, intersections, lane_targets, stratified
 
 
 class ColabLaneDataTest(unittest.TestCase):
@@ -42,3 +42,18 @@ class ColabLaneDataTest(unittest.TestCase):
         chosen = stratified(records, 5)
         self.assertEqual(chosen, stratified(list(reversed(records)), 5))
         self.assertEqual(sum(row["group"] == ["night"] for row in chosen), 2)
+
+    def test_short_ego_and_outer_boundaries_do_not_need_to_reach_bottom(self):
+        outer_left = [np.array([[390, 530], [30, 800]])]
+        ego_left = [np.array([[495, 540], [425, 695]])]
+        ego_right = [np.array([[550, 530], [720, 970]])]
+        adjacent_stroke = [np.array([[559, 530], [750, 970]])]
+        outer_right = [np.array([[600, 530], [980, 790]])]
+        slots = assign_lane_slots(
+            [outer_left, ego_left, ego_right, adjacent_stroke, outer_right],
+            (1000, 1000),
+        )
+        for actual, expected in zip(
+            slots, (outer_left, ego_left, ego_right, outer_right), strict=True
+        ):
+            self.assertIs(actual, expected)
