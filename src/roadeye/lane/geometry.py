@@ -25,11 +25,15 @@ def _ordered_points(lane: Polyline) -> NDArray[np.float64]:
 
 
 def _shared_rows(
-    boundaries: list[NDArray[np.float64]], height: int, config: LaneConfig
+    boundaries: list[NDArray[np.float64]],
+    height: int,
+    config: LaneConfig,
+    *,
+    require_reference: bool = True,
 ) -> NDArray[np.float64] | None:
     top = max(points[0, 1] for points in boundaries)
     bottom = min(points[-1, 1] for points in boundaries)
-    if bottom < height * config.reference_y_ratio:
+    if require_reference and bottom < height * config.reference_y_ratio:
         return None
     if bottom - top < height * config.min_span_ratio:
         return None
@@ -102,6 +106,49 @@ def near_lane_position(
     )
 
 
+def reference_lane_offset(
+    lane: EgoLane, frame_shape: tuple[int, int], config: LaneConfig
+) -> float | None:
+    """정렬된 경계를 영상의 고정 기준 행에서 관측한 차량 상대 위치를 반환한다."""
+    height, width = frame_shape
+    row = height * config.reference_y_ratio
+    left_x, rows = np.asarray(lane["left"]).T
+    if not rows[0] <= row <= rows[-1]:
+        return None
+    left = np.interp(row, rows, left_x)
+    right = np.interp(row, rows, np.asarray(lane["right"])[:, 0])
+    return float((width * config.ego_x_ratio - left) / (right - left))
+
+
+def _has_inner_boundary(
+    left: NDArray[np.float64],
+    right: NDArray[np.float64],
+    candidates: list[NDArray[np.float64]],
+    frame_shape: tuple[int, int],
+    config: LaneConfig,
+) -> bool:
+    height, width = frame_shape
+    min_width = width * config.min_lane_width_ratio
+    for inner in candidates:
+        if inner is left or inner is right:
+            continue
+        rows = _shared_rows(
+            [left, inner, right], height, config, require_reference=False
+        )
+        if rows is None:
+            continue
+        inner_x = _x_at(inner, rows)
+        left_gap = inner_x - _x_at(left, rows)
+        right_gap = _x_at(right, rows) - inner_x
+        # 공통 구간 하단에서 두 차로 폭을 확인해 중복 검출을 제외한다.
+        if (
+            min(left_gap[-1], right_gap[-1]) >= min_width
+            and np.all((left_gap > 0) & (right_gap > 0))
+        ):
+            return True
+    return False
+
+
 def select_ego_lane(
     lanes: list[Polyline], frame_shape: tuple[int, int], config: LaneConfig
 ) -> EgoLane | None:
@@ -113,15 +160,16 @@ def select_ego_lane(
     best = None
     best_width = float("inf")
 
-    for first, second in combinations(candidates, 2):
-        y = _shared_rows([first, second], height, config)
+    for left_boundary, right_boundary in combinations(candidates, 2):
+        y = _shared_rows([left_boundary, right_boundary], height, config)
         if y is None:
             continue
 
         # 두 경계의 절점을 모두 검사하면 절점 사이의 교차도 검출된다.
-        left = _x_at(first, y)
-        right = _x_at(second, y)
+        left = _x_at(left_boundary, y)
+        right = _x_at(right_boundary, y)
         if left[-1] > right[-1]:
+            left_boundary, right_boundary = right_boundary, left_boundary
             left, right = right, left
         if np.any(left >= right):
             continue
@@ -138,7 +186,9 @@ def select_ego_lane(
         ):
             continue
         mean_width = float(near_width.mean())
-        if mean_width < best_width:
+        if mean_width < best_width and not _has_inner_boundary(
+            left_boundary, right_boundary, candidates, frame_shape, config
+        ):
             best_width = mean_width
             best = {
                 "left": np.column_stack((left, y)).tolist(),

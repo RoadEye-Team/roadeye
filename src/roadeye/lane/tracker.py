@@ -14,6 +14,7 @@ from .geometry import (
     align_lane,
     build_lane_change_polygon,
     near_lane_position,
+    reference_lane_offset,
     select_ego_lane,
     select_target_lane,
 )
@@ -119,9 +120,12 @@ class LaneChangeTracker:
         self._last_seen_ms = timestamp_ms
         if self._source is None:
             return LaneChangeDecision("unknown", None)
-        offset, self._width_px = near_lane_position(
+        _, self._width_px = near_lane_position(
             self._source, frame_shape, self._config
         )
+        offset = reference_lane_offset(self._source, frame_shape, self._config)
+        if offset is None:
+            return LaneChangeDecision("unknown", self._source)
         self._offsets.append((timestamp_ms, offset))
         return LaneChangeDecision(state, self._source)
 
@@ -196,16 +200,17 @@ class LaneChangeTracker:
     ) -> LaneChangeDecision | None:
         """통과한 공유 경계와 목표 차로의 현재 관측만으로 정착 시간을 확인한다."""
         maneuver.target = target
-        offset, width = near_lane_position(target, frame_shape, self._config)
+        offset = reference_lane_offset(target, frame_shape, self._config)
         margin = self._limits.crossing_margin_ratio
-        if not margin <= offset <= 1 - margin:
+        if offset is None or not margin <= offset <= 1 - margin:
             maneuver.stable_since_ms = None
             return None
         if maneuver.stable_since_ms is None:
             maneuver.stable_since_ms = timestamp_ms
         if timestamp_ms - maneuver.stable_since_ms < self._limits.settle_ms:
             return None
-        self._source, self._width_px = target, width
+        self._source = target
+        _, self._width_px = near_lane_position(target, frame_shape, self._config)
         self._maneuver = None
         self._offsets.clear()
         self._offsets.append((timestamp_ms, offset))
@@ -381,18 +386,31 @@ class LaneChangeTracker:
         ):
             return self._acquire(lanes, frame_shape, timestamp_ms, "unknown")
         source, outer = self._track(self._source, lanes, frame_shape)
-        if source is None:
+        offset = (
+            reference_lane_offset(source, frame_shape, self._config)
+            if source is not None
+            else None
+        )
+        if source is None or offset is None:
             self._offsets.clear()
             if maneuver is not None:
                 recovered = self._recover_settling_target(
-                    maneuver, lanes, frame_shape, timestamp_ms, source
+                    maneuver, lanes, frame_shape, timestamp_ms, None
                 )
                 if recovered is not None:
                     return recovered
                 maneuver.stable_since_ms = None
-            return LaneChangeDecision("unknown", None)
+                return LaneChangeDecision(
+                    "unknown", None, maneuver.direction, reason="missing_source_lane"
+                )
+            current = (
+                select_ego_lane(lanes, frame_shape, self._config)
+                if source is not None
+                else None
+            )
+            return LaneChangeDecision("unknown", current)
 
-        offset, self._width_px = near_lane_position(source, frame_shape, self._config)
+        _, self._width_px = near_lane_position(source, frame_shape, self._config)
         if maneuver is None:
             decision = self._approach(lanes, source, frame_shape, offset, timestamp_ms)
             if decision.state != "unknown":

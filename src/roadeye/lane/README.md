@@ -13,13 +13,13 @@ python -m roadeye.lane.example --video /path/to/drive.mp4 \
 
 영상에서 차로 변경을 자동으로 추정하려면 실행 명령에 `--lane-change auto`를 추가합니다. 변경 중에는 출발 차로와 목표 차로를 합치고 목표 방향 바깥으로 0.5차로를 확장합니다. 화면과 JSONL의 `path.lane_change`에서 접근, 변경, 정착 상태와 방향을 확인할 수 있습니다. 시간이나 경계가 불확실한 프레임에는 `unknown`을 기록합니다. 판정 기준은 [차로 설정](../../../configs/lane.toml)의 `[lane_change]` 항목에서 조정합니다.
 
-통합 프로그램은 `PathEstimator(load_config(...)).estimate_path(frame)`으로 같은 원본 BGR 프레임을 처리합니다. 결과의 차선 및 다각형은 원본 픽셀 좌표를 쓰며, 경계를 확정할 수 없는 프레임은 `status="unavailable"`과 `path_polygon=null`을 반환합니다. 차량 기준점과 경계 판정 기준은 [차로 설정](../../../configs/lane.toml)에서 조정합니다. [공식 예제 영상](https://github.com/cfzd/Ultra-Fast-Lane-Detection-v2/blob/master/example.mp4)
+통합 프로그램은 `PathEstimator(load_config(...)).estimate_path(frame)`으로 같은 원본 BGR 프레임을 처리합니다. 후보 경계 사이에 별도의 차선이 충분한 길이와 간격을 두고 관측되면 해당 경계 쌍을 제외합니다. 결과의 차선 및 다각형은 원본 픽셀 좌표를 쓰며, 경계를 확정할 수 없는 프레임은 `status="unavailable"`과 `path_polygon=null`을 반환합니다. 차량 기준점과 경계 판정 기준은 [차로 설정](../../../configs/lane.toml)에서 조정합니다. [공식 예제 영상](https://github.com/cfzd/Ultra-Fast-Lane-Detection-v2/blob/master/example.mp4)
 
-자동 모드를 통합할 때는 영상별 `VideoPathEstimator(config)`를 만들고 `update(frame, frame_index=..., timestamp_ms=...)`를 프레임 순서대로 호출합니다. 같은 인스턴스로 다른 영상을 열거나 현재 영상의 위치를 옮길 때는 `reset()`으로 추적 상태를 초기화합니다.
+자동 모드를 통합할 때는 영상별 `VideoPathEstimator(config)`를 만들고 `update(frame, frame_index=..., timestamp_ms=...)`를 프레임 순서대로 호출합니다. 횡이동은 매 프레임의 같은 높이(`reference_y_ratio`)에서 비교합니다. 기준 높이에서 경계가 관측되지 않으면 해당 차로의 위치 판정을 보류합니다. 같은 인스턴스로 다른 영상을 열거나 현재 영상의 위치를 옮길 때는 `reset()`으로 추적 상태를 초기화합니다.
 
 ## 결과와 통합 확인
 
-- 좌·우 차로 변경 구간에서 `settling` 뒤 `keep`으로 돌아오는지 확인합니다. 정착 중 출발 차로 경계가 가려지면 목표 차로 관측으로 정착을 계속 판단하고, 변경 영역이 필요한 프레임에는 `missing_source_lane`과 `path_polygon=null`을 기록합니다.
+- 좌·우 차로 변경 구간에서 `settling` 뒤 `keep`으로 돌아오는지 확인합니다. 변경 도중 출발 차로 경계를 확인할 수 없으면 변경 방향과 `missing_source_lane`을 남기고 `path_polygon=null`을 반환합니다. 공유 경계를 넘은 뒤에는 목표 차로가 계속 관측되는 동안 정착을 판단할 수 있습니다.
 - YOLO도 같은 원본 프레임에 실행하려면 명령에 `--detection-config configs/detection.toml`을 추가하고, 해당 설정에 맞는 가중치를 준비합니다. 박스 하단 중앙점이 경로 안이나 경계 위에 있으면 녹색, 외부는 회색으로 표시합니다. 경로가 비면 박스를 녹색으로 표시하고 `detections[].in_path`에는 `null`을 기록합니다.
 - 정지 이미지는 `cv2.imread(..., cv2.IMREAD_COLOR)`로 읽어 `PathEstimator(config).estimate_path(frame)`에 전달합니다. `imread`가 `None`을 반환하면 파일 경로를 확인합니다.
 
