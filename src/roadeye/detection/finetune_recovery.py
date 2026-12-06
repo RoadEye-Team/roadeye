@@ -12,6 +12,7 @@ from zipfile import ZipFile
 from filelock import FileLock
 
 from .checkpoint import verified_checkpoint
+from .night_addon import RELEASE as NIGHT_RELEASE
 from .night_addon import check_addition
 
 CHECKPOINTS = tuple(Path("train/weights") / name for name in ("best.pt", "last.pt"))
@@ -126,7 +127,11 @@ def write_json(path: Path, data: dict) -> None:
 
 @contextmanager
 def checked_run(
-    run_root: Path, resume: Path | None, checksum: str | None
+    run_root: Path,
+    resume: Path | None,
+    checksum: str | None,
+    *,
+    require_night: bool = False,
 ) -> Iterator[tuple[Path | None, Path | None]]:
     """완료 결과와 최신 epoch를 검사하고 작업이 끝날 때까지 실행 잠금을 유지한다."""
     run_root.mkdir(parents=True, exist_ok=True)
@@ -134,6 +139,11 @@ def checked_run(
         FileLock(run_root / ".writer.lock", timeout=0),
         verified_checkpoint(resume, checksum) if resume else nullcontext() as snapshot,
     ):
+        if snapshot and require_night:
+            saved = read_record(snapshot)
+            if saved.get("release") != NIGHT_RELEASE:
+                raise ValueError("expected the night training release")
+            check_addition(saved)
         final = existing_result(run_root, resume, snapshot)
         if final is None:
             check_latest(run_root, resume, snapshot)
@@ -145,12 +155,15 @@ def main() -> None:
     parser.add_argument("--backup-root", type=Path, required=True)
     parser.add_argument("--resume", type=Path, required=True)
     parser.add_argument("--resume-sha256", type=archive_digest, required=True)
+    parser.add_argument("--require-night-addon", action="store_true")
     args = parser.parse_args()
     # ZIP을 열기 전에 원래 백업 경로에서 잠금 위치를 찾는다.
     root = args.resume.parent.parent.resolve()
     if root.parent != args.backup_root.resolve():
         parser.error("select an archive under --backup-root/<run-id>/<segment>")
-    with checked_run(root, args.resume, args.resume_sha256) as (_, final):
+    with checked_run(
+        root, args.resume, args.resume_sha256, require_night=args.require_night_addon
+    ) as (_, final):
         result = {"run_id": root.name, "archive": None}
         if final:
             result.update(archive=str(final), archive_sha256=args.resume_sha256)

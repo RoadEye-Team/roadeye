@@ -247,7 +247,9 @@ def main() -> None:
     run_root = backup_root / output.name
     try:
         checksum = args.resume_sha256
-        with checked_run(run_root, args.resume, checksum) as (snapshot, final):
+        with checked_run(
+            run_root, args.resume, checksum, require_night=bool(args.night_addon)
+        ) as (snapshot, final):
             if final is None:
                 final, checksum = run_training(
                     parser, args, output, run_root / uuid4().hex[:12], snapshot
