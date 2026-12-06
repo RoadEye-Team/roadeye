@@ -35,15 +35,7 @@ python -m unittest discover -s tests -v
 
 ## 차로 인식 MP4 미리보기
 
-저장소 루트에서 `python -m pip install -e '.[lane]'`을 실행합니다. 추론은 CPU ONNX Runtime을 사용합니다. 모델은 UFLDv2 CULane의 FP32 ONNX입니다. [공식 ResNet18 체크포인트 및 ONNX 변환 안내](https://github.com/cfzd/Ultra-Fast-Lane-Detection-v2#tensorrt-deploy)에 따라 변환할 때 `deploy/pt2onnx.py`의 `--config_path`를 `configs/culane_res18.py`, `--model_path`를 ResNet18 `.pth`로 지정합니다. 같은 입출력의 CULane ResNet34 ONNX도 `--weights`로 지정할 수 있습니다.
-
-```bash
-python -m roadeye.lane.example --video /path/to/drive.mp4 --weights /path/to/ufldv2_culane_res18.onnx
-```
-
-파란색으로 검출 차선, 노란색으로 현재 차로 경계, 녹색으로 좌우 0.5차로 마진을 포함한 영역을 표시합니다. `q` 또는 `Esc`를 눌러 종료합니다. `--output-video /path/to/overlay.mp4`와 `--output-jsonl /path/to/frames.jsonl`로 결과를 저장할 수 있으며, `--no-display`는 저장 경로를 지정해 창 없이 실행할 때 사용합니다. JSONL 시각은 OpenCV 디코더가 보고한 위치를 첫 프레임 기준 밀리초로 기록하며, 이후 프레임의 위치를 얻지 못하면 `null`을 씁니다.
-
-통합 프로그램은 `PathEstimator(load_config(...)).estimate_path(frame)`으로 같은 원본 BGR 프레임을 처리합니다. 결과의 차선 및 다각형은 원본 픽셀 좌표를 쓰며, 경계를 확정할 수 없는 프레임은 `status="unavailable"`과 `path_polygon=null`을 반환합니다. 차량 기준점과 경계 판정 기준은 [차로 설정](configs/lane.toml)에서 조정합니다. [공식 예제 영상](https://github.com/cfzd/Ultra-Fast-Lane-Detection-v2/blob/master/example.mp4)
+차로와 차로 변경 경로를 영상에서 확인할 수 있습니다. [설치·실행·통합 안내](src/roadeye/lane/README.md)
 
 ## 팀 작업
 

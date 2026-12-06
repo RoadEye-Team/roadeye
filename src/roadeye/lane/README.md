@@ -1,0 +1,30 @@
+# 차로 인식 MP4 미리보기
+
+저장소 루트에서 `python -m pip install -e '.[lane]'`을 실행합니다. 팀의 변환된 UFLDv2 CULane ResNet18 FP32 ONNX를 저장소 옆 `lane-assets/`에 두고, `--video`에 확인할 주행 영상의 경로를 지정합니다. Mac에서는 변환된 ONNX를 사용합니다. `.pth`에서 직접 변환하려면 NVIDIA CUDA 환경에서 공식 `deploy/pt2onnx.py`에 `--config_path configs/culane_res18.py`와 `--model_path /path/to/culane_res18.pth`를 넘깁니다. [공식 ResNet18 가중치](https://github.com/cfzd/Ultra-Fast-Lane-Detection-v2#trained-models) · [CUDA 변환 코드](https://github.com/cfzd/Ultra-Fast-Lane-Detection-v2/blob/master/deploy/pt2onnx.py)
+
+```bash
+python -m roadeye.lane.example --video /path/to/drive.mp4 \
+  --weights ../lane-assets/ufldv2_culane_res18.onnx --lane-change auto
+```
+
+실행 장치의 기본값은 `auto`입니다. ONNX Runtime이 Core ML을 지원하면 우선 사용하고, 나머지 연산은 CPU에서 처리합니다. `--device coreml`로 Core ML 초기화를 확인하거나 `--device cpu`로 CPU에서 비교할 수 있습니다. Core ML 모델 컴파일로 시작 시간이 길어질 수 있습니다.
+
+파란색으로 검출 차선, 노란색으로 현재 차로 경계, 녹색으로 좌우 0.5차로 마진을 포함한 영역을 표시합니다. `q` 또는 `Esc`를 눌러 종료합니다. `--output-video /path/to/overlay.mp4`와 `--output-jsonl /path/to/frames.jsonl`로 결과를 저장할 수 있으며, `--no-display`는 저장 경로를 지정해 창 없이 실행할 때 사용합니다. JSONL 시각은 OpenCV 디코더가 보고한 위치를 첫 프레임 기준 밀리초로 기록하며, 이후 프레임의 위치를 얻지 못하면 `null`을 씁니다.
+
+영상에서 차로 변경을 자동으로 추정하려면 실행 명령에 `--lane-change auto`를 추가합니다. 변경 중에는 출발 차로와 목표 차로를 합치고 목표 방향 바깥으로 0.5차로를 확장합니다. 화면과 JSONL의 `path.lane_change`에서 접근, 변경, 정착 상태와 방향을 확인할 수 있습니다. 시간이나 경계가 불확실한 프레임에는 `unknown`을 기록합니다. 판정 기준은 [차로 설정](../../../configs/lane.toml)의 `[lane_change]` 항목에서 조정합니다.
+
+통합 프로그램은 `PathEstimator(load_config(...)).estimate_path(frame)`으로 같은 원본 BGR 프레임을 처리합니다. 결과의 차선 및 다각형은 원본 픽셀 좌표를 쓰며, 경계를 확정할 수 없는 프레임은 `status="unavailable"`과 `path_polygon=null`을 반환합니다. 차량 기준점과 경계 판정 기준은 [차로 설정](../../../configs/lane.toml)에서 조정합니다. [공식 예제 영상](https://github.com/cfzd/Ultra-Fast-Lane-Detection-v2/blob/master/example.mp4)
+
+자동 모드를 통합할 때는 영상별 `VideoPathEstimator(config)`를 만들고 `update(frame, frame_index=..., timestamp_ms=...)`를 프레임 순서대로 호출합니다. 같은 인스턴스로 다른 영상을 열거나 현재 영상의 위치를 옮길 때는 `reset()`으로 추적 상태를 초기화합니다.
+
+## 결과와 통합 확인
+
+- 좌·우 차로 변경 구간에서 `settling` 뒤 `keep`으로 돌아오는지 확인합니다. 정착 중 출발 차로 경계가 가려지면 목표 차로 관측으로 정착을 계속 판단하고, 변경 영역이 필요한 프레임에는 `missing_source_lane`과 `path_polygon=null`을 기록합니다.
+- YOLO도 같은 원본 프레임에 실행하려면 명령에 `--detection-config configs/detection.toml`을 추가하고, 해당 설정에 맞는 가중치를 준비합니다. 박스 하단 중앙점이 경로 안이나 경계 위에 있으면 녹색, 외부는 회색으로 표시합니다. 경로가 비면 박스를 녹색으로 표시하고 `detections[].in_path`에는 `null`을 기록합니다.
+- 정지 이미지는 `cv2.imread(..., cv2.IMREAD_COLOR)`로 읽어 `PathEstimator(config).estimate_path(frame)`에 전달합니다. `imread`가 `None`을 반환하면 파일 경로를 확인합니다.
+
+아래는 자동 추적 중 경로를 만들 수 없고 차량은 검출된 프레임의 합성 JSONL 예입니다. `timestamp_ms`는 영상 시작 기준 밀리초입니다.
+
+```json
+{"video_id":"drive.mp4","frame_index":204,"timestamp_ms":6800,"path":{"status":"unavailable","reason":"missing_source_lane","lanes":[[[220,400],[190,720]],[[640,400],[700,720]]],"ego_lane":null,"path_polygon":null,"lane_change":{"state":"settling","direction":"left","source":"video"}},"detections":[{"class_id":0,"class_name":"vehicle","confidence":0.9,"bbox_xyxy":[520,400,600,500],"in_path":null}]}
+```

@@ -4,6 +4,38 @@ import math
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
+
+
+@dataclass(frozen=True)
+class LaneChangeConfig:
+    approach_ms: int = 300
+    settle_ms: int = 500
+    max_gap_ms: int = 250
+    max_maneuver_ms: int = 5000
+    approach_ratio: float = 0.30
+    min_shift_ratio: float = 0.10
+    crossing_margin_ratio: float = 0.05
+    match_distance_ratio: float = 0.35
+
+    def __post_init__(self) -> None:
+        for name in ("approach_ms", "settle_ms", "max_gap_ms", "max_maneuver_ms"):
+            value = getattr(self, name)
+            if type(value) is not int or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+        for name in (
+            "approach_ratio",
+            "min_shift_ratio",
+            "crossing_margin_ratio",
+            "match_distance_ratio",
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not 0 < value < 0.5:
+                raise ValueError(f"{name} must be in (0, 0.5)")
+        if self.crossing_margin_ratio >= self.approach_ratio:
+            raise ValueError("crossing_margin_ratio must be below approach_ratio")
+        if self.max_maneuver_ms <= self.approach_ms + self.settle_ms:
+            raise ValueError("max_maneuver_ms must exceed approach_ms + settle_ms")
 
 
 @dataclass(frozen=True)
@@ -15,8 +47,12 @@ class LaneConfig:
     min_lane_width_ratio: float = 0.08
     max_lane_width_ratio: float = 0.90
     margin_ratio: float = 0.5
+    lane_change: LaneChangeConfig = LaneChangeConfig()
+    device: Literal["auto", "cpu", "coreml"] = "auto"
 
     def __post_init__(self) -> None:
+        if self.device not in ("auto", "cpu", "coreml"):
+            raise ValueError("device must be auto, cpu, or coreml")
         for name in (
             "ego_x_ratio",
             "reference_y_ratio",
@@ -38,4 +74,5 @@ def load_config(path: Path) -> LaneConfig:
     with path.open("rb") as stream:
         values = tomllib.load(stream)
     values["weights"] = path.parent / values["weights"]
+    values["lane_change"] = LaneChangeConfig(**values.get("lane_change", {}))
     return LaneConfig(**values)

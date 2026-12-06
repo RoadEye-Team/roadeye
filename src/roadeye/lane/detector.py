@@ -1,6 +1,8 @@
 """UFLDv2 CULane ONNX 모델의 전처리와 차선 좌표 복원."""
 
+import logging
 from pathlib import Path
+from typing import Literal
 
 import cv2
 import numpy as np
@@ -81,15 +83,44 @@ def _decode(
 
 
 class LaneDetector:
-    def __init__(self, weights: Path):
+    def __init__(
+        self, weights: Path, *, device: Literal["auto", "cpu", "coreml"] = "auto"
+    ):
         if not weights.is_file():
             raise FileNotFoundError(f"UFLDv2 CULane ONNX model not found: {weights}")
 
         import onnxruntime as ort
 
-        self._session = ort.InferenceSession(
-            str(weights), providers=["CPUExecutionProvider"]
-        )
+        coreml = "CoreMLExecutionProvider"
+        has_coreml = coreml in ort.get_available_providers()
+        if device == "coreml" and not has_coreml:
+            raise RuntimeError("Core ML is unavailable in the installed ONNX Runtime")
+        providers: list[str | tuple[str, dict[str, str]]] = ["CPUExecutionProvider"]
+        if device != "cpu" and has_coreml:
+            providers.insert(
+                0,
+                (
+                    coreml,
+                    {
+                        "ModelFormat": "MLProgram",
+                        "MLComputeUnits": "ALL",
+                        "RequireStaticInputShapes": "1",
+                    },
+                ),
+            )
+        try:
+            self._session = ort.InferenceSession(str(weights), providers=providers)
+        except (ort.capi.onnxruntime_pybind11_state.Fail, RuntimeError) as error:
+            if device != "auto" or not has_coreml:
+                raise
+            logging.getLogger(__name__).warning(
+                "Core ML unavailable, using CPU: %s", error
+            )
+            self._session = ort.InferenceSession(
+                str(weights), providers=["CPUExecutionProvider"]
+            )
+        if device == "coreml" and coreml not in self._session.get_providers():
+            raise RuntimeError("ONNX Runtime could not initialize Core ML")
         inputs = self._session.get_inputs()
         if (
             len(inputs) != 1
