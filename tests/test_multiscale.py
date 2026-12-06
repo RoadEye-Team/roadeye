@@ -63,6 +63,40 @@ class MultiScaleTest(unittest.TestCase):
         self.assertEqual([first["imgsz"], second["imgsz"]], [640, 704])
         np.testing.assert_array_equal(self.frame, before)
 
+    def test_backend_caps_only_the_classes_owned_by_each_pass(self):
+        names = dict(enumerate(self.config.mapping.project_names))
+
+        def predict(**kwargs):
+            rows = [[1, 1, 5, 5, 0.95, 0], [2, 1, 6, 5, 0.90, 0], [3, 1, 7, 5, 0.75, 2]]
+            if kwargs["imgsz"] == 640:
+                rows = []
+            selected = [r for r in rows if r[-1] in kwargs["classes"]][
+                : kwargs["max_det"]
+            ]
+            return [
+                Results(
+                    kwargs["source"],
+                    "fixture",
+                    names,
+                    boxes=torch.tensor(selected).reshape(-1, 6),
+                )
+            ]
+
+        self.model.predict.side_effect = predict
+        with patch("roadeye.detection.detector.INFERENCE_MAX_DET", 2):
+            self.assertEqual(
+                [d["class_id"] for d in self.detector.detect(self.frame)], [2]
+            )
+        first, second = [call.kwargs for call in self.model.predict.call_args_list]
+        self.assertEqual(set(first["classes"]), {0, 1, 3})
+        self.assertEqual(second["classes"], [2])
+
+    def test_caller_edits_do_not_change_a_loaded_policy(self):
+        expected = self.detector.detect(self.frame)
+        self.config.passes[0].class_conf.clear()
+        self.config.passes.clear()
+        self.assertEqual(self.detector.detect(self.frame), expected)
+
     def test_rejects_missing_repeated_unknown_classes_and_invalid_geometry(self):
         first = {"class_conf": {"vehicle": 0.1, "pedestrian": 0.2, "bicycle": 0.2}}
         last = {"class_conf": {"motorcycle": 0.1}}

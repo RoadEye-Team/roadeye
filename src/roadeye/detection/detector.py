@@ -1,6 +1,7 @@
 """전체 BGR 프레임을 프로젝트 클래스의 원본 픽셀 박스로 변환한다."""
 
 from collections import Counter
+from copy import deepcopy
 from numbers import Real
 
 import cv2
@@ -21,7 +22,9 @@ class ObjectDetector:
         mapping = config.mapping
         if mapping is None:
             raise ValueError("detection requires a project class mapping")
-        self._passes = config.passes if isinstance(config, MultiPassConfig) else []
+        self._passes = (
+            deepcopy(config.passes) if isinstance(config, MultiPassConfig) else []
+        )
         self._class_conf = config.operating_conf if self._passes else {}
         self._model = load_model(config)
         self._device = config.device
@@ -62,7 +65,7 @@ class ObjectDetector:
         floor = min(self._class_conf.values()) if conf is None else conf
         for item in self._passes:
             view = cv2.flip(frame, 1) if item.flip_horizontal else frame
-            for obj in self._predict(view, floor, item.imgsz):
+            for obj in self._predict(view, floor, item.imgsz, item.class_conf):
                 name = obj["class_name"]
                 if name not in item.class_conf:
                     continue
@@ -82,14 +85,19 @@ class ObjectDetector:
             if obj["confidence"] > self._class_conf[obj["class_id"]]
         ]
 
-    def _predict(self, frame, threshold, imgsz):
+    def _predict(self, frame, threshold, imgsz, class_names=None):
+        classes = [
+            source_id
+            for source_id, (_, name) in self._classes.items()
+            if class_names is None or name in class_names
+        ]
         (result,) = self._model.predict(
             source=frame,
             imgsz=imgsz,
             device=self._device,
             conf=float(threshold),
             iou=self._iou,
-            classes=list(self._classes),
+            classes=classes,
             max_det=INFERENCE_MAX_DET,
             quantize=32,
             agnostic_nms=False,
