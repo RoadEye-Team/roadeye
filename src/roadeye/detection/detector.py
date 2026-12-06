@@ -1,14 +1,16 @@
 """전체 BGR 프레임을 프로젝트 클래스의 원본 픽셀 박스로 변환한다."""
 
 from collections import Counter
+from copy import deepcopy
 from numbers import Real
 
+import cv2
 import numpy as np
 import torch
 from numpy.typing import NDArray
 from torchvision.ops import nms
 
-from .config import DetectionConfig
+from .config import DetectionConfig, MultiPassConfig
 from .contract import Detection, make_detection, validate_frame
 from .model import load_model
 
@@ -17,9 +19,14 @@ INFERENCE_MAX_DET = 300
 
 class ObjectDetector:
     def __init__(self, config: DetectionConfig):
+        if isinstance(config, MultiPassConfig):
+            config = deepcopy(config)
+            config.validate_passes()
         mapping = config.mapping
         if mapping is None:
             raise ValueError("detection requires a project class mapping")
+        self._passes = config.passes if isinstance(config, MultiPassConfig) else []
+        self._class_conf = config.operating_conf if self._passes else {}
         self._model = load_model(config)
         self._device = config.device
         self._imgsz = config.imgsz
@@ -53,13 +60,45 @@ class ObjectDetector:
             or not 0 <= threshold <= 1
         ):
             raise ValueError("conf must be within [0, 1]")
+        if not self._passes:
+            return self._predict(frame, threshold, self._imgsz)
+        detections = []
+        floor = min(self._class_conf.values()) if conf is None else conf
+        for item in self._passes:
+            view = cv2.flip(frame, 1) if item.flip_horizontal else frame
+            for obj in self._predict(view, floor, item.imgsz, item.class_conf):
+                name = obj["class_name"]
+                if name not in item.class_conf:
+                    continue
+                if item.flip_horizontal:
+                    x1, y1, x2, y2 = obj["bbox_xyxy"]
+                    width = frame.shape[1]
+                    obj["bbox_xyxy"] = [width - x2, y1, width - x1, y2]
+                detections.append(obj)
+        detections.sort(key=lambda obj: obj["confidence"], reverse=True)
+        limited = detections[:INFERENCE_MAX_DET]
+        if conf is not None:
+            return limited
+        # AP와 운영 추론의 후보 상한을 같은 순서에 적용한다.
+        return [
+            obj
+            for obj in limited
+            if obj["confidence"] > self._class_conf[obj["class_id"]]
+        ]
+
+    def _predict(self, frame, threshold, imgsz, class_names=None):
+        classes = [
+            source_id
+            for source_id, (_, name) in self._classes.items()
+            if class_names is None or name in class_names
+        ]
         (result,) = self._model.predict(
             source=frame,
-            imgsz=self._imgsz,
+            imgsz=imgsz,
             device=self._device,
             conf=float(threshold),
             iou=self._iou,
-            classes=list(self._classes),
+            classes=classes,
             max_det=INFERENCE_MAX_DET,
             quantize=32,
             agnostic_nms=False,

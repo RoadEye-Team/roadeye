@@ -1,0 +1,119 @@
+{
+  "command": [
+    "python",
+    "-m",
+    "roadeye.detection.evaluate",
+    "--config",
+    "configs/detection-night-multiscale.toml",
+    "--dataset",
+    "../roadeye-issue-16/datasets/road_objects_v1_1",
+    "--intake",
+    "../roadeye-issue-16/runs/issue-16/intake-final/intake.json",
+    "--split",
+    "val",
+    "--output",
+    "runs/night/paired-final"
+  ],
+  "code": {
+    "git_head": "e1ac967abdc19cdb50e1cee55ec6da6f9c6b3bb7",
+    "source_sha256": {
+      "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "benchmark.py": "2f82a420c7b7af174c9c27294b58c33c5d442dc4633474db9cf3f9224e59acd0",
+      "check_env.py": "bdbe82172561251a5463ea075e240d9ca542ed334be400e6dba0c8956223e154",
+      "checkpoint.py": "eecdf95b7c6d8c9770a199bd6f1f8c1aff5f64617dd96f55435bed2fd0dd4712",
+      "colab_process.py": "e4876912b4028ccbea539a25af15324daa2925aaa613739395d3ebc5859d4914",
+      "config.py": "f7844431226b0be9cfd62b1b38a377a672b1df3286955932b8773a884d24ee18",
+      "contract.py": "05fc16caf12b1345e88effe2c1fdf18a9f324c5675ccc46f2d05f8cbf690692d",
+      "dataset_intake.py": "cf28a68ccfee50455323b8ae7594b5e4312f609f7f126a196a7e85ee61d9f59c",
+      "detector.py": "bfb5f96862ec523d14056eed1f15f8c8b0dee481fb6faba094eca5314716ba68",
+      "evaluate.py": "a77798a30dc0991933c28efe8301a3ac576732276fc8e78d90cefc1aaf1608c0",
+      "evaluation.py": "bcd97dc1dc128ed8c3e94ff6b3b05a63d3cb27c5f822ffd94c178f61f2c9bb2e",
+      "example.py": "c21eed2929b16a9128f5ea9a558b06666cf6237fc35f6680ee9e8227316f528a",
+      "finetune.py": "5eadca8a1f42440a051a90277788826c7f2252a9b072a5b7837292facd401b20",
+      "finetune_recovery.py": "7f8ddde023ada2b2b6042018d13a2567b023653f0becc82122ebdfec013b579b",
+      "model.py": "5c7ea5cb9e23b7b7a6e23ae84574f61c8633dcb6e00e4c3233bcac72008798e5",
+      "night_addon.py": "57ad91e7b453562c42761de080cdba2100e9152275004e6181e206b8d35f2107",
+      "selection_evidence.py": "67da543c42f4a25039670b4a8726b26951406e6bb8241a3421899e448aeb0a21",
+      "smoke_train.py": "5e0bea9b6ca4d386fc3df1a54d5025783c61e862a979c01ed7ae541a4c7633c0"
+    }
+  },
+  "release": "aihub597-road-objects-v1.1",
+  "split": "val",
+  "manifest_sha256": "6763cea94e2e0428131268292c0f08692953f28eebc4f52da5be022babbdf502",
+  "intake_sha256": "dcad4df39933587f7afeb06419b4a63c5b1df5b3f1f586dfd4e4865a84e5993d",
+  "config": {
+    "weights": "f1-best.pt",
+    "weights_sha256": "ef9ef3f8cfa6105bbad0d02304937b185535402385c396a8566521334189ae60",
+    "model_kind": "finetuned",
+    "device": "cpu",
+    "imgsz": 640,
+    "conf": 0.15,
+    "nms_iou": 0.6,
+    "mapping": {
+      "version": "aihub597-road-objects-v1.1",
+      "project_names": [
+        "vehicle",
+        "pedestrian",
+        "motorcycle",
+        "bicycle"
+      ],
+      "coco_to_project": {}
+    },
+    "passes": [
+      {
+        "imgsz": 640,
+        "flip_horizontal": true,
+        "class_conf": {
+          "vehicle": 0.25,
+          "pedestrian": 0.075,
+          "bicycle": 0.075
+        }
+      },
+      {
+        "imgsz": 704,
+        "flip_horizontal": false,
+        "class_conf": {
+          "motorcycle": 0.035
+        }
+      }
+    ]
+  },
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.13.7",
+  "packages": {
+    "ultralytics": "8.4.226",
+    "torch": "2.15.0",
+    "torchvision": "0.29.2",
+    "opencv-python": "5.1.0.95",
+    "numpy": "2.5.5",
+    "pycocotools": "2.0.11"
+  },
+  "evaluation": {
+    "ap_conf": 0.001,
+    "precision": "FP32",
+    "inference_max_det": 300,
+    "ap_max_dets": [
+      1,
+      10,
+      100
+    ],
+    "ap_iou": [
+      0.5,
+      0.55,
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8,
+      0.85,
+      0.9,
+      0.95
+    ],
+    "area": "all",
+    "operating_match_iou": 0.5,
+    "operating_max_det": 300
+  },
+  "processed": 520,
+  "detections": 12250,
+  "predictions_sha256": "a130ed1f8171efff923059336f22a846954e450988ea27cb8133d6e3ccb571a8"
+}
