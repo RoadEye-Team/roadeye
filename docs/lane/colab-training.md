@@ -1,0 +1,73 @@
+# RoadEye 차선 데이터 변환과 Colab 학습
+
+학습 코드와 실행 설정은 [train-colab.ipynb](../../notebooks/lane/train-colab.ipynb)에 있다. 데이터는 프로젝트 최상위의 `colab-lane-dataset/`에 생성한다. 로컬에서 데이터 변환과 파일을 검증하고, 모델 학습은 Colab에서 실행한다.
+
+## 1. 생성한 데이터와 변환 기준
+
+| 분할 | 후보 | 최종 사용 | 보관 형식 | TAR 용량 |
+| --- | ---: | ---: | --- | ---: |
+| Training `T1·T3·T5·T7·T9` | 79,595 | 70,631 | 원본 해상도 `1920×1080`의 JPG 품질 95, 4:4:4 | 16개 · 40.15 GiB |
+| Validation `V1` | 18,790 | **9,395** | 원본 해상도 `1920×1200`의 PNG 바이트 그대로 | 9개 · 22.24 GiB |
+
+전체 TAR 합계는 **62.39 GiB**이고, 소량 시험에 쓰는 첫 Training·Validation TAR 두 개의 합계는 **약 5.18 GiB**다. 이 수치에는 모델 가중치와 재개 체크포인트가 포함되지 않는다.
+
+- **원본 유지.** 변환기는 `train-assets/`의 매니페스트, PNG와 JSON을 읽고, 소스와 별도의 출력 경로에 TAR만 생성한다. 사용한 각 원본 이미지의 SHA-256을 매니페스트와 대조한다.
+- **검수와 앵커.** 카메라 표기 `C`, 이미지 파일명과 ID, PNG 헤더와 라벨 크기, 차선 카테고리 370–375를 대조한다. 왼쪽과 오른쪽 차선을 원본 높이의 85% 지점에서 차량 중앙 기준으로 정렬해 `outer_left, ego_left, ego_right, outer_right` 순서로 배정한다. 관측되지 않은 앵커에는 `-1`을 기록한다. PNG 마스크는 배경 0과 슬롯 1–4를 사용한다. 차선이 참조 높이에 없거나 슬롯이 교차하는 프레임은 제외하고 사람이 확인하지 않은 무차선 프레임은 음성 표본으로 쓰지 않는다.
+- **중복과 검증 추출.** Training에서 같은 이미지 해시에 서로 다른 변환 타깃이 붙은 항목은 제외했다. Validation 후보에서 Training과의 동일 이미지 해시를 확인하고, 차선·해상도 검수를 통과한 16,881장 중 9,395장을 뽑았다. 도로 코드·시간대·날씨·교통 흐름 조합별로 비례 할당하고, 고정 시드 `71258`과 이미지 해시 순으로 선택한다. 해시 검사는 완전히 같은 이미지를 검출한다. 확인된 주행 시퀀스 ID가 없어 다른 프레임끼리의 동일 주행 여부는 아직 확인하지 못했다.
+- **구성.** 각 TAR는 `images/`, `masks/`, `labels.jsonl`을 포함한다. `labels.jsonl`에는 원본 출처, 해상도, 차선 폴리라인, 행·열 앵커가 담긴다. 외부의 `dataset.json`은 분할별 TAR의 파일명·크기·SHA-256·표본 수를 지정한다. `report.json`과 `exclusions.jsonl`에서 통계와 개별 제외 사유를 확인할 수 있다. `.receipt.json`은 로컬 재생성 시 완료된 묶음을 확인하는 데 사용한다.
+
+### 동일한 데이터 다시 만들기
+
+기존 데이터셋을 쓸 때는 이 작업을 건너뛴다. 저장소를 담은 프로젝트 최상위에서 실행한다.
+
+```bash
+python3 -m venv .venv-lane-data
+.venv-lane-data/bin/python -m pip install numpy pillow opencv-python-headless
+.venv-lane-data/bin/python roadeye/scripts/prepare_lane_colab.py \
+  --source train-assets --output colab-lane-dataset
+```
+
+동일한 입력으로 중단된 변환을 이어가려면 같은 명령을 다시 실행한다. 코드나 이미지 인코더 버전을 바꿔 비교하려면 새 출력 폴더를 지정한다. 소량 변환 테스트는 새 폴더를 지정하고 `--limit 200`을 붙인다. 원본 폴더를 출력 경로로 지정할 수 없다.
+
+이번 산출물은 Python 3.14.6, NumPy 2.5.5, Pillow 13.0.0, OpenCV 5.1.0.95로 만들었다. 다른 인코더 버전에서 생성한 JPG와 마스크는 같은 좌표와 선택 목록을 사용해도 파일 해시가 달라질 수 있으므로 새로 생성한 TAR와 그 실행의 `dataset.json`을 함께 사용한다.
+
+## 2. Drive에 넣을 파일
+
+먼저 AI Hub 71258의 다운로드 승인 조건에서 Drive 저장 및 Colab 처리가 허용되는지 확인한다. 업로드한 파일은 비공개로 관리한다. [AI Hub 71258](https://aihub.or.kr/aihubdata/data/view.do?currMenu=115&dataSetSn=71258&topMenu=100) · [AI Hub 다운로드 가이드 2쪽](https://aihub.or.kr/static/pdf/aihubshell_%EA%B0%80%EC%9D%B4%EB%93%9C.pdf#page=2)
+
+1. Drive의 **내 드라이브** 아래에 `RoadEyeLane/dataset`과 `RoadEyeLane/weights`를 만든다.
+2. `colab-lane-dataset/`의 `dataset.json`과 해당 TAR 파일을 **같은** `dataset/` 폴더에 올린다. 소량 시험은 `training-001.tar`와 `validation-001.tar` 두 개만 올리면 된다. 전체 학습으로 넘어갈 때 나머지 TAR를 올린다. 콜랩에서 TAR를 직접 읽으므로 별도로 풀 필요가 없다. `report.json`, `exclusions.jsonl`, `.receipt.json`은 로컬에서 검수·재생성할 때 쓰는 파일이다.
+3. 공개 UFLDv2 **CULane ResNet18 PyTorch 체크포인트**를 내려받아 `weights/culane_res18.pth`로 올린다. 노트북은 초기 파일의 SHA-256을 실행에 기록하고 백본과 예측층을 모두 로드한다. [공개 culane_res18.pth](https://drive.google.com/file/d/1oEjJraFr-3lxhX_OXduAGFWalWa6Xh3W/view)
+4. Colab에서 **파일 → 노트 업로드**를 선택해 [train-colab.ipynb](../../notebooks/lane/train-colab.ipynb)를 연다. 기본 경로와 다르게 저장했다면 첫 코드 셀의 `PROJECT`, `DATASET`, `INITIAL_WEIGHTS`를 맞춘다.
+
+```text
+MyDrive/RoadEyeLane/
+├── dataset/
+│   ├── dataset.json
+│   ├── training-001.tar
+│   ├── validation-001.tar
+│   └── … 전체 학습 시 dataset.json에 나열된 나머지 TAR
+├── weights/
+│   └── culane_res18.pth
+└── runs/                         학습 시작 시 생성
+```
+
+Drive에는 업로드할 TAR와 가중치·체크포인트에 필요한 여유를 둔다. 기본 무료 Drive의 공유 한도는 15 GB이고, 소량 시험은 위 두 TAR와 체크포인트만 보관하면 전량을 올리기 전에 실행할 수 있다. Colab은 학습 중 TAR 한 개만 검증해 `/content`로 복사하고 사용한 임시 사본을 삭제한다. [Google Drive 저장 한도](https://support.google.com/drive/answer/2375123?hl=ko)
+
+## 3. GPU 소량 시험과 전체 학습
+
+1. Colab에서 **런타임 → 런타임 유형 변경 → T4 GPU**를 선택한다. 무료 할당 상황에 따라 재시도가 필요할 수 있다. 첫 셀은 CUDA가 없으면 중단하고, CUDA 행렬 연산을 실행한 뒤 `nvidia-smi`로 GPU 모델과 드라이버를 출력한다. [Colab 사용 한도](https://research.google.com/colaboratory/faq.html#resource-limits)
+2. 기본값 `SMOKE = True`, `RUN_NAME = "lane-smoke-v1"`로 위에서부터 실행한다. 첫 Training 묶음에서 최대 2천 장, 첫 Validation 묶음에서 최대 300장으로 1 epoch를 시험한다. 학습 셀에서 **`CUDA 가중치 업데이트 확인`**을 확인한다. 이 메시지는 모델·입력·손실·출력·그래디언트가 CUDA에 있고, 옵티마이저가 실제 가중치를 변경했을 때 출력된다. 같은 검증 정보는 `runs/<실행 이름>/gpu-verification.json`에 남는다.
+3. 첫 학습 업데이트 전에 초기 가중치의 validation loss를 같은 검증 목록에서 측정해 `baseline.json`에 기록한다. 같은 실행을 재개할 때는 저장된 값을 사용한다. 로그에는 배치·묶음·epoch별 loss와 학습률이 표시되며, 각 epoch의 초기값 대비 차이도 `history.json`에 저장된다. 차이가 음수이면 초기 가중치보다 loss가 낮아진 것이다. GPU 메모리가 부족하면 새 실행 이름으로 `BATCH_SIZE`를 4에서 2나 1로 줄인다. FP16에서 loss가 불안정하면 새 이름으로 `AMP = False`를 사용해 비교한다.
+4. 소량 시험을 확인하면 나머지 TAR를 올린다. `SMOKE = False`, `RUN_NAME = "lane-full-v1"`로 바꾸고 노트북을 위에서부터 다시 실행한다. 기본은 최대 5 epoch다. `V1` 9,395장의 validation loss가 이전 최저 loss보다 `MIN_DELTA = 0.001`을 초과해 내려가지 않는 epoch가 `PATIENCE = 2`회 연속이면 종료한다. 같은 기준으로 개선된 가중치를 따로 저장한다.
+5. 런타임이 끊기면 GPU를 다시 선택하고 동일한 데이터·옵션·실행 이름으로 위에서부터 실행한다. `latest.pt`에 기록된 epoch·묶음·표본 위치와 옵티마이저·스케줄러·FP16 상태부터 복구하며, 최신 파일을 읽을 수 없으면 `previous.pt`를 시도한다. 완료한 묶음 경계와 약 30분 간격으로 저장한 지점부터 다시 시작한다. 설정이 달라졌으면 새 이름을 사용한다.
+
+### 결과 확인과 ONNX 반영
+
+`VISUALIZE = True`가 기본값이다. 각 epoch가 끝나면 Colab 셀에 차트와 비교 이미지가 표시되고 `runs/<실행 이름>/visuals/`에도 저장된다.
+
+- `loss.png`에는 epoch별 train·validation loss, 초기 모델의 validation loss, 선택된 epoch와 조기 종료 지점이 표시된다.
+- `epoch-XX.png`에는 같은 검증 프레임의 정답·초기 모델·해당 epoch 모델의 차선이 나란히 표시된다. 첫 Validation 묶음에서 주간·야간·커브·합류·날씨를 고려해 최대 8장을 고른다. `preview-samples.json`에 표본 ID가 기록되므로 소량 시험, 전체 학습, 런타임 재시작에서도 같은 장면을 비교할 수 있다. 소량 시험의 loss는 기존대로 첫 300장으로 계산한다.
+- 시각화를 끄려면 첫 코드 셀의 `VISUALIZE = False`로 설정한다. 실행 이름과 학습 설정이 같으면 기존 체크포인트에서 재개할 수 있다.
+
+`runs/<실행 이름>/`에서 epoch별 `history.json`, 최신·직전 재개 파일, 개선된 epoch의 `best-epoch-XX.pt`를 확인한다. validation loss를 기준으로 고른 가중치를 ONNX로 변환하려면 마지막 셀의 `EXPORT_ONNX = True`를 실행한다. 모델은 FP32로 내보내며 ONNX Runtime의 네 가지 출력 이름·형상·자료형과 PyTorch 출력을 자동으로 대조한 뒤 `roadeye-lane.onnx`를 Drive에 저장한다. 실제 채택 전에 같은 `V1` 원본 PNG와 팀 영상에서 공개 모델 대비 경로 IoU와 오생성률을 확인한다. 이 경로 평가는 loss 기반 early stopping과 별도의 비교다.
