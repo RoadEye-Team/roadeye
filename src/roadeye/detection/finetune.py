@@ -1,4 +1,4 @@
-"""고정 v1.1 train/val로 YOLO11n F1을 학습하고 체크포인트를 백업한다."""
+"""v1.1과 선택한 야간 추가분으로 YOLO11n을 학습하고 체크포인트를 백업한다."""
 
 import argparse
 import hashlib
@@ -26,6 +26,7 @@ from ultralytics.utils import YAML
 from ultralytics.utils.plotting import plot_results
 from ultralytics.utils.torch_utils import strip_optimizer
 
+from . import night_addon
 from .checkpoint import verified_checkpoint
 from .config import load_config
 from .dataset_intake import MANIFEST_SHA256, RELEASE_VERSION, csv_rows, sha256
@@ -105,6 +106,11 @@ def restore_run(archive: Path, output: Path, expected: dict) -> dict:
     with ZipFile(archive) as bundle:
         record = json.loads(bundle.read("run.json"))
         check_run(record, expected)
+        compatible = (
+            {"3419107644e553a2b749a23e46735923745f3ee6"}
+            if expected["release"] == night_addon.RELEASE
+            else COMPATIBLE_F1_COMMITS
+        )
         if (
             record["status"] != "running"
             or record["environment"]["ultralytics"] != ultralytics.__version__
@@ -113,7 +119,7 @@ def restore_run(archive: Path, output: Path, expected: dict) -> dict:
             or expected["source"]["dirty"]
             or (
                 record["source"] != expected["source"]
-                and record["source"]["commit"] not in COMPATIBLE_F1_COMMITS
+                and record["source"]["commit"] not in compatible
             )
             or not 0 < record["completed_epochs"] <= expected["training"]["epochs"]
         ):
@@ -223,6 +229,11 @@ def main() -> None:
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--night-addon",
+        type=Path,
+        help="verified v1.2 training addition directory",
+    )
     args = parser.parse_args()
     if bool(args.resume) != bool(args.resume_sha256):
         parser.error("--resume and --resume-sha256 must be supplied together")
@@ -241,7 +252,9 @@ def main() -> None:
     run_root = backup_root / output.name
     try:
         checksum = args.resume_sha256
-        with checked_run(run_root, args.resume, checksum) as (snapshot, final):
+        with checked_run(
+            run_root, args.resume, checksum, require_night=bool(args.night_addon)
+        ) as (snapshot, final):
             if final is None:
                 final, checksum = run_training(
                     parser, args, output, run_root / uuid4().hex[:12], snapshot
@@ -321,7 +334,7 @@ def run_training(
     record = {
         "run_id": output.name,
         "source": git_state(),
-        "release": RELEASE_VERSION,
+        "release": night_addon.RELEASE if args.night_addon else RELEASE_VERSION,
         "manifest_sha256": MANIFEST_SHA256,
         "initial_weights_sha256": OFFICIAL_SHA256,
         "intake_sha256": hashlib.sha256(intake_bytes).hexdigest(),
@@ -343,6 +356,8 @@ def run_training(
         "status": "preparing",
         "started_at": datetime.now(UTC).isoformat(),
     }
+    if args.night_addon:
+        record["addition_manifest_sha256"] = night_addon.MANIFEST_SHA256
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     digest_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
     backup.mkdir(parents=True, exist_ok=False)
@@ -414,6 +429,10 @@ def run_training(
             data, image_counts = prepare_training_data(
                 dataset, report, list(names.values()), snapshot
             )
+            if args.night_addon:
+                image_counts["train"] += night_addon.add_training_inputs(
+                    args.night_addon, snapshot, names
+                )
             data.pop("test")
             YAML.save(output / "data.yaml", data)
             runtime_yaml = snapshot / "data.yaml"

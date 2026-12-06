@@ -1,0 +1,7 @@
+{
+  "confidence-640.json": "5a30d22e6959f562202255f600dc18ca254610bee3994e6634f9b044f2e584fb",
+  "night-positive-scenes.json": "10cd68c0b99f0de377da08fd37dcee110c584ec4b541b1d8df2c56b27b91a3bb",
+  "val-960/metrics.csv": "9ba044b4dd9c17b6114986f642b14622799d55a9dffaf599d48d8a851d7cd151",
+  "val-960/run.json": "b8dd653017fa47b7ec0fc77dde0ac86a2a4091a7f2e10d8be40c52ab38dd3bca",
+  "val-960/predictions.jsonl": "a9ceb12d1715510663d899fb7ee7e0b9701a0bd9946167ecd7e5f2649d21de98"
+}

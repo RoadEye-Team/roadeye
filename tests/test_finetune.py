@@ -57,6 +57,31 @@ class FinetuneRecoveryTest(unittest.TestCase):
             bundle.writestr("train/results.csv", "\n".join([header, *rows]))
         return archive
 
+    def test_night_recovery_checks_release_and_manifest_before_repair(self):
+        for release, digest in (
+            ("v1.1", None),
+            ("v1.1", f.night_addon.MANIFEST_SHA256),
+            (f.night_addon.RELEASE, None),
+            (f.night_addon.RELEASE, "other"),
+        ):
+            for name in ("latest.zip", "final.zip"):
+                with self.subTest(release=release, digest=digest, name=name):
+                    archive = self.archive(
+                        "segment",
+                        name,
+                        release=release,
+                        addition_manifest_sha256=digest,
+                        status="running" if name == "latest.zip" else "early_stopped",
+                    )
+                    with (
+                        self.assertRaises(ValueError),
+                        recovery.checked_run(
+                            self.root, archive, f.sha256(archive), require_night=True
+                        ),
+                    ):
+                        self.fail("accepted unrelated training")
+                    self.assertFalse(archive.with_name("status.json").exists())
+
     def resume_args(self, path, digest, *, probe=False):
         args = ["runner", "--backup-root", str(self.root.parent), "--resume", str(path)]
         if digest is not None:
@@ -221,6 +246,23 @@ class FinetuneRecoveryTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "incompatible"):
                 f.restore_run(latest, self.root.parent / "work", self.record)
+
+    def test_original_night_checkpoint_resumes_only_as_the_pinned_addition(self):
+        expected = {
+            **self.record,
+            "release": f.night_addon.RELEASE,
+            "addition_manifest_sha256": f.night_addon.MANIFEST_SHA256,
+        }
+        source = {"commit": "3419107644e553a2b749a23e46735923745f3ee6", "dirty": False}
+        latest = self.archive(
+            "night",
+            "latest.zip",
+            **{**expected, "source": source, "completed_epochs": 1},
+        )
+        restored = f.restore_run(latest, self.root.parent / "work", expected)
+        self.assertEqual(restored["completed_epochs"], 1)
+        with self.assertRaises(ValueError):
+            f.restore_run(latest, self.root.parent / "wrong", self.record)
 
     def colab_runner(self):
         work = self.root.parent.parent
