@@ -1,0 +1,80 @@
+"""경로 다각형과 판정 결과를 원본 프레임의 복사본에 그린다."""
+
+import cv2
+import numpy as np
+from numpy.typing import NDArray
+
+from .judge import Display
+
+# OpenCV BGR. 경로 밖 회색, 경로 안 녹색 (contract.md),
+# 주의 노랑, 높음 빨강 (coding-convention.md 위험 단계 색)
+COLORS: dict[Display, tuple[int, int, int]] = {
+    "out_of_path": (160, 160, 160),
+    "in_path": (0, 200, 0),
+    "caution": (0, 220, 255),
+    "danger": (0, 0, 255),
+}
+PATH_FILL = (0, 160, 0)
+PATH_ALPHA = 0.25
+
+
+def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
+    """입력 프레임은 바꾸지 않고 그림을 그린 새 배열을 반환한다."""
+    canvas = frame.copy()
+    path = record.get("path") or {}
+    polygon = path.get("path_polygon")
+    if polygon:
+        points = np.round(np.asarray(polygon, dtype=np.float64)).astype(np.int32)
+        overlay = canvas.copy()
+        cv2.fillPoly(overlay, [points], PATH_FILL)
+        cv2.addWeighted(overlay, PATH_ALPHA, canvas, 1 - PATH_ALPHA, 0, dst=canvas)
+        cv2.polylines(canvas, [points], True, PATH_FILL, 2, cv2.LINE_AA)
+
+    thickness = max(2, round(min(frame.shape[:2]) / 360))
+    scale = max(0.5, min(frame.shape[:2]) / 1080)
+    for obj in record["detections"]:
+        color = COLORS[obj.get("display", "in_path")]
+        x1, y1, x2, y2 = (round(v) for v in obj["bbox_xyxy"])
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness)
+        label = f"{obj['class_name']} {obj['confidence']:.2f}"
+        if obj.get("track_id") is not None:
+            label = f"#{obj['track_id']} {label}"
+        if obj.get("ttc_s") is not None:
+            label += f" TTC {obj['ttc_s']:.1f}s"
+        _label(canvas, label, (x1, y1), color, scale)
+
+    status = _status_text(record)
+    _label(canvas, status, (8, int(32 * scale) + 8), (40, 40, 40), scale)
+    return canvas
+
+
+def _status_text(record: dict) -> str:
+    path = record.get("path") or {}
+    parts = [f"frame {record['frame_index']}"]
+    if record.get("timestamp_ms") is not None:
+        parts.append(f"{record['timestamp_ms'] / 1000:.2f}s")
+    if path.get("status") != "ok":
+        parts.append(f"path unavailable ({path.get('reason')}): all green")
+    if record.get("detector_status") == "error":
+        parts.append("DETECTOR ERROR")
+    return " | ".join(parts)
+
+
+def _label(canvas, text, origin, color, scale):
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    (w, h), base = cv2.getTextSize(text, font, scale, 1)
+    x, y = origin
+    # 화면 오른쪽·위쪽 밖으로 나가는 라벨은 안쪽으로 당긴다
+    x = max(0, min(x, canvas.shape[1] - w - 4))
+    y = max(y, h + base + 2)
+    cv2.rectangle(canvas, (x, y - h - base - 4), (x + w + 4, y), color, -1)
+    cv2.putText(
+        canvas,
+        text,
+        (x + 2, y - base - 2),
+        font,
+        scale,
+        (255, 255, 255),
+        1,
+        cv2.LINE_AA,
+    )

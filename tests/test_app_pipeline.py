@@ -1,0 +1,304 @@
+import json
+import tempfile
+import unittest
+from argparse import Namespace
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from roadeye.app.cli import run
+from roadeye.app.judge import JudgeConfig
+from roadeye.app.path_stub import NoPath, StaticPath
+from roadeye.app.pipeline import FrameProcessor
+from roadeye.app.render import render_frame
+from roadeye.app.risk_stub import NoRisk
+from roadeye.app.source import SourceStats, read_video
+
+CONFIG = Path(__file__).resolve().parents[1] / "configs/app.toml"
+# 200x100 프레임에서 x 60~140 (아래), y 50 위로 좁아지는 사다리꼴
+RATIO = [[0.3, 1.0], [0.45, 0.5], [0.55, 0.5], [0.7, 1.0]]
+
+
+def detection(class_id, bbox, confidence=0.9):
+    names = ["vehicle", "pedestrian", "motorcycle", "bicycle"]
+    return {
+        "class_id": class_id,
+        "class_name": names[class_id],
+        "confidence": confidence,
+        "bbox_xyxy": [float(v) for v in bbox],
+    }
+
+
+class FakeDetector:
+    def __init__(self, outputs):
+        self.outputs = list(outputs)
+        self.frames = []
+
+    def detect(self, frame):
+        self.frames.append(frame.copy())
+        result = self.outputs.pop(0) if self.outputs else []
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+class FakeTracker:
+    def __init__(self, fps=30.0):
+        self.calls = 0
+
+    def assign(self, detections):
+        self.calls += 1
+        return list(range(1, len(detections) + 1))
+
+
+class RecordingRisk(NoRisk):
+    def __init__(self):
+        self.calls = []
+
+    def update(self, track_id, timestamp_ms, bbox_xyxy, image_hw):
+        self.calls.append(track_id)
+        return 1.2, "high"
+
+
+IDENTITY = {"video_id": "sample.mp4", "frame_index": 3, "timestamp_ms": 200.0}
+
+
+class FrameProcessorTests(unittest.TestCase):
+    def setUp(self):
+        self.frame = np.full((100, 200, 3), 50, dtype=np.uint8)
+
+    def processor(self, outputs, path=None, risk=None, tracker=None):
+        return FrameProcessor(
+            FakeDetector(outputs),
+            path or StaticPath(RATIO),
+            JudgeConfig(edge_margin_px=5),
+            risk or NoRisk(),
+            tracker,
+        )
+
+    def test_record_fields_and_judgement(self):
+        inside = detection(0, [80, 60, 120, 95])
+        outside = detection(1, [10, 60, 30, 95])
+        cut = detection(0, [100, 40, 198, 99])
+        before = self.frame.copy()
+        record = self.processor(
+            [[inside, outside, cut]], tracker=FakeTracker()
+        ).process(IDENTITY, self.frame)
+        np.testing.assert_array_equal(self.frame, before)
+        self.assertEqual(
+            {k: record[k] for k in ("video_id", "frame_index", "timestamp_ms")},
+            IDENTITY,
+        )
+        self.assertEqual((record["img_w"], record["img_h"]), (200, 100))
+        self.assertEqual(record["detector_status"], "ok")
+        self.assertEqual(record["path"]["status"], "ok")
+        objs = record["detections"]
+        self.assertEqual([o["in_path"] for o in objs], [True, False, False])
+        self.assertEqual(
+            [o["in_path_reason"] for o in objs], ["inside", "outside", "edge_cut"]
+        )
+        self.assertEqual(
+            [o["display"] for o in objs], ["in_path", "out_of_path", "out_of_path"]
+        )
+        self.assertEqual([o["track_id"] for o in objs], [1, 2, 3])
+        self.assertEqual(objs[0]["bbox_xyxy"], inside["bbox_xyxy"])
+        self.assertIsInstance(record["proc_ms"], float)
+        self.assertEqual(json.loads(json.dumps(record, allow_nan=False)), record)
+
+    def test_path_unavailable_makes_everything_green(self):
+        objs = [detection(0, [80, 60, 120, 95]), detection(1, [1, 60, 30, 95])]
+        record = self.processor([objs], path=NoPath()).process(IDENTITY, self.frame)
+        self.assertEqual(record["path"]["status"], "unavailable")
+        self.assertEqual([o["in_path"] for o in record["detections"]], [None, None])
+        self.assertEqual(
+            [o["display"] for o in record["detections"]], ["in_path", "in_path"]
+        )
+
+    def test_detector_error_is_recorded_and_not_raised(self):
+        record = self.processor([RuntimeError("boom")]).process(IDENTITY, self.frame)
+        self.assertEqual(record["detector_status"], "error")
+        self.assertEqual(record["detections"], [])
+        self.assertIn("RuntimeError", record["detector_error"])
+
+    def test_empty_detections(self):
+        record = self.processor([[]]).process(IDENTITY, self.frame)
+        self.assertEqual(record["detections"], [])
+        self.assertEqual(record["detector_status"], "ok")
+
+    def test_risk_only_for_tracked_objects_not_out_of_path(self):
+        risk = RecordingRisk()
+        objs = [detection(0, [80, 60, 120, 95]), detection(1, [10, 60, 30, 95])]
+        record = self.processor([objs], risk=risk, tracker=FakeTracker()).process(
+            IDENTITY, self.frame
+        )
+        self.assertEqual(risk.calls, [1])
+        first, second = record["detections"]
+        self.assertEqual(
+            (first["risk"], first["ttc_s"], first["display"]), ("high", 1.2, "danger")
+        )
+        self.assertEqual((second["risk"], second["display"]), (None, "out_of_path"))
+
+    def test_render_does_not_modify_input(self):
+        record = self.processor([[detection(0, [80, 60, 120, 95])]]).process(
+            IDENTITY, self.frame
+        )
+        before = self.frame.copy()
+        canvas = render_frame(self.frame, record)
+        np.testing.assert_array_equal(self.frame, before)
+        self.assertEqual(canvas.shape, self.frame.shape)
+        self.assertFalse(np.array_equal(canvas, self.frame))
+
+
+class FakeCapture:
+    """POS_MSEC가 첫 프레임 33ms에서 시작하고 한 프레임은 시각이 멈추는 영상."""
+
+    def __init__(self, times_ms, declared, opened=True):
+        self.times = list(times_ms)
+        self.declared = declared
+        self.opened = opened
+        self.index = -1
+        self.released = False
+
+    def isOpened(self):
+        return self.opened
+
+    def get(self, prop):
+        if prop == cv2.CAP_PROP_FRAME_COUNT:
+            return self.declared
+        if prop == cv2.CAP_PROP_FPS:
+            return 30.0
+        if prop == cv2.CAP_PROP_POS_MSEC:
+            return self.times[self.index]
+        raise AssertionError(prop)
+
+    def read(self):
+        self.index += 1
+        if self.index >= len(self.times):
+            return False, None
+        return True, np.zeros((4, 4, 3), dtype=np.uint8)
+
+    def release(self):
+        self.released = True
+
+
+class SourceTests(unittest.TestCase):
+    def read(self, capture):
+        stats = SourceStats(kind="video", path="drive.mp4")
+        frames = list(read_video(Path("drive.mp4"), stats, lambda _: capture))
+        return [identity for identity, _ in frames], stats
+
+    def test_identity_from_decoder_time(self):
+        capture = FakeCapture([33.0, 66.0, 66.0, 132.0], declared=4)
+        ids, stats = self.read(capture)
+        self.assertEqual([i["video_id"] for i in ids], ["drive.mp4"] * 4)
+        self.assertEqual([i["frame_index"] for i in ids], [0, 1, 2, 3])
+        self.assertEqual([i["timestamp_ms"] for i in ids], [0.0, 33.0, None, 99.0])
+        self.assertEqual(stats.end_reason, "end_of_stream")
+        self.assertEqual(
+            (stats.frames_read, stats.null_timestamps, stats.fps), (4, 1, 30.0)
+        )
+        self.assertTrue(capture.released)
+
+    def test_early_stop_is_recorded(self):
+        ids, stats = self.read(FakeCapture([0.0, 40.0], declared=10))
+        self.assertEqual(len(ids), 2)
+        self.assertEqual(stats.end_reason, "read_stopped")
+        self.assertIn("frame 2", stats.error)
+
+    def test_unknown_frame_count(self):
+        _, stats = self.read(FakeCapture([0.0], declared=0))
+        self.assertEqual(stats.end_reason, "end_unverified")
+
+    def test_open_failure(self):
+        capture = FakeCapture([], declared=0, opened=False)
+        ids, stats = self.read(capture)
+        self.assertEqual(ids, [])
+        self.assertEqual(stats.end_reason, "open_failed")
+        self.assertTrue(capture.released)
+
+
+class RunTests(unittest.TestCase):
+    """합성 영상·이미지로 실행 전체(JSONL, 결과 파일, run.json)를 확인한다."""
+
+    def setUp(self):
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.inputs = self.tmp / "inputs"
+        self.inputs.mkdir()
+        frame = np.full((100, 200, 3), 80, dtype=np.uint8)
+        cv2.imwrite(str(self.inputs / "still.png"), frame)
+        writer = cv2.VideoWriter(
+            str(self.inputs / "clip.mp4"),
+            cv2.VideoWriter_fourcc(*"mp4v"),
+            10,
+            (200, 100),
+        )
+        for i in range(5):
+            writer.write(np.full((100, 200, 3), i * 40, dtype=np.uint8))
+        writer.release()
+
+    def args(self, out, path="static"):
+        return Namespace(
+            input=self.inputs,
+            out=self.tmp / out,
+            detection_config=Path("unused.toml"),
+            app_config=CONFIG,
+            path=path,
+            no_track=False,
+            show=False,
+        )
+
+    def test_folder_run_writes_outputs(self):
+        vehicle = detection(0, [80, 60, 120, 99])
+        # clip.mp4 5프레임(3번째는 탐지 예외) 다음 still.png
+        detector = FakeDetector(
+            [[vehicle], [], RuntimeError("x"), [vehicle], [vehicle], [vehicle]]
+        )
+        record = run(self.args("out"), detector=detector, tracker_factory=FakeTracker)
+        out = self.tmp / "out"
+        self.assertEqual(
+            [i["video_id"] for i in record["inputs"]], ["clip.mp4", "still.png"]
+        )
+        clip, still = record["inputs"]
+        self.assertEqual((clip["frames_read"], clip["detector_errors"]), (5, 1))
+        self.assertEqual(
+            (still["frames_read"], still["end_reason"]), (1, "end_of_stream")
+        )
+        self.assertIsNotNone(clip["processing_fps"])
+        self.assertTrue((out / "clip.mp4" / "overlay.mp4").stat().st_size > 0)
+        self.assertTrue((out / "still.png" / "overlay.png").exists())
+        rows = [
+            json.loads(line)
+            for line in (out / "clip.mp4" / "frames.jsonl")
+            .read_text("utf-8")
+            .splitlines()
+        ]
+        self.assertEqual([r["frame_index"] for r in rows], [0, 1, 2, 3, 4])
+        self.assertEqual(rows[0]["timestamp_ms"], 0.0)
+        self.assertEqual(rows[1]["detections"], [])
+        self.assertEqual(rows[2]["detector_status"], "error")
+        self.assertEqual(rows[0]["detections"][0]["in_path"], True)
+        image_rows = (
+            (out / "still.png" / "frames.jsonl").read_text("utf-8").splitlines()
+        )
+        image = json.loads(image_rows[0])
+        self.assertEqual((image["video_id"], image["frame_index"]), ("still.png", 0))
+        self.assertIsNone(image["timestamp_ms"])
+        saved = json.loads((out / "run.json").read_text("utf-8"))
+        self.assertEqual(saved["timestamp_source"], record["timestamp_source"])
+        self.assertEqual(len(saved["inputs"]), 2)
+
+    def test_refuses_non_empty_output(self):
+        out = self.tmp / "busy"
+        out.mkdir()
+        (out / "keep.txt").write_text("x")
+        with self.assertRaises(FileExistsError):
+            run(
+                self.args("busy"),
+                detector=FakeDetector([]),
+                tracker_factory=FakeTracker,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
