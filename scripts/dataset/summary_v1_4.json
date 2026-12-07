@@ -1,0 +1,71 @@
+{
+  "release": "v1.4",
+  "base": "v1.1",
+  "base_manifest_sha256": "6763cea94e2e0428131268292c0f08692953f28eebc4f52da5be022babbdf502",
+  "base_classes_sha256": "7cbfe4f9a764da4749be731808790f464468cb6afab0dfe0a9855cbe7b67ef33",
+  "additions_manifest_sha256": "a6cd838635718d96451b7db0ef761e9ef1795f9b74f88f7a7b3bfe33473ba5c5",
+  "tags_sha256": "54a68117e90828b0a183b195a6fc7ab4ffb61e9ac5cc34a147c67abe6249c7dd",
+  "split_counts": {
+    "test": 520,
+    "train": 6023,
+    "val": 520
+  },
+  "included_from_v1_2_and_v1_3": 485,
+  "new_since_v1_3": 3578,
+  "cumulative_additions": 4063,
+  "new_boxes": 26195,
+  "source": {
+    "597": 367,
+    "71932": 3211
+  },
+  "new_light": {
+    "day": 332,
+    "night": 2162,
+    "evening_uncertain": 260,
+    "twilight_candidate": 824
+  },
+  "new_focus": {
+    "day_mixed": 47,
+    "day_no_motorcycle": 277,
+    "night_pedestrian": 43,
+    "vehicle_context": 1155,
+    "pedestrian": 864,
+    "bicycle": 100,
+    "mounted_candidate": 282,
+    "motorcycle": 32,
+    "tunnel": 112,
+    "twilight_context": 583,
+    "road_empty": 83
+  },
+  "new_targets": {
+    "night_pedestrian": 755,
+    "night_motorcycle": 327,
+    "rider_motorcycle_candidate": 297,
+    "night_rider_candidate": 245,
+    "negative": 86,
+    "night_open_road_empty": 61,
+    "day_no_motorcycle_candidate": 285
+  },
+  "night_with_previous": {
+    "night_pedestrian": 1156,
+    "night_motorcycle": 517
+  },
+  "tunnel_or_underpass": {
+    "approach_or_entry": 57,
+    "interior": 33,
+    "exit_visible": 22
+  },
+  "new_groups": 72,
+  "new_source_prefixes": 1575,
+  "development_videos": 29,
+  "new_video_categories": {
+    "night_motorcycle_candidate": 9,
+    "night_street": 5,
+    "day_intersection": 7,
+    "twilight_candidate": 4,
+    "indoor_light_change": 1
+  },
+  "unchanged_val_test": true,
+  "performance_measured": false,
+  "focused_train": 4868
+}
