@@ -91,7 +91,7 @@ def card(row: dict) -> str:
     identifier = row["id"][:8]
     ref = html.escape(row["preview"])
     name = f"{row['number']:03d} · {identifier} · {row['split']}"
-    hint = " · 검토 요청" if row["expected"] is not None else ""
+    hint = " · 직접 확인" if row["expected"] is not None else ""
     diff = "변경" if row["v1"] != row["v2"] else "동일"
     return (
         f'<article id="{identifier}" data-reviewed="{int(bool(hint))}">'
@@ -168,9 +168,10 @@ def main() -> None:
 a{color:#9ce4ff}article{background:#192438;padding:16px;margin:20px 0;border-radius:8px} h3,p{margin:0 0 6px}
 small{color:#aebbce;overflow-wrap:anywhere}img{width:100%;display:block}
 body:has(#reviewed:checked) article[data-reviewed="0"]{display:none}</style>
-<h1>차선 슬롯 변환 전후 비교</h1><p>같은 100장 · 왼쪽부터 원본 이미지, 원본 주석, 기존 변환, 수정 변환.</p>
-<p>차선 아래 번호는 원본 주석 ID의 끝 6자리입니다. 이미지를 눌러 크게 볼 수 있습니다.</p>
-<label><input id="reviewed" type="checkbox"> 요청한 22장만 표시</label> · <a href="manifest.json">슬롯 ID와 집계</a>
+<h1>차선 슬롯 변환 전후 비교</h1>
+<p>같은 프레임 100장의 변환 전후를 비교합니다. 왼쪽부터 원본 이미지, 원본 주석, 기존 슬롯 배정, 수정 슬롯 배정입니다.</p>
+<p>프레임 ID는 원본 PNG의 SHA-256 앞 8자리입니다. 차선 아래 번호는 원본 주석 ID의 끝 6자리입니다. 이미지를 눌러 크게 볼 수 있습니다.</p>
+<label><input id="reviewed" type="checkbox"> 직접 확인한 22장만 표시</label> · <a href="manifest.json">슬롯 ID와 집계</a>
 """ + content + "</html>\n"
     (root / "index.html").write_text(page)
     print(dict(totals))

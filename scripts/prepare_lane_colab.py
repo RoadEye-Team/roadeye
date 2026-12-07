@@ -175,8 +175,7 @@ def assign_lane_slots(
 
     groups = []
     for index, x in traces.items():
-        # Require agreement with every member, so a chain of near lines cannot
-        # merge an entire set of adjacent lane boundaries.
+        # Add a marking only if it matches every marking already in the group.
         for group in groups:
             if all(same_boundary(x, traces[other]) for other in group):
                 group.append(index)
@@ -292,7 +291,7 @@ def inspect(entry: ManifestEntry) -> dict[str, Any]:
         "width": width, "height": height,
         "group": [image[k] for k in ("road", "time", "weather", "flow")],
         "row": row_bins, "col": col_bins, "lanes": lanes,
-        # Source annotations establish positive observations, not confirmed absence.
+        # Mark observed anchors as present and all other anchors as unknown.
         "row_presence": np.where(np.asarray(row_bins) >= 0, 1, -1).tolist(),
         "col_presence": np.where(np.asarray(col_bins) >= 0, 1, -1).tolist(),
     }
@@ -473,8 +472,8 @@ def main() -> None:
                 target = len(entries) // 2
                 if len(seen) < target:
                     parser.error(
-                        f"Validation needs {target} eligible frames for the half split; "
-                        f"only {len(seen)} passed."
+                        f"The validation set needs {target} eligible frames. "
+                        f"Only {len(seen)} passed the checks."
                     )
                 kept = stratified(list(seen.values()), target)
             else:

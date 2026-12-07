@@ -241,7 +241,7 @@ def main() -> None:
     parser.add_argument("--output-video", type=Path, help="오버레이 MP4 저장 경로")
     parser.add_argument("--output-jsonl", type=Path, help="프레임별 JSONL 저장 경로")
     parser.add_argument(
-        "--detection-config", type=Path, help="같은 프레임에 객체 탐지까지 실행할 설정"
+        "--detection-config", type=Path, help="차로 인식과 함께 실행할 객체 탐지 설정 파일"
     )
     parser.add_argument(
         "--lane-change",
@@ -250,7 +250,9 @@ def main() -> None:
         help="auto를 선택하면 영상에서 차로 변경을 추정",
     )
     parser.add_argument(
-        "--no-display", action="store_true", help="창을 열지 않고 파일로 저장"
+        "--no-display",
+        action="store_true",
+        help="미리보기 창 없이 실행합니다. --output-video 또는 --output-jsonl이 필요합니다.",
     )
     args = parser.parse_args()
     if args.no_display and args.output_video is None and args.output_jsonl is None:

@@ -35,7 +35,7 @@ python -m unittest discover -s tests -v
 
 ## 차로 인식 MP4 미리보기
 
-차로와 차로 변경 경로를 영상에서 확인할 수 있습니다. [설치·실행·통합 안내](src/roadeye/lane/README.md)
+주행 영상에 현재 차로의 경계와 차로 변경 중의 경로를 표시할 수 있습니다. [설치·실행·통합 안내](src/roadeye/lane/README.md)
 
 ## 팀 작업
 

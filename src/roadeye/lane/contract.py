@@ -1,4 +1,4 @@
-"""통합 호출자가 받는 원본 프레임 픽셀 좌표와 경로 상태."""
+"""차로 인식 결과의 자료형을 정의한다. 차선과 경로는 원본 픽셀 좌표로 표현한다."""
 
 from typing import Literal, NotRequired, TypedDict
 

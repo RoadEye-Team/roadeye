@@ -1,4 +1,4 @@
-"""픽셀 차선에서 현재 차로와 좌우 마진을 계산한다."""
+"""픽셀 좌표로 표현한 차선에서 현재 차로를 찾고 좌우 여유 폭을 계산한다."""
 
 from itertools import combinations
 
@@ -11,7 +11,7 @@ from .contract import Direction, EgoLane, PathFailure, Polyline
 
 def _ordered_points(lane: Polyline) -> NDArray[np.float64]:
     points = np.asarray(sorted(lane, key=lambda point: point[1]), dtype=np.float64)
-    # 열 앵커에서 동일한 높이가 여러 번 검출되면 해당 행의 중앙값을 쓴다.
+    # 같은 높이에 검출점이 여러 개 있으면 x좌표의 중앙값을 사용한다.
     rows, starts, counts = np.unique(
         points[:, 1], return_index=True, return_counts=True
     )
@@ -75,7 +75,7 @@ def _valid_widths(
 def align_lane(
     left: Polyline, right: Polyline, frame_shape: tuple[int, int], config: LaneConfig
 ) -> EgoLane | None:
-    """두 경계를 공통 높이에서 검사한다. 차량 위치는 별도로 판단한다."""
+    """두 경계가 함께 관측되는 높이에서 폭을 검사하고 경계를 같은 높이 좌표에 맞춘다."""
     if len(left) < 2 or len(right) < 2:
         return None
     boundaries = [_ordered_points(left), _ordered_points(right)]
@@ -109,7 +109,7 @@ def near_lane_position(
 def reference_lane_offset(
     lane: EgoLane, frame_shape: tuple[int, int], config: LaneConfig
 ) -> float | None:
-    """정렬된 경계를 영상의 고정 기준 행에서 관측한 차량 상대 위치를 반환한다."""
+    """영상의 기준 높이에서 좌우 경계에 대한 차량의 상대 위치를 반환한다."""
     height, width = frame_shape
     row = height * config.reference_y_ratio
     left_x, rows = np.asarray(lane["left"]).T

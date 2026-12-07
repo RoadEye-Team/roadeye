@@ -17,7 +17,7 @@
   },
   "16f9d2c3": {
     "slots": ["0002279245", "0002279230", "0002279219", "0002279313"],
-    "note": "Provisional split interpretation. Use the short dashed left marking and the ego-side stroke of the right pair. Review the right pair semantics before generalizing."
+    "note": "Treat this frame as a lane split pending review. Use the short dashed left marking and the right-hand line closest to the vehicle. Check whether the two right-side markings represent one boundary before applying this rule to other frames."
   },
   "0f919287": {
     "slots": [null, "0002606331", "0002606333", null],

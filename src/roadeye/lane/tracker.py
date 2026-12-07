@@ -46,7 +46,7 @@ def _match_boundaries(
     reference_y: float,
     distance_limit: float,
 ) -> list[Polyline | None]:
-    """동일 높이의 위치 차이로 좌우 순서를 보존하는 일대일 연결을 고른다."""
+    """같은 높이에서 경계 위치를 비교해 좌우 순서를 유지하며 두 프레임의 경계를 일대일로 연결한다."""
     candidates = [(lane, _ordered_points(lane)) for lane in lanes if len(lane) >= 2]
     candidates.sort(
         key=lambda candidate: np.interp(
@@ -99,7 +99,7 @@ class LaneChangeTracker:
         self.reset()
 
     def reset(self) -> None:
-        """새 영상 또는 탐색 시작 시 이전 차로와 시각을 비운다."""
+        """새 영상을 열거나 재생 위치를 옮길 때 차로 변경 추적 상태를 초기화한다."""
         self._source: EgoLane | None = None
         self._maneuver: _Maneuver | None = None
         self._width_px = 0.0
@@ -305,7 +305,7 @@ class LaneChangeTracker:
             ]
             self._offsets.append((timestamp_ms, offset))
             moving_steps = sum(after > before for before, after in pairwise(recent))
-            # 접근 프레임이 잠깐 가려져도 동일 공유 경계의 통과가 확인되면 이어간다.
+            # 접근 중 경계가 잠시 가려져도 같은 경계를 넘은 것이 확인되면 추적을 이어간다.
             crossed = progress >= margin and shift >= self._limits.min_shift_ratio
             if (
                 not crossed

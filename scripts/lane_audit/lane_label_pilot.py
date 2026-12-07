@@ -1,4 +1,4 @@
-"""Build reviewed sidecar targets and report label conversion risks without rewriting TARs."""
+"""Write reviewed lane labels to a separate JSONL file and flag frames for review."""
 
 import argparse
 import hashlib

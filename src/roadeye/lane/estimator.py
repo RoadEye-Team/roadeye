@@ -50,7 +50,7 @@ class VideoPathEstimator:
         self._tracker = LaneChangeTracker(config)
 
     def reset(self) -> None:
-        """모델을 재사용하면서 새 영상 또는 탐색 위치에서 추적을 시작한다."""
+        """새 영상을 열거나 재생 위치를 옮길 때 추적 상태를 초기화하고 모델은 유지한다."""
         self._tracker.reset()
 
     def update(

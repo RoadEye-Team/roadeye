@@ -48,7 +48,8 @@ def _decode_anchors(
         if len(anchors) <= anchor_count * min_fraction:
             continue
 
-        # 공식 데모와 같이 최댓값 주변 bin만 softmax로 평균한다.
+        # 공식 데모와 같이 점수가 가장 높은 bin과 양옆 bin을 사용한다.
+        # 위치는 bin의 softmax 가중 평균으로 구한다.
         logits = locations[:, :, slot].T[anchors]
         peaks = logits.argmax(axis=1)
         bins = peaks[:, None] + np.arange(-1, 2)
@@ -66,7 +67,9 @@ def _decode(
 ) -> list[Polyline]:
     for (name, shape), output in zip(OUTPUT_SHAPES.items(), outputs, strict=True):
         if output.shape != shape or not np.isfinite(output).all():
-            raise ValueError(f"invalid UFLDv2 output {name}: expected finite {shape}")
+            raise ValueError(
+                f"Invalid UFLDv2 output {name}. Expected shape {shape} and finite values."
+            )
     loc_row, loc_col, exist_row, exist_col = (output[0] for output in outputs)
 
     # 앵커가 이미 원본 이미지 전체의 정규화 좌표를 가리킨다.
