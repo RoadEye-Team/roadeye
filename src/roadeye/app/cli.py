@@ -38,6 +38,19 @@ from .writer import (
 
 log = logging.getLogger("roadeye.app")
 WINDOW = "RoadEye"
+# 표시 창의 최대 폭. 원본 1920px을 그대로 띄우면 Windows 배율(125~150%)에서
+# 창이 화면보다 커져 일부만 보인다. 저장 파일은 원본 크기 그대로 둔다.
+SHOW_MAX_WIDTH_PX = 1280
+
+
+def _show(canvas) -> None:
+    """화면에 맞게 줄여 표시한다. 창 크기는 사용자가 마우스로 바꿀 수 있다."""
+    if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+        cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+        height, width = canvas.shape[:2]
+        scale = min(1.0, SHOW_MAX_WIDTH_PX / width)
+        cv2.resizeWindow(WINDOW, round(width * scale), round(height * scale))
+    cv2.imshow(WINDOW, canvas)
 
 
 def load_app_config(path: Path) -> tuple[JudgeConfig, list[list[float]]]:
@@ -159,7 +172,7 @@ def _process_source(source, args, detector, path, judge, tracker_factory):
                 else:
                     write_image(out_dir / f"overlay{source.suffix.lower()}", canvas)
                 if args.show:
-                    cv2.imshow(WINDOW, canvas)
+                    _show(canvas)
                     if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                         stopped = True
                         break
