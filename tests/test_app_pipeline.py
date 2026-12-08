@@ -3,11 +3,12 @@ import tempfile
 import unittest
 from argparse import Namespace
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 
-from roadeye.app.cli import run
+from roadeye.app.cli import parse_args, run
 from roadeye.app.judge import JudgeConfig
 from roadeye.app.path_stub import NoPath, StaticPath
 from roadeye.app.pipeline import FrameProcessor
@@ -251,10 +252,26 @@ class RunTests(unittest.TestCase):
             input=self.inputs,
             out=self.tmp / out,
             detection_config=Path("unused.toml"),
+            device=None,
             app_config=CONFIG,
             path=path,
             no_track=False,
             show=False,
+        )
+
+    def test_detector_is_loaded_with_team_loader_and_device(self):
+        args = parse_args(
+            ["--input", str(self.inputs), "--out", str(self.tmp / "dev")]
+            + ["--detection-config", "configs/detection-candidate-night-v2.json"]
+            + ["--device", "cpu", "--app-config", str(CONFIG)]
+        )
+        with patch(
+            "roadeye.detection.candidate.load_detector",
+            return_value=FakeDetector([]),
+        ) as load:
+            run(args, tracker_factory=FakeTracker)
+        load.assert_called_once_with(
+            Path("configs/detection-candidate-night-v2.json"), device="cpu"
         )
 
     def test_folder_run_writes_outputs(self):

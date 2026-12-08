@@ -74,7 +74,16 @@ def parse_args(argv=None) -> argparse.Namespace:
     )
     parser.add_argument("--out", type=Path, required=True, help="결과를 쓸 새 폴더")
     parser.add_argument(
-        "--detection-config", type=Path, default=Path("configs/detection.toml")
+        "--detection-config",
+        type=Path,
+        default=Path("configs/detection.toml"),
+        help="탐지 설정: B0 detection.toml, F1 detection-final.toml, "
+        "2차 detection-candidate-night-v2.json",
+    )
+    parser.add_argument(
+        "--device",
+        choices=("cpu", "mps", "cuda:0"),
+        help="탐지 설정의 추론 장치를 바꿀 때 지정",
     )
     parser.add_argument("--app-config", type=Path, default=Path("configs/app.toml"))
     parser.add_argument(
@@ -104,10 +113,10 @@ def run(
     path: PathProvider = NoPath() if args.path == "none" else StaticPath(polygon_ratio)
 
     if detector is None:
-        from roadeye.detection.config import load_config
-        from roadeye.detection.detector import ObjectDetector
+        # TOML(B0·F1 단일 모델)과 2차 JSON 프로필을 모두 읽는 탐지 담당 로더
+        from roadeye.detection.candidate import load_detector
 
-        detector = ObjectDetector(load_config(args.detection_config))
+        detector = load_detector(args.detection_config, device=args.device)
     if tracker_factory is None and not args.no_track:
         from .tracker import ObjectTracker
 
