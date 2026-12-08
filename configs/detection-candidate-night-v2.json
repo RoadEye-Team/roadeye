@@ -1,0 +1,20 @@
+{
+  "schema": 2,
+  "base": "detection-candidate.json",
+  "base_sha256": "41364cdf761cddb8d95d95a62bd60c6e35e43b528ef979ca3c423b8cb752c980",
+  "models": {
+    "coco26m_960": "candidate-coco26m_960.toml",
+    "motorbest_768": "candidate-motorbest_768.toml"
+  },
+  "layers": [
+    {
+      "source": "motorbest_768",
+      "weight": 1.0
+    },
+    {
+      "source": "coco26m_960",
+      "weight": 0.25
+    }
+  ],
+  "threshold": 0.38
+}

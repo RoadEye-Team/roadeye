@@ -24,11 +24,13 @@ class ObjectDetector:
         self._device = config.device
         self._imgsz = config.imgsz
         self._conf = config.conf
+        self._inference_floor = config.inference_floor
         self._iou = config.nms_iou
 
         names = self._model.names
         self._source_ids = frozenset(names)
         self._classes: dict[int, tuple[int, str]] = {}
+        self._class_conf = dict(config.class_conf)
         for source_id, name in names.items():
             if config.model_kind == "coco":
                 if name not in mapping.coco_to_project:
@@ -44,9 +46,9 @@ class ObjectDetector:
     def detect(
         self, frame: NDArray[np.uint8], *, conf: float | None = None
     ) -> list[Detection]:
-        """한 프레임의 객체 목록을 반환한다. 입력·추론 오류는 호출자에게 전달한다."""
+        """원본 좌표의 객체 목록을 반환한다. conf를 지정하면 모든 클래스에 그 값을 쓴다."""
         validate_frame(frame)
-        threshold = self._conf if conf is None else conf
+        threshold = self._inference_floor if conf is None else conf
         if (
             isinstance(threshold, bool)
             or not isinstance(threshold, Real)
@@ -84,6 +86,12 @@ class ObjectDetector:
             if x1 >= x2 or y1 >= y2:
                 continue
             class_id, name = self._classes[source_id]
+            if (
+                conf is None
+                and self._class_conf
+                and float(score) <= self._class_conf.get(name, self._conf)
+            ):
+                continue
             records.append(make_detection(class_id, name, score, [x1, y1, x2, y2]))
         return self._suppress_merged(records)
 
