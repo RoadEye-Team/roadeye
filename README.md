@@ -102,7 +102,7 @@ assert rows[0]["closing_speed_mps"] is None
 | 같은 범퍼 축의 `source="measured"`, `measurement_kind="observed"`, 검증된 방법·보정·오차 범위 | 물리 제약을 통과하면 `valid`와 `closing_speed_mps`를 반환합니다. |
 | 예측 거리·거리 누락, 모호한 신원, 이력 부족, 물리 제약 모순 | 속도는 `None`입니다. `speed_status`로 보류 사유를, 응답이 있는 경우 `range_provenance`로 출처와 기준축을 확인합니다. |
 
-`SegmentSpeed(..., profile=validated_profile)`의 `ValidatedProfile`은 통합 코드에서 독립 검증한 방법·보정 ID, 거리 적용 범위와 오차, 속도·가속도 상한, 같은 시계에서 허용한 지연(ms)으로 구성합니다. 기본값은 `None`입니다. 관측 쌍별 속도 범위의 교집합이 비거나 연속 구간의 평균속도가 가속도 상한과 모순이면 `inconsistent_range`로 이력을 끊습니다. 현재 가능한 속도 범위를 중앙값이 벗어나면 `changing_speed`로 보류합니다.
+`SegmentSpeed(..., profile=validated_profile)`의 `ValidatedProfile`은 통합 코드에서 독립 검증한 방법·보정 ID, 거리 적용 범위와 오차, 속도·가속도 상한, 같은 시계에서 허용한 지연(ms)으로 구성합니다. 기본값은 `None`입니다. 관측 쌍별 속도 범위의 교집합이 비거나 연속 구간의 평균속도가 가속도 상한과 모순이면 `inconsistent_range`로 이력을 끊습니다. 경고용 점속도에는 모든 거리 오차 구간을 통과해 그 속도로 끝나는 공통 궤적도 필요합니다. 등속 또는 각 관측 간격을 절반씩 나눈 구간별 등가속도 궤적으로 이를 확인합니다. 허용된 모든 운동을 포함하는 외부 범위까지 비면 이력을 끊고, 궤적을 확인할 수 없는 경계 사례는 `trajectory_unconfirmed`로 보류합니다. 현재 가능한 속도 범위를 중앙값이 벗어나면 `changing_speed`로 보류합니다.
 
 `speed.view(display_ms)`는 마지막 프레임을 같은 영상 시계의 표시시각으로 조회합니다. `speed_timestamp_ms`는 점속도의 관측시각이며, `speed_interval_mps`와 `distance_interval_m`은 `interval_timestamp_ms` 시점의 범위입니다. 허용 지연을 넘으면 `stale`, 거리 하한이 0 이하이면 `possible_contact`로 경고용 수치를 비웁니다.
 

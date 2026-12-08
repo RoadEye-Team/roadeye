@@ -9,6 +9,7 @@ from statistics import median
 from threading import RLock
 
 from .contract import BUMPER_RANGE, FrameContext, TrackedFrame, number
+from .motion import trajectory_status
 
 
 def _exact(value):
@@ -144,6 +145,9 @@ def _estimate(history, provenance, profile):
         return _empty("unrepresentable_speed")
     if not bounded:
         return {**_empty("estimate_only"), "diagnostic_closing_speed_mps": diagnostic}
+    status = trajectory_status(history, accel, cap, point)
+    if status != "valid":
+        return _empty(status)
     if not low <= point <= high:
         return _empty("changing_speed")
     bounds = (_endpoint(low, lower=True), _endpoint(high, lower=False))

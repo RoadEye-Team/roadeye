@@ -1,18 +1,25 @@
 """Track one video segment from live detections or the detector's saved JSONL."""
 
+from __future__ import annotations
+
 import argparse
 import json
+import sys
 from collections.abc import Iterable, Iterator
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from dataclasses import asdict
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from roadeye.detection.example import FrameDetector, video_frames
+if TYPE_CHECKING:
+    from roadeye.detection.example import FrameDetector
 
 from . import FrameContext, SegmentTracker, TrackedFrame
 
 
 def video_records(path: Path, detector: FrameDetector) -> Iterator[dict]:
+    from roadeye.detection.example import video_frames
+
     with closing(video_frames(path)) as frames:
         for context, frame_bgr in frames:
             yield {**context, "detections": detector.detect(frame_bgr)}
@@ -45,19 +52,25 @@ def main() -> None:
     parser.add_argument("--segment-id", type=int, default=0)
     args = parser.parse_args()
 
+    output = sys.stdout
+
     def emit(records):
         for frame in track_records(records, args.run_id, args.segment_id):
-            print(json.dumps(asdict(frame), ensure_ascii=False, allow_nan=False))
+            print(
+                json.dumps(asdict(frame), ensure_ascii=False, allow_nan=False),
+                file=output,
+            )
 
     if args.jsonl is not None:
         with args.jsonl.open(encoding="utf-8") as stream:
             emit(map(json.loads, stream))
     else:
-        from roadeye.detection.candidate import load_detector
+        with redirect_stdout(sys.stderr):
+            from roadeye.detection.candidate import load_detector
 
-        detector = load_detector(args.config, device=args.device)
-        with closing(video_records(args.video, detector)) as records:
-            emit(records)
+            detector = load_detector(args.config, device=args.device)
+            with closing(video_records(args.video, detector)) as records:
+                emit(records)
 
 
 if __name__ == "__main__":

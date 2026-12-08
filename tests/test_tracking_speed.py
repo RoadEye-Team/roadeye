@@ -1,6 +1,7 @@
 import unittest
 from dataclasses import asdict, replace
 from fractions import Fraction
+from random import Random
 
 from roadeye.tracking import (
     FrameContext,
@@ -8,6 +9,8 @@ from roadeye.tracking import (
     SegmentTracker,
     ValidatedProfile,
 )
+from roadeye.tracking.motion import trajectory_status
+from roadeye.tracking.speed import _Sample
 
 BOX = {
     "class_id": 0,
@@ -213,6 +216,36 @@ class SpeedTests(unittest.TestCase):
             row = s.feed(i * 100, d, error_m=e)
         self.assertEqual(row["speed_status"], "inconsistent_range")
         self.assertIsNone(row["speed_interval_mps"])
+
+    def test_overlapping_acceleration_constraints_require_a_common_path(self):
+        s = Stream()
+        row = s.series((20, 19, 18, 16.96, 15.96))
+        self.assertEqual(row["speed_status"], "inconsistent_range")
+        self.assertIsNone(row["closing_speed_mps"])
+        self.assertEqual(s.feed(600, 15)["speed_status"], "warming_up")
+        self.assertEqual(Stream().series()["closing_speed_mps"], 10)
+        self.assertEqual(
+            Stream().series((20, 19, 18, 16.96, 15.96), error_m=0.05)["speed_status"],
+            "valid",
+        )
+
+    def test_common_trajectory_contains_known_bounded_motion(self):
+        rng = Random(38)
+        for _ in range(24):
+            t, gap, velocity = Fraction(0), Fraction(25), Fraction(rng.randrange(-6, 7))
+            history = [_Sample(t, gap, Fraction(0))]
+            for _interval in range(6):
+                dt = Fraction(rng.randint(40, 75), 1000)
+                for _half in range(2):
+                    accel = rng.randint(-4, 4)
+                    gap -= velocity * dt + accel * dt**2 / 2
+                    velocity += accel * dt
+                    t += 1000 * dt
+                error = Fraction(rng.randint(0, 10), 100)
+                history.append(_Sample(t, gap + rng.choice((-1, 1)) * error, error))
+            self.assertEqual(
+                trajectory_status(history, Fraction(4), Fraction(20), velocity), "valid"
+            )
 
     def test_pair_median_and_outward_interval_rounding(self):
         s = Stream()

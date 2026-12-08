@@ -136,16 +136,38 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(core.accept(ctx, det, None, routes), "accepted")
         with self.assertRaisesRegex(ValueError, "conflicting_frame"):
             core.accept(ctx, det, batch, routes)
+        view = core.view(ctx, 800)
+        self.assertEqual(view["state"], "observed")
+        self.assertEqual(len(view["objects"]), 2)
         self.assertTrue(
             all(
                 r["speed_status"] == "missing_range" and r["distance"] is None
-                for r in core.view(ctx, 800)["objects"]
+                for r in view["objects"]
             )
         )
         core.accept(*packet(9))
         self.assertEqual(
             core.view(packet(9)[0], 900)["objects"][0]["speed_status"], "warming_up"
         )
+
+    def test_bad_distance_is_local_and_retries_validate_wire_types(self):
+        for value in (float("nan"), float("inf"), -float("inf")):
+            core = warmed()
+            ctx, det, batch, routes = packet(7)
+            batch["objects"][0]["distance_m"] = value
+            self.assertEqual(core.accept(ctx, det, batch, routes), "accepted")
+            self.assertEqual(core.accept(ctx, det, batch, routes[::-1]), "replay")
+            bad, good = core.view(ctx, 700)["objects"]
+            self.assertIsNone(bad["distance"])
+            self.assertEqual(good["closing_speed_mps"], -5)
+            for changed in (None, 13, str(value)):
+                batch["objects"][0]["distance_m"] = changed
+                with self.assertRaisesRegex(ValueError, "conflicting_frame"):
+                    core.accept(ctx, det, batch, routes)
+            batch["objects"][0]["distance_m"] = value
+            det[0]["bbox_xyxy"] = tuple(det[0]["bbox_xyxy"])
+            with self.assertRaises(TypeError):
+                core.accept(ctx, det, batch, routes)
 
     def test_order_segment_and_retry_horizon(self):
         core = FrameDelivery(*SCOPE)

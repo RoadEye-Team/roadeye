@@ -3,7 +3,7 @@
 import hashlib
 import json
 from copy import copy, deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from fractions import Fraction
 from threading import RLock
 
@@ -21,12 +21,39 @@ def _ordered_rows(rows):
     return sorted(rows, key=lambda r: r["detection_token"])
 
 
+def _check_wire_types(value):
+    # json.dumps silently converts tuples to arrays and non-string keys to strings.
+    if type(value) is list:
+        for item in value:
+            _check_wire_types(item)
+    elif type(value) is dict:
+        for key, item in value.items():
+            if type(key) is not str:
+                raise TypeError("expected JSON object key")
+            _check_wire_types(item)
+    elif value is not None and type(value) not in (str, int, float, bool):
+        raise TypeError("expected JSON input")
+
+
 def _fingerprint(context, detections, distances, routes):
     if distances is not None:
         if not isinstance(distances, dict):
             raise ValueError("bad_batch")
-        distances = {**distances, "objects": _ordered_rows(distances.get("objects"))}
+        rows = []
+        for row in _ordered_rows(distances.get("objects")):
+            if "distance_m" in row:
+                # Encode this scalar separately: NaN and ±Infinity are unusable
+                # measurements, but each must be distinguishable from null or a correction.
+                value = row["distance_m"]
+                _check_wire_types(value)
+                row = {
+                    **row,
+                    "distance_m": json.dumps(value, sort_keys=True, allow_nan=True),
+                }
+            rows.append(row)
+        distances = {**distances, "objects": rows}
     payload = [asdict(context), detections, distances, _ordered_rows(routes)]
+    _check_wire_types(payload)
     wire = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(wire.encode()).digest()
 
@@ -51,6 +78,16 @@ def _threshold(row, seconds):
     return "unknown"
 
 
+@dataclass(frozen=True)
+class _Commit:
+    tracker: SegmentTracker
+    speed: SegmentSpeed
+    context: FrameContext | None
+    last_valid: dict
+    lost: list
+    ledger: dict
+
+
 class FrameDelivery:
     """accept() acknowledges a whole frame. Only view() publishes display values."""
 
@@ -67,15 +104,17 @@ class FrameDelivery:
                 raise ValueError("reset requires a fresh segment")
             if profile is not None and not isinstance(profile, ValidatedProfile):
                 raise ValueError("expected validated profile")
-            self._tracker = SegmentTracker(*scope)
-            self._speed = SegmentSpeed(*scope, profile=profile)
+            self._commit = _Commit(
+                SegmentTracker(*scope),
+                SegmentSpeed(*scope, profile=profile),
+                None,
+                {},
+                [],
+                {},
+            )
             self._used.add(scope)
             self._scope = scope
             self._max_age = profile.max_age_ms if profile else 0
-            self._context = None
-            self._ledger = {}
-            self._last_valid = {}
-            self._lost = []
             self._display_index = self._display_ms = -1
 
     def accept(
@@ -90,17 +129,18 @@ class FrameDelivery:
             )
             digest = _fingerprint(context, detections, distances, routes)
             index = context.frame_index
-            if index in self._ledger:
-                if self._ledger[index] != digest:
+            prior = self._commit
+            if index in prior.ledger:
+                if prior.ledger[index] != digest:
                     raise ValueError("conflicting_frame")
                 return "replay"
             # Tracker owns a private retry cache. Both updates build new histories
             # locally; publish candidates only after all joins and projections succeed.
-            tracker = self._tracker._stage()
-            speed = copy(self._speed)
+            tracker = prior.tracker._stage()
+            speed = copy(prior.speed)
             frame = tracker.update(context, detections)
             capture = speed.update(frame, distances, routes=routes)
-            last_valid = self._last_valid.copy()
+            last_valid = prior.last_valid.copy()
             lost = []
             for event in frame.events:
                 lost.append(
@@ -111,11 +151,10 @@ class FrameDelivery:
             for row in capture:
                 if row["speed_status"] == "valid":
                     last_valid[row["track_id"]] = context.timestamp_ms
-            self._tracker, self._speed = tracker, speed
-            self._context, self._last_valid, self._lost = context, last_valid, lost
-            self._ledger[index] = digest
-            if len(self._ledger) > 64:
-                del self._ledger[next(iter(self._ledger))]
+            ledger = {**prior.ledger, index: digest}
+            if len(ledger) > 64:
+                del ledger[next(iter(ledger))]
+            self._commit = _Commit(tracker, speed, context, last_valid, lost, ledger)
             return "accepted"
 
     def view(self, context: FrameContext, display_ms: float) -> dict:
@@ -140,21 +179,22 @@ class FrameDelivery:
             ):
                 return {**out, "state": "clock_unavailable"}
             self._display_ms = display_ms
-            if context != self._context:
+            commit = self._commit
+            if context != commit.context:
                 return out
-            out["lost_tracks"] = deepcopy(self._lost)
+            out["lost_tracks"] = deepcopy(commit.lost)
             capture_ms = context.timestamp_ms
             if capture_ms is None or display_ms < capture_ms:
                 return {**out, "state": "clock_unavailable"}
             stale = decimal_gap(display_ms, capture_ms) > Fraction(str(self._max_age))
-            rows = self._speed.view(display_ms)
+            rows = commit.speed.view(display_ms)
             for row in rows:
                 if stale:
                     row.update(_empty("stale"))
                 row["path_status"] = _path_status(
                     row.pop("route"), capture_ms, display_ms
                 )
-                row["last_valid_ms"] = self._last_valid.get(row["track_id"])
+                row["last_valid_ms"] = commit.last_valid.get(row["track_id"])
                 row["threshold_1_3"] = _threshold(row, Fraction(13, 10))
                 row["threshold_2_0"] = _threshold(row, 2)
             state = "stale" if stale else ("observed" if rows else "no_observations")
