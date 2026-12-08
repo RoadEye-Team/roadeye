@@ -7,11 +7,11 @@ from numpy.typing import NDArray
 from .judge import Display
 
 # OpenCV BGR. 경로 밖 회색, 경로 안 녹색 (contract.md),
-# 주의 노랑, 높음 빨강 (coding-convention.md 위험 단계 색)
+# 주의 주황, 높음 빨강 (4·5차 회의 결정)
 COLORS: dict[Display, tuple[int, int, int]] = {
     "out_of_path": (160, 160, 160),
     "in_path": (0, 200, 0),
-    "caution": (0, 220, 255),
+    "caution": (0, 140, 255),
     "danger": (0, 0, 255),
 }
 PATH_FILL = (0, 160, 0)
