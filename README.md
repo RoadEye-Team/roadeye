@@ -35,6 +35,51 @@ python -m unittest discover -s tests -v
 
 [데이터 v1.1 인수 검사와 예비 학습](docs/object-detection/handoffs/issue-16.md) · [탐지 평가 실행과 B0 검증 결과](docs/object-detection/handoffs/issue-17.md)
 
+## 객체 추적과 거리·경로 응답 연결
+
+`roadeye.tracking`은 실행·영상·구간마다 객체 ID를 부여합니다. 아래 두 명령은 같은 팀 클립에서 추적 결과를 프레임별 JSONL로 출력합니다. `CLIPS`에 팀 전달 폴더 경로를 지정합니다. 영상 모드는 2차 모델 가중치를 사용합니다.
+
+```bash
+python -m roadeye.tracking.example --run-id demo --jsonl "$CLIPS/01_vehicle_approach_detections.jsonl"
+python -m roadeye.tracking.example --run-id demo --video "$CLIPS/01_vehicle_approach_input.mp4" --device mps
+```
+
+아래 예시는 같은 시간에 차량 두 대를 탐지하고, 1번이 첫 차량의 거리만 응답한 경우입니다. 1번과 3번에는 각 `observation`과 프레임 문맥을 보내고, 응답에는 실제 처리한 관측의 토큰을 그대로 돌려받습니다.
+
+```python
+from dataclasses import asdict
+from roadeye.tracking import FrameContext, SegmentTracker
+
+tracker = SegmentTracker("demo", "clip.mp4", 0)
+context = FrameContext("demo", "clip.mp4", 0, 0, 0.0)
+detections = [
+    {"class_id": 0, "class_name": "vehicle", "confidence": 0.9, "bbox_xyxy": box}
+    for box in ([10, 20, 50, 65], [200, 20, 245, 70])
+]
+frame = tracker.update(context, detections)  # 영상에서는 detector.detect(frame_bgr)를 전달
+first, second = (a.observation for a in frame.objects)
+distances = {
+    **asdict(context), "source": "synthetic", "method_id": "example", "calibration_id": "v1",
+    "objects": [{
+        "detection_index": first.detection_index, "detection_token": first.detection_token,
+        "measurement_kind": "observed", "measured_timestamp_ms": 0.0,
+        "range_ref": "front_bumper_longitudinal", "distance_m": 18.0, "quality": "ok",
+    }],
+}
+routes = [
+    {"detection_token": second.detection_token, "state": "out_of_path"},
+    {"detection_token": first.detection_token, "state": "in_path"},
+]
+rows = frame.join(distances, routes)
+assert [r["track_id"] for r in rows] == [1, 2]
+assert rows[0]["distance"]["distance_m"] == 18.0 and rows[1]["distance"] is None
+assert [r["route"]["state"] for r in rows] == ["in_path", "out_of_path"]
+```
+
+- `association`은 현재 박스의 신원 판정입니다. `confirmed`부터 새 거리 이력을 시작할 수 있습니다. `reuse_speed_history`는 직전의 유효 이력을 이어도 되는지 나타냅니다. `frame.join()`은 현재 거리까지 확인하며, 거리 누락 시 해당 행을 `distance=None`, `reuse_speed_history=False`로 반환합니다. 잘못 연결된 배치는 예외로 거절합니다.
+- 빈 탐지 배열도 `update`에 전달합니다. `frame.events`에서 첫 소실은 `track_unobserved`, 마지막 관측 후 350ms를 넘긴 트랙은 `track_ended`로 받습니다. 시각이 불명이면 `timestamp_ms=None`을 전달합니다. 이 경우 기존 ID를 종료하고 현재 박스에 새 ID를 붙입니다.
+- 탐색 시 `tracker.reset("demo", "clip.mp4", 1)`처럼 새 구간을 열고 이후 프레임 문맥에도 같은 구간을 씁니다. 재시작은 새 실행 또는 구간, 영상 변경은 새 영상 문맥을 사용합니다. 동일 구간의 최근 64프레임에 대한 동일 입력 재시도는 기존 결과를 돌려줍니다.
+
 ## 팀 작업
 
 1. Issues에서 작업 목적과 완료 조건을 적고 담당자를 지정합니다.
