@@ -23,6 +23,7 @@ printf '%s  %s\n' \
   98e1f7084198eb0a6781330efecf15e4964d56bb3121c7154456bad812f39a9e "$CLIPS_ZIP" \
   | shasum -a 256 -c - && \
   unzip -n "$MODEL_ZIP" 'weights/*' -d . && \
+  mkdir -p runs/phase2 && \
   unzip -n "$CLIPS_ZIP" -d runs/phase2
 ```
 
