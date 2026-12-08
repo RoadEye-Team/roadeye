@@ -2,6 +2,7 @@ import unittest
 from dataclasses import asdict, replace
 from fractions import Fraction
 from random import Random
+from unittest.mock import patch
 
 from roadeye.tracking import (
     FrameContext,
@@ -295,6 +296,20 @@ class SpeedTests(unittest.TestCase):
         contact = s.speed.view(600)[0]
         self.assertEqual(contact["speed_status"], "possible_contact")
         self.assertIsNone(contact["closing_speed_mps"])
+
+    def test_interrupted_standalone_speed_update_preserves_capture_and_retry(self):
+        stream = Stream()
+        previous = stream.series()
+        with (
+            patch("roadeye.tracking.speed._SpeedState", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            stream.feed(600, 15)
+        self.assertEqual(stream.speed.view(500), [previous])
+        row = stream.speed.update(stream.frame, stream.batch)[0]
+        self.assertEqual(
+            (row["speed_timestamp_ms"], row["closing_speed_mps"]), (600, 10)
+        )
 
     def test_retries_and_scoped_ids(self):
         s = Stream()

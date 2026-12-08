@@ -147,9 +147,8 @@ class FrameDelivery:
                 if prior.ledger[index] != digest:
                     raise ValueError("conflicting_frame")
                 return "replay"
-            # Tracker owns a private retry cache. Both updates build new histories
-            # locally; publish candidates only after all joins and projections succeed.
-            tracker = prior.tracker._stage()
+            # Both candidates replace their snapshots instead of mutating shared histories.
+            tracker = copy(prior.tracker)
             speed = copy(prior.speed)
             frame = tracker.update(context, detections)
             capture = speed.update(frame, distances, routes=routes)

@@ -1,6 +1,6 @@
 """One owner for each ordered run/video/segment stream."""
 
-from copy import copy
+from dataclasses import dataclass, field, replace
 from threading import RLock
 
 from roadeye.detection.contract import Detection
@@ -9,31 +9,31 @@ from .association import Track, associate, decimal_gap
 from .contract import FrameContext, Observation, TrackedFrame, TrackEvent
 
 
+@dataclass(frozen=True)
+class _TrackerState:
+    scope: tuple[str, str, int]
+    used_scopes: frozenset[tuple[str, str, int]]
+    tracks: dict[int, Track] = field(default_factory=dict)
+    cache: dict[int, TrackedFrame] = field(default_factory=dict)
+    last_index: int = -1
+    last_known_ms: float = -1
+    serial: int = 0
+
+
 class SegmentTracker:
     def __init__(self, run_id: str, video_id: str, segment_id: int = 0):
         self._lock = RLock()
-        self._used_scopes = set()
+        self._state: _TrackerState | None = None
         self.reset(run_id, video_id, segment_id)
 
     def reset(self, run_id: str, video_id: str, segment_id: int) -> None:
         """Start a fresh scope for a video change, seek or restart."""
         scope = FrameContext(run_id, video_id, segment_id, 0, None).scope
         with self._lock:
-            if scope in self._used_scopes:
+            used = self._state.used_scopes if self._state is not None else frozenset()
+            if scope in used:
                 raise ValueError("reset requires a fresh segment")
-            self._used_scopes.add(scope)
-            self._scope = scope
-            self._tracks: dict[int, Track] = {}
-            self._cache: dict[int, TrackedFrame] = {}
-            self._last_index = -1
-            self._last_known_ms = -1
-            self._serial = 0
-
-    def _stage(self):
-        """Private candidate for FrameDelivery. update replaces tracks and advances its own ledger."""
-        candidate = copy(self)
-        candidate._cache = self._cache.copy()
-        return candidate
+            self._state = _TrackerState(scope, used | {scope})
 
     def update(
         self, context: FrameContext, detections: list[Detection]
@@ -44,7 +44,8 @@ class SegmentTracker:
         known non-increasing time or conflicting retry raises before state changes.
         """
         with self._lock:
-            if context.scope != self._scope:
+            state = self._state
+            if context.scope != state.scope:
                 raise ValueError("foreign_segment")
             if type(detections) is not list:
                 raise ValueError("expected detection list")
@@ -52,22 +53,22 @@ class SegmentTracker:
                 Observation.capture(context, i, obj) for i, obj in enumerate(detections)
             )
             index, ms = context.frame_index, context.timestamp_ms
-            if index in self._cache:
-                prior = self._cache[index]
+            if index in state.cache:
+                prior = state.cache[index]
                 if (
                     prior.context != context
                     or tuple(a.observation for a in prior.objects) != objects
                 ):
                     raise ValueError("conflicting_frame")
                 return prior
-            if index <= self._last_index or (
-                ms is not None and ms <= self._last_known_ms
+            if index <= state.last_index or (
+                ms is not None and ms <= state.last_known_ms
             ):
                 raise ValueError("out_of_order")
 
             active = {}
             events = []
-            for tid, track in self._tracks.items():
+            for tid, track in state.tracks.items():
                 if (
                     ms is None
                     or track.last_ms is None
@@ -79,10 +80,10 @@ class SegmentTracker:
                 else:
                     active[tid] = track
             assignments, observed, serial = associate(
-                context, objects, active, self._serial
+                context, objects, active, state.serial
             )
             for tid, track in active.items():
-                if tid not in observed and track.last_index == self._last_index:
+                if tid not in observed and track.last_index == state.last_index:
                     events.append(
                         TrackEvent(
                             "track_unobserved", tid, track.last_index, track.last_ms
@@ -91,12 +92,15 @@ class SegmentTracker:
 
             frame = TrackedFrame(context, tuple(assignments), tuple(events))
             active.update(observed)
-            self._tracks = active
-            self._serial = serial
-            self._last_index = index
-            if ms is not None:
-                self._last_known_ms = ms
-            self._cache[index] = frame
-            if len(self._cache) > 64:
-                del self._cache[next(iter(self._cache))]
+            cache = {**state.cache, index: frame}
+            if len(cache) > 64:
+                del cache[next(iter(cache))]
+            self._state = replace(
+                state,
+                tracks=active,
+                cache=cache,
+                last_index=index,
+                last_known_ms=state.last_known_ms if ms is None else ms,
+                serial=serial,
+            )
             return frame

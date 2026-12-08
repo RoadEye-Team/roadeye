@@ -192,6 +192,14 @@ def _project(row, profile, display_ms):
     }
 
 
+@dataclass(frozen=True)
+class _SpeedState:
+    context: FrameContext | None
+    windows: dict
+    joined: list
+    capture: list
+
+
 class SegmentSpeed:
     """One ordered segment of tracked frames. A new segment requires a new instance."""
 
@@ -205,10 +213,7 @@ class SegmentSpeed:
     ):
         self._scope = FrameContext(run_id, video_id, segment_id, 0, None).scope
         self._profile = profile
-        self._windows = {}
-        self._context = None
-        self._joined = []
-        self._capture = []
+        self._state = _SpeedState(None, {}, [], [])
         self._lock = RLock()
 
     def update(
@@ -229,12 +234,12 @@ class SegmentSpeed:
                 raise ValueError("foreign_segment")
             joined = frame.join(distances, routes, include_optical_z=True)
             if (
-                self._context is not None
-                and context.frame_index <= self._context.frame_index
+                self._state.context is not None
+                and context.frame_index <= self._state.context.frame_index
             ):
-                if context.frame_index < self._context.frame_index:
+                if context.frame_index < self._state.context.frame_index:
                     raise ValueError("out_of_order")
-                if context != self._context or joined != self._joined:
+                if context != self._state.context or joined != self._state.joined:
                     raise ValueError("conflicting_frame")
                 return self.view(context.timestamp_ms)
             windows, capture = {}, []
@@ -244,9 +249,9 @@ class SegmentSpeed:
                 if history:
                     windows[tid] = (row["range_provenance"], history)
                 capture.append({**row, **result})
-            self._windows, self._context = windows, context
-            self._joined, self._capture = joined, capture
-            return self.view(context.timestamp_ms)
+            result = self._project_rows(capture, context.timestamp_ms)
+            self._state = _SpeedState(context, windows, joined, capture)
+            return result
 
     def _observe(self, row, context):
         data = row["distance"]
@@ -255,12 +260,12 @@ class SegmentSpeed:
         if row["association"] != "confirmed":
             return (), _empty("ambiguous_identity")
         now = _exact(context.timestamp_ms)
-        lineage, old = self._windows.get(row["track_id"], (None, ()))
+        lineage, old = self._state.windows.get(row["track_id"], (None, ()))
         history = ()
         if (
             row["reuse_speed_history"]
             and lineage == row["range_provenance"]
-            and self._context.frame_index + 1 == context.frame_index
+            and self._state.context.frame_index + 1 == context.frame_index
             and 0 < now - old[-1].time_ms <= 150
         ):
             history = tuple(s for s in old[-63:] if now - s.time_ms <= 600)
@@ -284,6 +289,7 @@ class SegmentSpeed:
     def view(self, display_ms: float | None) -> list[dict]:
         """Project the latest capture to a display time in the same media clock."""
         with self._lock:
-            return [
-                deepcopy(_project(r, self._profile, display_ms)) for r in self._capture
-            ]
+            return self._project_rows(self._state.capture, display_ms)
+
+    def _project_rows(self, rows, display_ms):
+        return [deepcopy(_project(row, self._profile, display_ms)) for row in rows]

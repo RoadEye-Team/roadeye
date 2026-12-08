@@ -1,6 +1,7 @@
 import unittest
 from copy import deepcopy
 from dataclasses import asdict, replace
+from unittest.mock import patch
 
 from roadeye.tracking import FrameContext, SegmentTracker
 
@@ -134,6 +135,25 @@ class SegmentTests(unittest.TestCase):
         self.assertEqual((a.track_id, a.reasons), (1, ("height_trend",)))
         b = self.update(4, 400, [detection(x=36, h=46, w=51)]).objects[0]
         self.assertIn("shape_change", b.reasons)
+
+    def test_interrupted_standalone_reset_can_retry_either_operation(self):
+        tracker = SegmentTracker("demo", "clip")
+        ctx = FrameContext("demo", "clip", 0, 0, 0)
+        rows = [detection()]
+        before = tracker.update(ctx, rows)
+        with (
+            patch(
+                "roadeye.tracking.tracker._TrackerState", side_effect=KeyboardInterrupt
+            ),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            tracker.reset("demo", "clip", 1)
+        self.assertIs(tracker.update(ctx, rows), before)
+        tracker.reset("demo", "clip", 1)
+        new = tracker.update(replace(ctx, segment_id=1), rows)
+        self.assertEqual(new.objects[0].track_id, 1)
+        with self.assertRaisesRegex(ValueError, "fresh segment"):
+            tracker.reset(*ctx.scope)
 
     def test_reset_for_seek_restart_and_video_change(self):
         prior = self.update(0, 0)
