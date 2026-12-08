@@ -8,6 +8,8 @@ from dataclasses import asdict, dataclass
 
 from roadeye.detection.contract import Detection, make_detection
 
+BUMPER_RANGE = "front_bumper_longitudinal"
+OPTICAL_Z = "camera_optical_z"
 CLASS_NAMES = ("vehicle", "pedestrian", "motorcycle", "bicycle")
 
 
@@ -111,11 +113,16 @@ class TrackedFrame:
     events: tuple[TrackEvent, ...]
 
     def join(
-        self, distances: dict | None = None, routes: list[dict] | None = None
+        self,
+        distances: dict | None = None,
+        routes: list[dict] | None = None,
+        *,
+        include_optical_z: bool = False,
     ) -> list[dict]:
         """Return new rows in detector order. Reject malformed responses with ValueError or TypeError.
 
         A missing/unusable measurement yields distance=None only for that object.
+        Optical depth is opt-in for evaluation. Provenance survives a rejected measurement.
         Route producers may echo the token alone or also its original index.
         """
         scope = asdict(self.context)
@@ -124,7 +131,12 @@ class TrackedFrame:
             if not isinstance(distances, dict):
                 raise ValueError("bad_batch")
             _check_context(distances, scope, required=True)
-            if distances.get("source") not in ("measured", "synthetic") or not all(
+            if distances.get("source") not in (
+                "measured",
+                "synthetic",
+                "predicted",
+                "ground_truth",
+            ) or not all(
                 type(distances.get(k)) is str and distances[k].strip()
                 for k in ("method_id", "calibration_id")
             ):
@@ -140,8 +152,20 @@ class TrackedFrame:
             obs = assignment.observation
             token = obs.detection_token
             distance = None
+            provenance = None
             if token in distance_rows:
-                distance = _distance_record(scope, obs, distance_rows[token], distances)
+                row = distance_rows[token]
+                provenance = {
+                    **{
+                        k: distances[k]
+                        for k in ("source", "method_id", "calibration_id")
+                    },
+                    "range_ref": row.get("range_ref"),
+                    "measurement_kind": row.get("measurement_kind"),
+                }
+                distance = _distance_record(
+                    scope, obs, row, distances, include_optical_z
+                )
             joined.append(
                 {
                     **scope,
@@ -153,6 +177,7 @@ class TrackedFrame:
                     "reuse_speed_history": assignment.reuse_speed_history
                     and distance is not None,
                     "distance": distance,
+                    "range_provenance": deepcopy(provenance),
                     "route": deepcopy(route_rows.get(token)),
                 }
             )
@@ -202,11 +227,27 @@ def _check_context(row, scope, *, required):
                 raise ValueError("frame_mismatch")
 
 
-def _distance_record(scope, observation, row, batch):
+def _distance_record(scope, observation, row, batch, include_optical_z):
     ms = row.get("measured_timestamp_ms")
     value = row.get("distance_m")
     if (
-        row.get("range_ref") != "front_bumper_longitudinal"
+        row.get("range_ref")
+        not in ((BUMPER_RANGE, OPTICAL_Z) if include_optical_z else (BUMPER_RANGE,))
+        or batch["source"] == "predicted"
+        or any(
+            row.get(k, batch[k]) != batch[k]
+            for k in ("source", "method_id", "calibration_id")
+        )
+        or any(
+            record.get(k, expected) != expected
+            for record in (row, batch)
+            for k, expected in (
+                ("unit", "m"),
+                ("distance_unit", "m"),
+                ("error_unit", "m"),
+                ("timestamp_unit", "ms"),
+            )
+        )
         or row.get("quality") != "ok"
         or row.get("measurement_kind") != "observed"
         or not number(value)

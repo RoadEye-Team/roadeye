@@ -80,6 +80,32 @@ assert [r["route"]["state"] for r in rows] == ["in_path", "out_of_path"]
 - 빈 탐지 배열도 `update`에 전달합니다. `frame.events`에서 첫 소실은 `track_unobserved`, 마지막 관측 후 350ms를 넘긴 트랙은 `track_ended`로 받습니다. 시각이 불명이면 `timestamp_ms=None`을 전달합니다. 이 경우 기존 ID를 종료하고 현재 박스에 새 ID를 붙입니다.
 - 탐색 시 `tracker.reset("demo", "clip.mp4", 1)`처럼 새 구간을 열고 이후 프레임 문맥에도 같은 구간을 씁니다. 재시작은 새 실행 또는 구간, 영상 변경은 새 영상 문맥을 사용합니다. 동일 구간의 최근 64프레임에 대한 동일 입력 재시도는 기존 결과를 돌려줍니다.
 
+### 객체별 상대접근속도
+
+같은 구간에 `SegmentSpeed`를 하나 만들고 빈 프레임까지 순서대로 전달합니다. 위 예제의 첫 프레임은 신원을 확인하는 동안 속도를 보류합니다.
+
+```python
+from roadeye.tracking import SegmentSpeed
+
+speed = SegmentSpeed(*context.scope)
+rows = speed.update(frame, distances)
+assert rows[0]["speed_status"] == "ambiguous_identity"
+assert rows[0]["closing_speed_mps"] is None
+```
+
+확인된 관측 5개가 400ms 이상 이어지면 최근 600ms·최대 64개 거리의 모든 쌍에서 접근속도 중앙값(m/s)을 구합니다. 접근은 양수, 이탈은 음수, 정지는 0입니다. 거리 응답은 m, 시각은 ms입니다. 거리 기준·출처·방법·보정이 바뀌거나 관측이 끊기면 새 이력을 시작합니다.
+
+| 거리 입력 | 속도 출력 |
+| --- | --- |
+| `range_ref="camera_optical_z"`, KITTI 정답은 `source="ground_truth"` | 광축 깊이 감소율을 `diagnostic_closing_speed_mps`에 기록합니다. |
+| `range_ref="front_bumper_longitudinal"`, 합성 거리 또는 검증 프로파일이 없는 관측 | `estimate_only`와 진단값을 반환합니다. 거리 오차가 불명이면 `error_m`은 `None`입니다. |
+| 같은 범퍼 축의 `source="measured"`, `measurement_kind="observed"`, 검증된 방법·보정·오차 범위 | 물리 제약을 통과하면 `valid`와 `closing_speed_mps`를 반환합니다. |
+| 예측 거리·거리 누락, 모호한 신원, 이력 부족, 물리 제약 모순 | 속도는 `None`입니다. `speed_status`로 보류 사유를, 응답이 있는 경우 `range_provenance`로 출처와 기준축을 확인합니다. |
+
+`SegmentSpeed(..., profile=validated_profile)`의 `ValidatedProfile`은 통합 코드에서 독립 검증한 방법·보정 ID, 거리 적용 범위와 오차, 속도·가속도 상한, 같은 시계에서 허용한 지연(ms)으로 구성합니다. 기본값은 `None`입니다. 관측 쌍별 속도 범위의 교집합이 비거나 연속 구간의 평균속도가 가속도 상한과 모순이면 `inconsistent_range`로 이력을 끊습니다. 현재 가능한 속도 범위를 중앙값이 벗어나면 `changing_speed`로 보류합니다.
+
+`speed.view(display_ms)`는 마지막 프레임을 같은 영상 시계의 표시시각으로 조회합니다. `speed_timestamp_ms`는 점속도의 관측시각이며, `speed_interval_mps`와 `distance_interval_m`은 `interval_timestamp_ms` 시점의 범위입니다. 허용 지연을 넘으면 `stale`, 거리 하한이 0 이하이면 `possible_contact`로 경고용 수치를 비웁니다.
+
 ## 팀 작업
 
 1. Issues에서 작업 목적과 완료 조건을 적고 담당자를 지정합니다.
