@@ -207,7 +207,13 @@ class SegmentSpeed:
         self._capture = []
         self._lock = RLock()
 
-    def update(self, frame: TrackedFrame, distances: dict | None = None) -> list[dict]:
+    def update(
+        self,
+        frame: TrackedFrame,
+        distances: dict | None = None,
+        *,
+        routes: list[dict] | None = None,
+    ) -> list[dict]:
         """Join the frame's distance sidecar and return estimates at capture time.
 
         Reject foreign, reversed or conflicting frames. Join failures leave all
@@ -217,7 +223,7 @@ class SegmentSpeed:
         with self._lock:
             if context.scope != self._scope:
                 raise ValueError("foreign_segment")
-            joined = frame.join(distances, include_optical_z=True)
+            joined = frame.join(distances, routes, include_optical_z=True)
             if (
                 self._context is not None
                 and context.frame_index <= self._context.frame_index

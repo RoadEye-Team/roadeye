@@ -153,6 +153,7 @@ class TrackedFrame:
             token = obs.detection_token
             distance = None
             provenance = None
+            distance_reason = None
             if token in distance_rows:
                 row = distance_rows[token]
                 provenance = {
@@ -163,6 +164,8 @@ class TrackedFrame:
                     "range_ref": row.get("range_ref"),
                     "measurement_kind": row.get("measurement_kind"),
                 }
+                if isinstance(row.get("reason"), str):
+                    distance_reason = row["reason"]
                 distance = _distance_record(
                     scope, obs, row, distances, include_optical_z
                 )
@@ -177,6 +180,7 @@ class TrackedFrame:
                     "reuse_speed_history": assignment.reuse_speed_history
                     and distance is not None,
                     "distance": distance,
+                    "distance_reason": distance_reason,
                     "range_provenance": deepcopy(provenance),
                     "route": deepcopy(route_rows.get(token)),
                 }

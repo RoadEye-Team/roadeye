@@ -1,5 +1,6 @@
 """One owner for each ordered run/video/segment stream."""
 
+from copy import copy
 from threading import RLock
 
 from roadeye.detection.contract import Detection
@@ -27,6 +28,12 @@ class SegmentTracker:
             self._last_index = -1
             self._last_known_ms = -1
             self._serial = 0
+
+    def _stage(self):
+        """Private candidate for FrameDelivery. update replaces tracks and advances its own ledger."""
+        candidate = copy(self)
+        candidate._cache = self._cache.copy()
+        return candidate
 
     def update(
         self, context: FrameContext, detections: list[Detection]
