@@ -15,6 +15,7 @@ from pathlib import Path
 
 import cv2
 
+from .cases import CaseCollector
 from .judge import JudgeConfig
 from .lane_path import LANE_DEVICES, LanePath
 from .path_stub import NoPath, PathProvider, StaticPath
@@ -42,6 +43,8 @@ WINDOW = "RoadEye"
 # 표시 창의 최대 폭. 원본 1920px을 그대로 띄우면 Windows 배율(125~150%)에서
 # 창이 화면보다 커져 일부만 보인다. 저장 파일은 원본 크기 그대로 둔다.
 SHOW_MAX_WIDTH_PX = 1280
+# 문제 사례 종류마다 저장할 캡처 수의 상한. 목록(cases.jsonl)에는 모두 남는다.
+CASE_CAPTURES = 30
 # 이미 만든 표시 창. 창이 없을 때 getWindowProperty를 부르면 Qt 백엔드에서
 # 예외가 나므로 조회하지 않고 직접 기억한다.
 _windows: set[str] = set()
@@ -106,6 +109,11 @@ def parse_args(argv=None) -> argparse.Namespace:
         help="경로 모듈 설정의 추론 장치를 바꿀 때 지정",
     )
     parser.add_argument("--no-track", action="store_true", help="추적 ID를 붙이지 않음")
+    parser.add_argument(
+        "--no-cases",
+        action="store_true",
+        help="문제 사례(경로 실패·탐지 오류·탐지 끊김) 캡처와 cases.jsonl을 만들지 않음",
+    )
     parser.add_argument(
         "--show", action="store_true", help="처리 중 화면 표시 (q/Esc 종료)"
     )
@@ -206,6 +214,12 @@ def _process_source(source, args, detector, path, judge, tracker_factory):
 
     tracker = None
     overlay = None
+    collector = (
+        None
+        if getattr(args, "no_cases", False)
+        else CaseCollector(out_dir, source.name, max_captures=CASE_CAPTURES)
+    )
+    case_counts: dict[str, int] | None = None
     path.reset(video=video)
     processor = FrameProcessor(detector, path, judge, NoRisk(), None)
     errors = 0
@@ -223,6 +237,8 @@ def _process_source(source, args, detector, path, judge, tracker_factory):
                 proc_total_ms += record["proc_ms"]
                 jsonl.write(record)
                 canvas = render_frame(frame, record)
+                if collector is not None:
+                    collector.observe(record, canvas)
                 if video:
                     if overlay is None:
                         overlay = VideoOverlayWriter(out_dir / "overlay.mp4", stats.fps)
@@ -237,6 +253,9 @@ def _process_source(source, args, detector, path, judge, tracker_factory):
         finally:
             if overlay is not None:
                 overlay.close()
+            # 중단돼도 그때까지 모은 사례 목록은 남긴다
+            if collector is not None:
+                case_counts = collector.close()
     elapsed = time.perf_counter() - started
     if stats.error:
         log.error("%s: %s", source, stats.error)
@@ -245,6 +264,8 @@ def _process_source(source, args, detector, path, judge, tracker_factory):
         "video_id": source.name,
         "output_dir": str(out_dir),
         "detector_errors": errors,
+        # 문제 사례 종류별 개수 (cases.jsonl). --no-cases면 null
+        "cases": case_counts,
         "elapsed_s": round(elapsed, 3),
         # 읽기·탐지·경로·추적·판정·그리기·저장을 모두 포함한 벽시계 처리율
         "processing_fps": round(stats.frames_read / elapsed, 2)
