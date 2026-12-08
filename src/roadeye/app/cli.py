@@ -41,11 +41,15 @@ WINDOW = "RoadEye"
 # 표시 창의 최대 폭. 원본 1920px을 그대로 띄우면 Windows 배율(125~150%)에서
 # 창이 화면보다 커져 일부만 보인다. 저장 파일은 원본 크기 그대로 둔다.
 SHOW_MAX_WIDTH_PX = 1280
+# 이미 만든 표시 창. 창이 없을 때 getWindowProperty를 부르면 Qt 백엔드에서
+# 예외가 나므로 조회하지 않고 직접 기억한다.
+_windows: set[str] = set()
 
 
 def _show(canvas) -> None:
     """화면에 맞게 줄여 표시한다. 창 크기는 사용자가 마우스로 바꿀 수 있다."""
-    if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+    if WINDOW not in _windows:
+        _windows.add(WINDOW)
         cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
         height, width = canvas.shape[:2]
         scale = min(1.0, SHOW_MAX_WIDTH_PX / width)
@@ -125,18 +129,29 @@ def run(
         "inputs": [],
     }
     stopped = False
-    for source in inputs:
-        if stopped:
-            break
-        summary, stopped = _process_source(
-            source, args, detector, path, judge, tracker_factory
-        )
-        run_record["inputs"].append(summary)
-    if args.show:
-        cv2.destroyAllWindows()
-    run_record["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")
-    run_record["stopped_by_user"] = stopped
-    write_run(args.out / "run.json", run_record)
+    # 중간에 예외나 Ctrl+C로 멈춰도 run.json을 남겨, 결과 폴더가 완료된 실행인지
+    # 알 수 있게 한다. 완료되지 않은 입력은 inputs에 들어가지 않는다.
+    run_record["status"] = "running"
+    try:
+        for source in inputs:
+            if stopped:
+                break
+            summary, stopped = _process_source(
+                source, args, detector, path, judge, tracker_factory
+            )
+            run_record["inputs"].append(summary)
+        run_record["status"] = "stopped_by_user" if stopped else "completed"
+    except BaseException as error:
+        run_record["status"] = "failed"
+        run_record["error"] = f"{type(error).__name__}: {error}"
+        raise
+    finally:
+        if args.show:
+            cv2.destroyAllWindows()
+            _windows.clear()
+        run_record["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+        run_record["stopped_by_user"] = stopped
+        write_run(args.out / "run.json", run_record)
     return run_record
 
 

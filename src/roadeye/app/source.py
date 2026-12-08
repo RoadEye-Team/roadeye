@@ -4,7 +4,8 @@
 - `video_id`: 입력 파일명(확장자 포함)
 - `frame_index`: 원본 첫 프레임이 0
 - `timestamp_ms`: OpenCV `CAP_PROP_POS_MSEC`(디코더 시각)에서 첫 프레임 값을 뺀 값.
-  얻지 못했거나 앞 프레임보다 진행하지 않으면 None. 이미지는 None.
+  얻지 못했거나 지금까지 기록한 가장 늦은 시각보다 진행하지 않으면 None. 이미지는 None.
+  기록되는 시각은 항상 증가한다(위험도 계산이 시간 역행을 다루지 않도록).
 """
 
 import math

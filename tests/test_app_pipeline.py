@@ -210,6 +210,15 @@ class SourceTests(unittest.TestCase):
         _, stats = self.read(FakeCapture([0.0], declared=0))
         self.assertEqual(stats.end_reason, "end_unverified")
 
+    def test_recorded_time_never_goes_backward(self):
+        # 디코더 시각이 90으로 되돌아간 뒤 120은 이미 기록한 133보다 이르므로 null.
+        # 33 다음에 20을 쓰면 위험도 계산의 시간 순서가 깨진다.
+        ids, stats = self.read(FakeCapture([100.0, 133.0, 90.0, 120.0, 150.0], 5))
+        self.assertEqual(
+            [i["timestamp_ms"] for i in ids], [0.0, 33.0, None, None, 50.0]
+        )
+        self.assertEqual(stats.null_timestamps, 2)
+
     def test_open_failure(self):
         capture = FakeCapture([], declared=0, opened=False)
         ids, stats = self.read(capture)
@@ -287,6 +296,20 @@ class RunTests(unittest.TestCase):
         saved = json.loads((out / "run.json").read_text("utf-8"))
         self.assertEqual(saved["timestamp_source"], record["timestamp_source"])
         self.assertEqual(len(saved["inputs"]), 2)
+        self.assertEqual(saved["status"], "completed")
+
+    def test_run_record_is_written_when_run_fails(self):
+        class BrokenTracker(FakeTracker):
+            def assign(self, detections):
+                raise KeyboardInterrupt
+
+        detector = FakeDetector([[detection(0, [80, 60, 120, 99])]])
+        with self.assertRaises(KeyboardInterrupt):
+            run(self.args("broken"), detector=detector, tracker_factory=BrokenTracker)
+        saved = json.loads((self.tmp / "broken" / "run.json").read_text("utf-8"))
+        self.assertEqual(saved["status"], "failed")
+        self.assertIn("KeyboardInterrupt", saved["error"])
+        self.assertEqual(saved["inputs"], [])
 
     def test_refuses_non_empty_output(self):
         out = self.tmp / "busy"
