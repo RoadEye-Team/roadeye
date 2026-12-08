@@ -8,6 +8,8 @@
 
 탐지 배포 모델은 F1 best입니다. Mac CPU에서 입력 640, confidence 0.15, NMS IoU 0.60을 사용합니다. [Mac 개발 영상 검증과 통합 호출 예제](docs/object-detection/handoffs/issue-20.md) · [최종 시험 결과와 F1 인수인계](docs/object-detection/handoffs/issue-21.md) · [확정 설정](configs/detection-final.toml) · [검증 비교·오류 사례와 재현 방법](docs/object-detection/handoffs/issue-19.md)
 
+통합 실행 프로그램은 같은 원본 프레임을 탐지기와 경로 모듈에 넣고, 내 경로 안 객체는 녹색, 밖은 회색으로 표시해 결과 영상과 프레임별 JSONL을 저장합니다. 경로 모듈이 병합되기 전까지는 고정 경로로 동작합니다. [실행 방법](#통합-실행-프로그램)
+
 다음 목표는 앞차에 가까워지는 장면과 차량에 가려졌던 보행자가 앞으로 나오는 장면에서 위험 경고를 시연하는 것입니다. 팀은 모델 학습과 경고 기능 개발을 병행합니다. 경고 기능은 기존 YOLO의 탐지 결과로 먼저 개발하고, 자체 학습 모델도 같은 형식으로 연결합니다.
 
 ## 객체 탐지 개발 환경
@@ -34,6 +36,24 @@ python -m unittest discover -s tests -v
 [탐지 입출력 및 클래스 계약](docs/object-detection/contract.md) · [기본 설정](configs/detection.toml) · [Mac 검증 결과와 Colab 재현 절차](docs/object-detection/handoffs/issue-14.md)
 
 [데이터 v1.1 인수 검사와 예비 학습](docs/object-detection/handoffs/issue-16.md) · [탐지 평가 실행과 B0 검증 결과](docs/object-detection/handoffs/issue-17.md)
+
+## 통합 실행 프로그램
+
+위 개발 환경과 가중치를 준비한 뒤 저장소 루트에서 실행합니다. `--input`에는 영상·이미지 파일 또는 이들이 든 폴더를, `--out`에는 비어 있는 새 폴더를 지정합니다. 기본 탐지 모델은 B0이며, F1은 `--detection-config configs/detection-final.toml`, 2차 모델은 `--detection-config configs/detection-candidate-night-v2.json`으로 바꿉니다. 가중치 준비는 [2차 모델 안내](docs/object-detection/handoffs/phase2.md)를 따르고, 추론 장치는 `--device cpu`처럼 바꿀 수 있습니다.
+
+```bash
+python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive
+python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
+```
+
+입력 파일마다 `--out/<파일명>/` 아래에 `overlay.mp4`(이미지는 `overlay.<확장자>`)와 `frames.jsonl`이 생기고, 실행 전체 기록은 `--out/run.json`에 남습니다. `--show`는 처리 중 화면을 띄우며 `q` 또는 `Esc`로 멈춥니다. `--path none`은 경로 인식 실패 프레임처럼 모든 객체를 녹색으로 표시하고, `--no-track`은 추적 ID를 붙이지 않습니다.
+
+| 출력 | 내용 |
+| --- | --- |
+| `frames.jsonl` | 프레임마다 한 줄. [통합 프레임 규격](docs/object-detection/contract.md#통합-프레임-규격)의 `video_id`, `frame_index`, `timestamp_ms`, `detections`에 `img_w`, `img_h`, `detector_status`, `path`, `proc_ms`를 더합니다. 객체마다 `track_id`, `in_path`, `in_path_reason`, `risk`, `ttc_s`, `display`를 더합니다. |
+| `run.json` | 실행 인자, 장비·패키지 버전, 판정 설정, 시각 취득 방식(OpenCV 디코더 시각, 첫 프레임 기준), 입력별 프레임 수·종료 사유·탐지 오류 수·처리 fps |
+
+판정 기준점은 박스 하단 중앙 `((x1+x2)/2, y2)`이고, 경로 다각형 안이나 경계 위면 경로 안입니다. 보닛선 높이(`hood_y_ratio`)를 설정하면 기준점의 y는 `min(y2, hood_y_ratio × 프레임 높이)`가 되므로, 보닛 아래까지 내려온 박스는 설정 전후로 판정이 달라질 수 있습니다. 경로를 계산하지 못한 프레임은 모든 객체를 녹색으로 표시하고 `in_path`에 `null`을 씁니다. 화면 좌우 한쪽 끝에 닿은 잘린 박스는 경로 밖으로 처리하며, 이 거리와 최소 박스 높이, 보닛선 높이, 고정 경로 꼭짓점은 [통합 설정](configs/app.toml)에서 바꿉니다. 탐지 예외가 난 프레임은 `detector_status`를 `error`, `detections`를 `[]`로 기록하고 다음 프레임을 처리합니다. 위험도 모듈이 연결되면 경로 안 객체에 주의(주황)·높음(빨강)을 덮어씁니다.
 
 ## 객체 추적과 거리·경로 응답 연결
 
