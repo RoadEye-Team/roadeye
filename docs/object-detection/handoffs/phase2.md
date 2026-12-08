@@ -9,7 +9,7 @@
 
 ## 설치와 실행
 
-두 ZIP을 `~/Downloads`에 저장한 뒤 저장소 루트에서 실행합니다. 기존 가상 환경을 사용 중이라면 설치 명령부터 실행합니다. 모델 ZIP 안의 실행 코드는 별도 폴더에서 재현할 때 사용할 수 있습니다.
+두 ZIP을 `~/Downloads`에 저장한 뒤 저장소 루트에서 실행합니다. 탐지기를 시작할 때는 한 커밋에서 체크아웃한 설정 파일 전체를 사용하고, 로딩이 끝날 때까지 해당 체크아웃의 브랜치와 설정을 고정합니다. 기존 가상 환경을 사용 중이라면 설치 명령부터 실행합니다. 모델 ZIP 안의 실행 코드는 별도 폴더에서 재현할 때 사용할 수 있습니다.
 
 ```sh
 python3 -m venv .venv
@@ -24,21 +24,23 @@ printf '%s  %s\n' \
   | shasum -a 256 -c - && \
   unzip -n "$MODEL_ZIP" 'weights/*' -d . && \
   mkdir -p runs/phase2 && \
-  unzip -n "$CLIPS_ZIP" -d runs/phase2
+  RUN_DIR=$(mktemp -d "$PWD/runs/phase2/check.XXXXXX") && \
+  unzip "$CLIPS_ZIP" -d "$RUN_DIR"
 ```
 
-해시 검사와 압축 풀기가 모두 성공하면 아래처럼 실행합니다. 체크포인트 6개와 조명 분류 파라미터는 실행 시 각각의 설정에 기록된 SHA-256으로 검증합니다. Ultralytics가 처음 실행될 때 설정을 만드는 메시지는 JSONL과 분리합니다.
+해시 검사와 압축 풀기가 모두 성공하면 같은 셸에서 아래처럼 실행합니다. 체크포인트 6개와 조명 분류 파라미터는 실행 시 각각의 설정에 기록된 SHA-256으로 검증합니다. Ultralytics가 처음 실행될 때 설정을 만드는 메시지는 JSONL과 분리합니다.
 
 ```sh
-SAMPLE="$PWD/runs/phase2/RoadEye_Task4_Phase2_Clips/02_night_pedestrian_input.mp4"
+SAMPLE="$RUN_DIR/RoadEye_Task4_Phase2_Clips/02_night_pedestrian_input.mp4"
 python -c 'import ultralytics'
 python -m roadeye.detection.example \
   --config configs/detection-candidate-night-v2.json \
-  --video "$SAMPLE" --device mps > runs/phase2/night.jsonl
+  --video "$SAMPLE" --device mps > "$RUN_DIR/night.jsonl"
+cmp "$RUN_DIR/night.jsonl" "$RUN_DIR/RoadEye_Task4_Phase2_Clips/02_night_pedestrian_detections.jsonl"
 python -m unittest discover -s tests -v
 ```
 
-`--device mps`는 Apple Silicon에서 검증했습니다. CPU에서는 `--device cpu`를 지정하거나 장치 옵션을 생략합니다. 기존 CLI 기본값은 `configs/detection.toml`의 YOLO11n이며 F1은 기존 `--config configs/detection-final.toml`로 선택합니다. Python에서는 `ObjectDetector(load_config(path))`로 기존 TOML 설정을 계속 사용할 수 있습니다. 2차 설정을 Python에서 읽을 때는 `roadeye.detection.candidate.load_detector(path)`를 사용하고 프레임마다 `detect(frame_bgr)`를 호출합니다.
+`--device mps`는 Apple Silicon에서 검증했습니다. 위 `cmp`는 같은 MPS 환경에서 생성한 기준 JSONL과 비교합니다. CPU에서는 `--device cpu`를 지정하거나 장치 옵션을 생략하고, 같은 CPU 환경에서 전달 ZIP으로 생성한 JSONL을 비교 대상으로 사용합니다. 기존 CLI 기본값은 `configs/detection.toml`의 YOLO11n이며 F1은 기존 `--config configs/detection-final.toml`로 선택합니다. Python에서는 `ObjectDetector(load_config(path))`로 기존 TOML 설정을 계속 사용할 수 있습니다. 2차 설정을 Python에서 읽을 때는 `roadeye.detection.candidate.load_detector(path)`를 사용하고 프레임마다 `detect(frame_bgr)`를 호출합니다.
 
 4번 담당자는 ZIP 안의 `*_input.mp4`를 입력하고, 같은 이름의 `*_detections.jsonl`을 0부터 시작하는 `frame_index`로 연결해 `*_preview.mp4`와 비교합니다. JSONL의 `bbox_xyxy`는 입력 프레임의 원본 픽셀 좌표입니다.
 
