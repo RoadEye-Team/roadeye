@@ -1,12 +1,13 @@
 """Refine motorcycle detections on frames that the packaged lighting model marks as night."""
 
 import hashlib
+import json
 from numbers import Real
 from pathlib import Path
 
-from .config import load_config
+from .candidate import load_components
 from .contract import make_detection, validate_frame
-from .detector import INFERENCE_MAX_DET, ObjectDetector
+from .detector import INFERENCE_MAX_DET
 from .fusion import combine
 from .lighting import frame_probability
 
@@ -15,24 +16,14 @@ class NightMotorcycleDetector:
     def __init__(
         self, path: Path, settings, base_factory, *, device: str | None = None
     ):
-        settings_path = path.parent / settings["base"]
-        if (
-            hashlib.sha256(settings_path.read_bytes()).hexdigest()
-            != settings["base_sha256"]
-        ):
-            raise ValueError("base profile digest mismatch")
-        self.base = base_factory(settings_path, device=device)
-        self.models = {
-            key: ObjectDetector(load_config(path.parent / location, device=device))
-            for key, location in settings["models"].items()
-        }
+        models = settings["models"]
         self.layers = settings["layers"]
         self.threshold = settings["threshold"]
         if not self.layers or not 0 <= self.threshold <= 1:
             raise ValueError("invalid motorcycle profile")
         sources = [layer["source"] for layer in self.layers]
         if len(set(sources)) != len(sources) or set(sources) - {"phase1"} != set(
-            self.models
+            models
         ):
             raise ValueError("motorcycle sources do not match model definitions")
         if (
@@ -40,6 +31,19 @@ class NightMotorcycleDetector:
             or self.layers[0]["weight"] != 1
         ):
             raise ValueError("invalid motorcycle fusion weights")
+
+        settings_path = path.parent / settings["base"]
+        profile_bytes = settings_path.read_bytes()
+        if hashlib.sha256(profile_bytes).hexdigest() != settings["base_sha256"]:
+            raise ValueError("base profile digest mismatch")
+        self.base = base_factory(
+            settings_path, profile=json.loads(profile_bytes), device=device
+        )
+        try:
+            self.models = load_components(path.parent, models, device=device)
+        except BaseException:
+            del self.base
+            raise
 
     def detect(self, frame, *, conf=None):
         validate_frame(frame)

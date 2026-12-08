@@ -14,15 +14,28 @@ from .detector import INFERENCE_MAX_DET, ObjectDetector
 from .lighting import frame_probability
 
 
+def load_components(directory: Path, models, *, device: str | None):
+    configs = {
+        name: load_config(directory / location, device=device)
+        for name, location in models.items()
+    }
+    detectors = {}
+    try:
+        for name, config in configs.items():
+            detectors[name] = ObjectDetector(config)
+    except BaseException:
+        detectors.clear()
+        raise
+    return detectors
+
+
 class ProfileDetector:
-    def __init__(self, path: Path, *, device: str | None = None):
-        profile = json.loads(path.read_text(encoding="utf-8"))
+    def __init__(self, path: Path, *, device: str | None = None, profile=None):
+        if profile is None:
+            profile = json.loads(path.read_bytes())
         if profile["schema"] != 1:
             raise ValueError("unknown detection profile schema")
-        self.detectors = {
-            name: ObjectDetector(load_config(path.parent / config, device=device))
-            for name, config in profile["models"].items()
-        }
+        models = profile["models"]
         self.rules = profile["classes"]
         expected = ["vehicle", "pedestrian", "motorcycle", "bicycle"]
         if [rule["name"] for rule in self.rules] != expected:
@@ -30,7 +43,7 @@ class ProfileDetector:
         for class_rule in self.rules:
             for rule in (class_rule["day"], class_rule["night"]):
                 sources = rule["sources"]
-                if not sources or any(name not in self.detectors for name in sources):
+                if not sources or any(name not in models for name in sources):
                     raise ValueError("unknown detector in class rule")
                 mode = rule["mode"]
                 if {"single": 1, "merge": 2, "size": 3, "cascade": 3}.get(mode) != len(
@@ -46,6 +59,8 @@ class ProfileDetector:
             raise ValueError("illumination parameter digest mismatch")
         with np.load(BytesIO(parameters), allow_pickle=False) as state:
             self.lighting = {name: state[name] for name in state.files}
+
+        self.detectors = load_components(path.parent, models, device=device)
 
     def detect(self, frame, *, conf=None):
         from .fusion import combine, scaled
@@ -120,5 +135,5 @@ def load_detector(path: Path, *, device: str | None = None):
             return NightMotorcycleDetector(
                 path, settings, ProfileDetector, device=device
             )
-        return ProfileDetector(path, device=device)
+        return ProfileDetector(path, device=device, profile=settings)
     return ObjectDetector(load_config(path, device=device))

@@ -1,10 +1,14 @@
+import hashlib
+import json
+import tempfile
 import unittest
+import weakref
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
 
-from roadeye.detection.candidate import ProfileDetector, load_detector
+from roadeye.detection.candidate import ProfileDetector, load_components, load_detector
 from roadeye.detection.config import load_config
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -78,3 +82,63 @@ class LoadDetectorTests(unittest.TestCase):
         self.assertEqual(set(settings["models"]), {"coco26m_960", "motorbest_768"})
         self.assertIs(base_factory, ProfileDetector)
         self.assertEqual(detector.call_args.kwargs, {"device": "mps"})
+
+    @patch("roadeye.detection.candidate.ObjectDetector")
+    def test_phase2_reads_verified_base_once(self, detector):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lighting = root / "lighting.npz"
+            np.savez(lighting, bias=0)
+            base = root / "base.json"
+            profile = json.loads((CONFIGS / "detection-candidate.json").read_bytes())
+            profile["illumination"] = {
+                "file": lighting.name,
+                "sha256": hashlib.sha256(lighting.read_bytes()).hexdigest(),
+            }
+            profile["models"] = {
+                k: str(CONFIGS / v) for k, v in profile["models"].items()
+            }
+            base.write_text(json.dumps(profile))
+            settings = json.loads(
+                (CONFIGS / "detection-candidate-night-v2.json").read_bytes()
+            )
+            settings["base"] = base.name
+            settings["base_sha256"] = hashlib.sha256(base.read_bytes()).hexdigest()
+            settings["models"] = {
+                k: str(CONFIGS / v) for k, v in settings["models"].items()
+            }
+            entry = root / "phase2.json"
+            entry.write_text(json.dumps(settings))
+            with patch.object(
+                Path, "open", autospec=True, side_effect=Path.open
+            ) as opened:
+                load_detector(entry)
+            self.assertEqual(sum(c.args[0] == base for c in opened.call_args_list), 1)
+            self.assertEqual(detector.call_count, 6)
+            base.write_text("{}")
+            with self.assertRaisesRegex(ValueError, "base profile digest mismatch"):
+                load_detector(entry)
+            self.assertEqual(detector.call_count, 6)
+
+    def test_completed_components_released_on_later_failure(self):
+        refs = []
+
+        def build(config):
+            if refs:
+                raise ValueError("invalid second model")
+            detector = Mock()
+            refs.append(weakref.ref(detector))
+            return detector
+
+        with patch("roadeye.detection.candidate.ObjectDetector", side_effect=build):
+            try:
+                load_components(
+                    CONFIGS,
+                    {"one": "detection.toml", "two": "detection-final.toml"},
+                    device=None,
+                )
+            except ValueError as error:
+                self.assertEqual(str(error), "invalid second model")
+                self.assertIsNone(refs[0]())
+            else:
+                self.fail("expected the second model load to fail")
