@@ -13,8 +13,13 @@
 
 `risk_warning`은 위험도 모듈이 연결되면 동작한다. 지금은 위험도가 항상 null이라 생기지
 않는다. 같은 종류의 캡처는 `max_captures` 장까지만 저장하고 목록에는 모두 남긴다.
+
+사례는 끝나는 즉시 `cases.jsonl`에 한 줄씩 쓰므로 목록은 사례가 끝난 순서다. 긴 영상에서도
+메모리에는 열린 구간과 최근 추적 ID만 남는다. 이 기능은 부가 기록이라 캡처나 목록 쓰기가
+실패해도 경고만 남기고 결과 영상·프레임 JSONL 처리는 계속한다.
 """
 
+import logging
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +29,11 @@ from numpy.typing import NDArray
 
 from .writer import JsonlWriter, write_image
 
+log = logging.getLogger(__name__)
 RISK_DISPLAYS = ("caution", "danger")
+# 이 프레임 수보다 오래 보이지 않은 추적 ID는 잊는다. 추적기는 놓친 객체를 약 1초만
+# 유지하므로 그 뒤 같은 ID가 다시 나오지 않는다. 넉넉하게 잡아 메모리만 제한한다.
+STALE_TRACK_FRAMES = 300
 
 
 @dataclass
@@ -47,7 +56,7 @@ class CaseCollector:
     """한 입력(영상 또는 이미지)의 문제 사례를 모은다.
 
     `observe`를 프레임 순서대로 부르고 마지막에 `close`를 부른다. `close`는 열린 구간을
-    닫고 `cases.jsonl`을 쓴 뒤 종류별 개수를 반환한다.
+    닫아 기록하고 종류별 개수를 반환한다.
     """
 
     def __init__(self, out_dir: Path, video_id: str, *, max_captures: int = 30):
@@ -56,9 +65,16 @@ class CaseCollector:
         self.out_dir = out_dir
         self.video_id = video_id
         self.max_captures = max_captures
-        self._cases: list[_Segment] = []
+        self._jsonl: JsonlWriter | None = None
+        try:
+            self._jsonl = JsonlWriter(out_dir / "cases.jsonl")
+        except OSError as error:
+            log.warning("%s: cannot open case list: %s", video_id, error)
+        self._counts: Counter[str] = Counter()
         self._open: dict[str, _Segment] = {}
         self._captured: Counter[str] = Counter()
+        # (종류, 프레임 번호) → 저장한 캡처. 같은 프레임을 두 번 저장·계산하지 않는다.
+        self._captures: dict[tuple[str, int], str] = {}
         # track_id → 마지막으로 보인 프레임 기록
         self._last_seen: dict[int, dict] = {}
 
@@ -77,29 +93,41 @@ class CaseCollector:
         risky = [d for d in record["detections"] if d.get("display") in RISK_DISPLAYS]
         self._segment("risk_warning", bool(risky), record, canvas, self._risk_detail)
         self._gaps(record, canvas)
+        self._forget_stale_tracks(record["frame_index"])
 
     def close(self) -> dict[str, int]:
         for kind in list(self._open):
-            self._close(kind)
-        self._cases.sort(key=lambda c: (c.start["frame_index"], c.kind))
-        with JsonlWriter(self.out_dir / "cases.jsonl") as jsonl:
-            for case in self._cases:
-                jsonl.write(
-                    {
-                        "kind": case.kind,
-                        "video_id": self.video_id,
-                        "start_frame": case.start["frame_index"],
-                        "start_ms": case.start["timestamp_ms"],
-                        "end_frame": case.end["frame_index"],
-                        "end_ms": case.end["timestamp_ms"],
-                        "frames": case.end["frame_index"]
-                        - case.start["frame_index"]
-                        + 1,
-                        "capture": case.capture,
-                        "detail": case.detail,
-                    }
-                )
-        return dict(Counter(case.kind for case in self._cases))
+            self._emit(self._open.pop(kind))
+        if self._jsonl is not None:
+            try:
+                self._jsonl.close()
+            except OSError as error:
+                log.warning("%s: cannot close case list: %s", self.video_id, error)
+            self._jsonl = None
+        return dict(self._counts)
+
+    def _emit(self, case: _Segment) -> None:
+        self._counts[case.kind] += 1
+        if self._jsonl is None:
+            return
+        try:
+            self._jsonl.write(
+                {
+                    "kind": case.kind,
+                    "video_id": self.video_id,
+                    "start_frame": case.start["frame_index"],
+                    "start_ms": case.start["timestamp_ms"],
+                    "end_frame": case.end["frame_index"],
+                    "end_ms": case.end["timestamp_ms"],
+                    "frames": case.end["frame_index"] - case.start["frame_index"] + 1,
+                    "capture": case.capture,
+                    "detail": case.detail,
+                }
+            )
+        except OSError as error:
+            # 목록 쓰기가 실패하면 이후 줄은 쓰지 않고 개수만 센다.
+            log.warning("%s: cannot write case list: %s", self.video_id, error)
+            self._jsonl = None
 
     def _segment(self, kind, active, record, canvas, detail) -> None:
         if active:
@@ -114,10 +142,7 @@ class CaseCollector:
                     detail(record),
                 )
         elif kind in self._open:
-            self._close(kind)
-
-    def _close(self, kind: str) -> None:
-        self._cases.append(self._open.pop(kind))
+            self._emit(self._open.pop(kind))
 
     def _gaps(self, record: dict, canvas: NDArray[np.uint8]) -> None:
         for obj in record["detections"]:
@@ -137,7 +162,7 @@ class CaseCollector:
                         else None
                     )
                     # 구간은 마지막으로 보인 프레임부터 다시 보인 프레임까지
-                    self._cases.append(
+                    self._emit(
                         _Segment(
                             "detection_gap",
                             last,
@@ -153,12 +178,32 @@ class CaseCollector:
                     )
             self._last_seen[track_id] = _stamp(record)
 
+    def _forget_stale_tracks(self, frame_index: int) -> None:
+        if frame_index % STALE_TRACK_FRAMES:
+            return
+        oldest = frame_index - STALE_TRACK_FRAMES
+        self._last_seen = {
+            track_id: seen
+            for track_id, seen in self._last_seen.items()
+            if seen["frame_index"] >= oldest
+        }
+
     def _capture(self, kind: str, record: dict, canvas) -> str | None:
+        key = (kind, record["frame_index"])
+        if key in self._captures:
+            return self._captures[key]
         if self._captured[kind] >= self.max_captures:
             return None
-        self._captured[kind] += 1
         name = f"cases/{kind}_{record['frame_index']:06d}.jpg"
-        write_image(self.out_dir / name, canvas)
+        try:
+            write_image(self.out_dir / name, canvas)
+        except OSError as error:
+            log.warning(
+                "%s: cannot write case capture %s: %s", self.video_id, name, error
+            )
+            return None
+        self._captured[kind] += 1
+        self._captures[key] = name
         return name
 
     @staticmethod

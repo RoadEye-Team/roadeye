@@ -2,10 +2,11 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
-from roadeye.app.cases import CaseCollector
+from roadeye.app.cases import STALE_TRACK_FRAMES, CaseCollector
 
 CANVAS = np.zeros((20, 30, 3), dtype=np.uint8)
 
@@ -122,6 +123,46 @@ class CaseCollectorTests(unittest.TestCase):
             [r["capture"] is not None for r in rows], [True, True, False, False]
         )
         self.assertEqual(len(list((self.out / "cases").iterdir())), 2)
+
+    def test_two_gaps_in_same_frame_share_one_capture(self):
+        # ID 1·2가 같은 프레임에 다시 나타나도 사진 1장, 상한도 1장만 차감
+        records = [
+            record(0, objects=[(1, "in_path"), (2, "in_path")]),
+            record(1),
+            record(2, objects=[(1, "in_path"), (2, "in_path")]),
+            record(3),
+            record(4, objects=[(1, "in_path")]),
+        ]
+        counts, rows = self.collect(records, max_captures=2)
+        self.assertEqual(counts, {"detection_gap": 3})
+        self.assertEqual(
+            [r["capture"] for r in rows],
+            [
+                "cases/detection_gap_000002.jpg",
+                "cases/detection_gap_000002.jpg",
+                "cases/detection_gap_000004.jpg",
+            ],
+        )
+
+    def test_capture_write_failure_does_not_stop_collection(self):
+        records = [record(0), record(1, error=True), record(2)]
+        with (
+            patch("roadeye.app.cases.write_image", side_effect=OSError("disk full")),
+            self.assertLogs("roadeye.app.cases", "WARNING"),
+        ):
+            counts, rows = self.collect(records)
+        self.assertEqual(counts, {"detector_error": 1})
+        self.assertIsNone(rows[0]["capture"])
+
+    def test_long_unseen_tracks_are_forgotten(self):
+        collector = CaseCollector(self.out, "clip.mp4")
+        collector.observe(record(0, objects=[(9, "in_path")]), CANVAS)
+        collector.observe(record(STALE_TRACK_FRAMES * 2), CANVAS)
+        self.assertEqual(collector._last_seen, {})
+        collector.observe(
+            record(STALE_TRACK_FRAMES * 2 + 1, objects=[(9, "in_path")]), CANVAS
+        )
+        self.assertEqual(collector.close(), {})
 
 
 if __name__ == "__main__":
