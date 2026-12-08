@@ -107,21 +107,19 @@ class ProfileDetector:
                 computed[key] = boxes
             cut = conf if conf is not None else rule["threshold"]
             for x, y, u, v, score, category in computed[key]:
-                if int(category) == class_id:
+                if int(category) == class_id and float(score) > cut:
                     output.append(
                         (
                             float(score),
                             class_id,
                             self.rules[class_id]["name"],
                             [x, y, u, v],
-                            cut,
                         )
                     )
         output.sort(key=lambda item: -item[0])
         return [
             make_detection(class_id, name, score, coords)
-            for score, class_id, name, coords, cut in output[:INFERENCE_MAX_DET]
-            if score > cut
+            for score, class_id, name, coords in output[:INFERENCE_MAX_DET]
         ]
 
 

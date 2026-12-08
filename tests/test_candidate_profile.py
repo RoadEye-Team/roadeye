@@ -10,6 +10,7 @@ import numpy as np
 
 from roadeye.detection.candidate import ProfileDetector, load_components, load_detector
 from roadeye.detection.config import load_config
+from roadeye.detection.fusion import combine, scaled
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 
@@ -54,6 +55,30 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(detector.detect(frame), [])
         self.assertEqual(len(detector.detect(frame, conf=0.30)), 1)
         self.assertEqual(detector.detectors["night"].detect.call_count, 2)
+
+    @patch("roadeye.detection.candidate.frame_probability", return_value=0.1)
+    def test_class_threshold_precedes_final_limit(self, _):
+        detector = self.detector()
+        detector.rules[0]["day"]["threshold"] = 0.5
+        detector.rules[2]["day"]["sources"] = ["night"]
+        vehicle = {"class_id": 0, "confidence": 0.5, "bbox_xyxy": [0, 0, 8, 8]}
+        motorcycle = dict(vehicle, class_id=2, confidence=0.3)
+        detector.detectors["day"].detect.return_value = [vehicle] * 300
+        detector.detectors["night"].detect.return_value = [motorcycle]
+        frame = np.zeros((32, 32, 3), np.uint8)
+        self.assertEqual([obj["class_id"] for obj in detector.detect(frame)], [2])
+        self.assertEqual(len(detector.detect(frame, conf=0.1)), 300)
+
+    def test_fusion_preserves_candidates_until_class_selection(self):
+        vehicles = [[i, 0, i + 1, 10, 0.8, 0] for i in range(300)]
+        motorcycle = [[0, 0, 1, 10, 0.3, 2]]
+        weights = [1.0] * 4
+        for boxes in (
+            combine(vehicles, motorcycle, weights),
+            scaled(vehicles, motorcycle, [], weights, 640, 640),
+        ):
+            self.assertEqual(len(boxes), 301)
+            self.assertEqual(list(boxes[:, 5]).count(2), 1)
 
     def test_invalid_conf_is_rejected_before_inference(self):
         detector = self.detector()

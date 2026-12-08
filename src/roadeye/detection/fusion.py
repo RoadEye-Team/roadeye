@@ -45,7 +45,7 @@ def combine(first, second, mix):
         torch.from_numpy(merged[:, 5].astype(np.int64)),
         0.6,
     )
-    return merged[chosen.numpy()[:300]]
+    return merged[chosen.numpy()]
 
 
 def scaled(first, detail, large, mix, width, height, boundary=48):
@@ -70,4 +70,4 @@ def scaled(first, detail, large, mix, width, height, boundary=48):
         torch.from_numpy(data[:, 5].astype(np.int64)),
         0.55,
     )
-    return data[ix.numpy()[:300]]
+    return data[ix.numpy()]

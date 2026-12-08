@@ -85,7 +85,7 @@ class NightMotorcycleDetector:
                 else combine(merged, boxes, [layer["weight"]] * 4)
             )
         cut = self.threshold if conf is None else conf
-        for x, y, right, bottom, score, _ in merged[: INFERENCE_MAX_DET - len(other)]:
+        for x, y, right, bottom, score, _ in merged[: INFERENCE_MAX_DET - len(result)]:
             if score > cut:
                 result.append(
                     make_detection(2, "motorcycle", float(score), [x, y, right, bottom])

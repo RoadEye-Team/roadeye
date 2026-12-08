@@ -28,7 +28,7 @@ class MotorcycleRefinementTests(unittest.TestCase):
     @patch("roadeye.detection.night_motorcycle.frame_probability", return_value=0.9)
     def test_preserves_other_classes_and_respects_capacity(self, _):
         other = [box(0, 0.6)] * 299
-        self.detector.base.detect.return_value = other + [box(2, 0.2)]
+        self.detector.base.detect.return_value = other + [box(0, 0.2)]
         self.detector.models["extra"].detect.return_value = [
             box(2, 0.8),
             box(2, 0.7),
