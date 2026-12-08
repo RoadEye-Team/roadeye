@@ -16,6 +16,7 @@ from pathlib import Path
 import cv2
 
 from .judge import JudgeConfig
+from .lane_path import LANE_DEVICES, LanePath
 from .path_stub import NoPath, PathProvider, StaticPath
 from .pipeline import Detector, FrameProcessor
 from .render import render_frame
@@ -88,9 +89,21 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--app-config", type=Path, default=Path("configs/app.toml"))
     parser.add_argument(
         "--path",
-        choices=["static", "none"],
+        choices=["static", "lane", "none"],
         default="static",
-        help="static: 설정의 고정 경로, none: 경로 실패(전체 녹색) 확인용",
+        help="static: 설정의 고정 경로, lane: 경로 인식 모듈, "
+        "none: 경로 실패(전체 녹색) 확인용",
+    )
+    parser.add_argument(
+        "--lane-config",
+        type=Path,
+        default=Path("configs/lane.toml"),
+        help="--path lane에서 쓸 경로 모듈 설정 (ONNX 위치 포함)",
+    )
+    parser.add_argument(
+        "--lane-device",
+        choices=LANE_DEVICES,
+        help="경로 모듈 설정의 추론 장치를 바꿀 때 지정",
     )
     parser.add_argument("--no-track", action="store_true", help="추적 ID를 붙이지 않음")
     parser.add_argument(
@@ -108,9 +121,10 @@ def run(
     inputs = list_inputs(args.input)
     if args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"output folder is not empty: {args.out}")
-    args.out.mkdir(parents=True, exist_ok=True)
     judge, polygon_ratio = load_app_config(args.app_config)
-    path: PathProvider = NoPath() if args.path == "none" else StaticPath(polygon_ratio)
+    # 경로 모듈이나 ONNX가 없으면 여기서 원인과 함께 멈춘다. 출력 폴더는 그 뒤에 만든다.
+    path = _make_path(args, polygon_ratio)
+    args.out.mkdir(parents=True, exist_ok=True)
 
     if detector is None:
         # TOML(B0·F1 단일 모델)과 2차 JSON 프로필을 모두 읽는 탐지 담당 로더
@@ -131,6 +145,7 @@ def run(
         "detection_config": str(args.detection_config),
         "judge": asdict(judge),
         "path_provider": type(path).__name__,
+        "path_config": _path_record(path, args),
         "tracker": None if tracker_factory is None else "bytetrack",
         "risk_provider": "NoRisk",
         "timestamp_source": TIME_SOURCE,
@@ -164,6 +179,25 @@ def run(
     return run_record
 
 
+def _make_path(args: argparse.Namespace, polygon_ratio) -> PathProvider:
+    if args.path == "none":
+        return NoPath()
+    if args.path == "lane":
+        return LanePath(args.lane_config, device=getattr(args, "lane_device", None))
+    return StaticPath(polygon_ratio)
+
+
+def _path_record(path: PathProvider, args: argparse.Namespace) -> dict | None:
+    if not isinstance(path, LanePath):
+        return None
+    return {
+        "lane_config": str(args.lane_config),
+        "weights": path.weights.name,
+        "device": path.config.device,
+        "margin_ratio": path.config.margin_ratio,
+    }
+
+
 def _process_source(source, args, detector, path, judge, tracker_factory):
     video = is_video(source)
     stats = SourceStats(kind="video" if video else "image", path=str(source))
@@ -172,7 +206,7 @@ def _process_source(source, args, detector, path, judge, tracker_factory):
 
     tracker = None
     overlay = None
-    path.reset()
+    path.reset(video=video)
     processor = FrameProcessor(detector, path, judge, NoRisk(), None)
     errors = 0
     proc_total_ms = 0.0

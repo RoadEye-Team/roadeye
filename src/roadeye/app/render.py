@@ -15,6 +15,7 @@ COLORS: dict[Display, tuple[int, int, int]] = {
     "danger": (0, 0, 255),
 }
 PATH_FILL = (0, 160, 0)
+LANE_COLOR = (255, 160, 0)  # 검출 차선, 파랑 계열 (경로 모듈 미리보기와 같은 계열)
 PATH_ALPHA = 0.25
 
 
@@ -22,6 +23,11 @@ def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
     """입력 프레임은 바꾸지 않고 그림을 그린 새 배열을 반환한다."""
     canvas = frame.copy()
     path = record.get("path") or {}
+    # 경로 모듈이 찾은 차선. 경로가 왜 그렇게 나왔는지 확인할 수 있게 얇게 그린다.
+    for lane in path.get("lanes") or []:
+        if len(lane) >= 2:
+            points = np.round(np.asarray(lane, dtype=np.float64)).astype(np.int32)
+            cv2.polylines(canvas, [points], False, LANE_COLOR, 1, cv2.LINE_AA)
     polygon = path.get("path_polygon")
     if polygon:
         points = np.round(np.asarray(polygon, dtype=np.float64)).astype(np.int32)

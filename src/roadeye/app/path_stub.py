@@ -1,8 +1,8 @@
-"""경로 모듈이 dev에 병합되기 전까지 쓰는 고정 경로.
+"""경로 제공자 인터페이스와 경로 모듈 없이 쓰는 고정 경로.
 
 반환 형식은 lane-inference 브랜치의 `roadeye.lane.contract.PathResult`와 같다.
-경로 모듈이 병합되면 `PathEstimator`/`VideoPathEstimator`로 바꾸고 이 형식 정의는
-`roadeye.lane.contract`에서 가져온다.
+실제 경로 모듈은 `lane_path.LanePath`가 감싼다. 경로 모듈이 dev에 병합되면 이
+형식 정의는 `roadeye.lane.contract`에서 가져온다.
 """
 
 from collections.abc import Sequence
@@ -41,7 +41,9 @@ class PathProvider(Protocol):
         self, frame: NDArray[np.uint8], frame_index: int, timestamp_ms: float | None
     ) -> PathResult: ...
 
-    def reset(self) -> None: ...
+    def reset(self, *, video: bool = True) -> None:
+        """새 입력을 시작할 때 부른다. `video`는 입력이 영상인지 이미지인지다."""
+        ...
 
 
 def unavailable_path(reason: str) -> PathResult:
@@ -74,7 +76,7 @@ class StaticPath:
             status="ok", reason=None, lanes=[], ego_lane=None, path_polygon=polygon
         )
 
-    def reset(self) -> None:
+    def reset(self, *, video: bool = True) -> None:
         pass
 
 
@@ -86,5 +88,5 @@ class NoPath:
     ) -> PathResult:
         return unavailable_path("no_lane_detected")
 
-    def reset(self) -> None:
+    def reset(self, *, video: bool = True) -> None:
         pass
