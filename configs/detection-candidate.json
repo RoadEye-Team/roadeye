@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "classes": [
+    {
+      "name": "vehicle",
+      "day": {
+        "sources": [
+          "v15_640",
+          "quality1_768"
+        ],
+        "mode": "merge",
+        "weights": [
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ],
+        "threshold": 0.51
+      },
+      "night": {
+        "sources": [
+          "v15_640",
+          "quality1_768"
+        ],
+        "mode": "merge",
+        "weights": [
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ],
+        "threshold": 0.41
+      }
+    },
+    {
+      "name": "pedestrian",
+      "day": {
+        "sources": [
+          "v15_640",
+          "quality1_768"
+        ],
+        "mode": "merge",
+        "weights": [
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ],
+        "threshold": 0.33
+      },
+      "night": {
+        "sources": [
+          "v15_640",
+          "quality1_768"
+        ],
+        "mode": "merge",
+        "weights": [
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ],
+        "threshold": 0.24
+      }
+    },
+    {
+      "name": "motorcycle",
+      "day": {
+        "sources": [
+          "v15_640",
+          "full1_640"
+        ],
+        "mode": "merge",
+        "weights": [
+          0.45,
+          0.45,
+          0.45,
+          0.45
+        ],
+        "threshold": 0.13
+      },
+      "night": {
+        "sources": [
+          "v15_640",
+          "full1_640",
+          "F1_640"
+        ],
+        "mode": "size",
+        "weights": [
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ],
+        "threshold": 0.31
+      }
+    },
+    {
+      "name": "bicycle",
+      "day": {
+        "sources": [
+          "v15_640",
+          "quality1_768"
+        ],
+        "mode": "merge",
+        "weights": [
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ],
+        "threshold": 0.53
+      },
+      "night": {
+        "sources": [
+          "v15_640",
+          "quality1_768",
+          "F1_640"
+        ],
+        "mode": "size",
+        "weights": [
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ],
+        "threshold": 0.1
+      }
+    }
+  ],
+  "models": {
+    "F1_640": "candidate-F1_640.toml",
+    "full1_640": "candidate-full1_640.toml",
+    "quality1_768": "candidate-quality1_768.toml",
+    "v15_640": "candidate-v15_640.toml"
+  },
+  "illumination": {
+    "file": "../weights/candidate-lighting.npz",
+    "sha256": "cba832b1bc4dd0517993becace2c47b0e44e9e858814d74193854f10b6556ddf"
+  }
+}

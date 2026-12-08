@@ -8,6 +8,8 @@
 
 탐지 배포 모델은 F1 best입니다. Mac CPU에서 입력 640, confidence 0.15, NMS IoU 0.60을 사용합니다. [Mac 개발 영상 검증과 통합 호출 예제](docs/object-detection/handoffs/issue-20.md) · [최종 시험 결과와 F1 인수인계](docs/object-detection/handoffs/issue-21.md) · [확정 설정](configs/detection-final.toml) · [검증 비교·오류 사례와 재현 방법](docs/object-detection/handoffs/issue-19.md)
 
+2차 탐지 모델은 `configs/detection-candidate-night-v2.json`을 지정해 실행할 수 있습니다. [2차 모델 설치·실행, 4번 담당자 통합 샘플 및 고정 시험 520장 비교](docs/object-detection/handoffs/phase2.md)
+
 다음 목표는 앞차에 가까워지는 장면과 차량에 가려졌던 보행자가 앞으로 나오는 장면에서 위험 경고를 시연하는 것입니다. 팀은 모델 학습과 경고 기능 개발을 병행합니다. 경고 기능은 기존 YOLO의 탐지 결과로 먼저 개발하고, 자체 학습 모델도 같은 형식으로 연결합니다.
 
 ## 객체 탐지 개발 환경

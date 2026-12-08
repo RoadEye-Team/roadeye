@@ -1,0 +1,17 @@
+weights = "../weights/motorbest.pt"
+weights_sha256 = "f31eecc15938c3e05672f0f4956fa3c5d68f2c8ece4d8b6b9874dcf9009a6d26"
+model_kind = "finetuned"
+device = "cpu"
+imgsz = 768
+conf = 0.15
+nms_iou = 0.6
+
+[mapping]
+version = "aihub597-road-objects-v1.1"
+project_names = ["vehicle", "pedestrian", "motorcycle", "bicycle"]
+
+[class_conf]
+vehicle = 0.30
+pedestrian = 0.18
+motorcycle = 0.25
+bicycle = 0.20

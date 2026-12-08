@@ -5,11 +5,18 @@ import json
 import math
 from contextlib import closing
 from pathlib import Path
+from typing import Protocol
 
 import cv2
+import numpy as np
+from numpy.typing import NDArray
 
-from .config import load_config
-from .detector import ObjectDetector
+from .candidate import load_detector
+from .contract import Detection
+
+
+class FrameDetector(Protocol):
+    def detect(self, frame: NDArray[np.uint8]) -> list[Detection]: ...
 
 
 def video_frames(path: Path):
@@ -55,7 +62,7 @@ def video_frames(path: Path):
         capture.release()
 
 
-def detect_video(path: Path, detector: ObjectDetector) -> None:
+def detect_video(path: Path, detector: FrameDetector) -> None:
     with closing(video_frames(path)) as frames:
         for identity, frame in frames:
             print(json.dumps({**identity, "detections": detector.detect(frame)}))
@@ -67,8 +74,11 @@ def main() -> None:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--image", type=Path)
     source.add_argument("--video", type=Path)
+    parser.add_argument(
+        "--device", choices=("cpu", "mps", "cuda:0"), help="설정의 추론 장치 재지정"
+    )
     args = parser.parse_args()
-    detector = ObjectDetector(load_config(args.config))
+    detector = load_detector(args.config, device=args.device)
     if args.video is not None:
         detect_video(args.video, detector)
     else:
