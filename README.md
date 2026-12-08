@@ -51,7 +51,8 @@ python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
 | 출력 | 내용 |
 | --- | --- |
 | `frames.jsonl` | 프레임마다 한 줄. [통합 프레임 규격](docs/object-detection/contract.md#통합-프레임-규격)의 `video_id`, `frame_index`, `timestamp_ms`, `detections`에 `img_w`, `img_h`, `detector_status`, `path`, `proc_ms`를 더합니다. 객체마다 `track_id`, `in_path`, `in_path_reason`, `risk`, `ttc_s`, `display`를 더합니다. |
-| `run.json` | 실행 인자, 장비·패키지 버전, 판정 설정, 시각 취득 방식(OpenCV 디코더 시각, 첫 프레임 기준), 입력별 프레임 수·종료 사유·탐지 오류 수·처리 fps |
+| `cases.jsonl`, `cases/` | 문제 사례 목록과 캡처. 경로 인식 실패(`path_unavailable`)·탐지 오류(`detector_error`)·위험 경고(`risk_warning`)는 연속 구간마다 한 줄과 첫 프레임 캡처, 추적 ID가 사라졌다 다시 나타난 탐지 끊김(`detection_gap`)은 다시 나타난 프레임을 캡처합니다. 경로 밖 객체의 끊김은 목록에만 남기며, 종류마다 캡처는 30장까지입니다. `--no-cases`로 끕니다. |
+| `run.json` | 실행 인자, 장비·패키지 버전, 판정 설정, 시각 취득 방식(OpenCV 디코더 시각, 첫 프레임 기준), 입력별 프레임 수·종료 사유·탐지 오류 수·문제 사례 수·처리 fps |
 
 판정 기준점은 박스 하단 중앙 `((x1+x2)/2, y2)`이고, 경로 다각형 안이나 경계 위면 경로 안입니다. 보닛선 높이(`hood_y_ratio`)를 설정하면 기준점의 y는 `min(y2, hood_y_ratio × 프레임 높이)`가 되므로, 보닛 아래까지 내려온 박스는 설정 전후로 판정이 달라질 수 있습니다. 경로를 계산하지 못한 프레임은 모든 객체를 녹색으로 표시하고 `in_path`에 `null`을 씁니다. 화면 좌우 한쪽 끝에 닿은 잘린 박스는 경로 밖으로 처리하며, 이 거리와 최소 박스 높이, 보닛선 높이, 고정 경로 꼭짓점은 [통합 설정](configs/app.toml)에서 바꿉니다. 탐지 예외가 난 프레임은 `detector_status`를 `error`, `detections`를 `[]`로 기록하고 다음 프레임을 처리합니다. 위험도 모듈이 연결되면 경로 안 객체에 주의(주황)·높음(빨강)을 덮어씁니다.
 

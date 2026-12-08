@@ -314,6 +314,11 @@ class RunTests(unittest.TestCase):
         self.assertEqual(saved["timestamp_source"], record["timestamp_source"])
         self.assertEqual(len(saved["inputs"]), 2)
         self.assertEqual(saved["status"], "completed")
+        # 탐지 예외 1구간(2번), 빈 프레임·예외로 사라졌다 3번에 돌아온 ID 1
+        self.assertEqual(clip["cases"], {"detector_error": 1, "detection_gap": 1})
+        self.assertEqual(still["cases"], {})
+        cases = (out / "clip.mp4" / "cases.jsonl").read_text("utf-8").splitlines()
+        self.assertEqual(len(cases), 2)
 
     def test_run_record_is_written_when_run_fails(self):
         class BrokenTracker(FakeTracker):
