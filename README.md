@@ -14,6 +14,8 @@
 
 체크아웃한 저장소 루트에서 실행합니다. Mac 검증 환경은 Apple M4 Pro, Python 3.13.7입니다. 패키지는 Python 3.11 이상을 사용합니다.
 
+2차 탐지 모델은 `configs/detection-candidate-night-v2.json`을 지정해 실행할 수 있습니다. [2차 모델 설치·실행, 4번 담당자 통합 샘플 및 고정 시험 520장 비교](docs/object-detection/handoffs/phase2.md)
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate

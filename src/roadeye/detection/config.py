@@ -2,7 +2,7 @@
 
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -23,6 +23,15 @@ class DetectionConfig:
     conf: float
     nms_iou: float
     mapping: ClassMapping | None
+    class_conf: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def inference_floor(self) -> float:
+        if not self.class_conf or self.mapping is None:
+            return self.conf
+        return min(
+            self.class_conf.get(name, self.conf) for name in self.mapping.project_names
+        )
 
 
 def _required_keys(
@@ -69,7 +78,7 @@ def _read_mapping(table: dict, kind: str) -> ClassMapping:
     return ClassMapping(table["version"], names, sources)
 
 
-def load_config(path: Path) -> DetectionConfig:
+def load_config(path: Path, *, device: str | None = None) -> DetectionConfig:
     """TOML 설정을 읽고 장비별 상대 경로를 설정 파일 기준으로 해석한다."""
     with path.open("rb") as stream:
         data = tomllib.load(stream)
@@ -84,7 +93,7 @@ def load_config(path: Path) -> DetectionConfig:
             "conf",
             "nms_iou",
         },
-        ("mapping",),
+        ("mapping", "class_conf"),
     )
     if not _name(data["weights"]) or Path(data["weights"]).suffix != ".pt":
         raise ValueError("weights must be a .pt file path")
@@ -94,7 +103,10 @@ def load_config(path: Path) -> DetectionConfig:
     kind = data["model_kind"]
     if kind not in ("coco", "finetuned"):
         raise ValueError("model_kind must be coco or finetuned")
-    if data["device"] not in ("cpu", "mps", "cuda:0"):
+    available_devices = ("cpu", "mps", "cuda:0")
+    if data["device"] not in available_devices or (
+        device is not None and device not in available_devices
+    ):
         raise ValueError("device must be cpu, mps or cuda:0")
     if type(data["imgsz"]) is not int or data["imgsz"] <= 0:
         raise ValueError("imgsz must be a positive integer")
@@ -104,13 +116,22 @@ def load_config(path: Path) -> DetectionConfig:
     mapping = _read_mapping(data["mapping"], kind) if "mapping" in data else None
     if kind == "finetuned" and mapping is None:
         raise ValueError("finetuned requires an approved mapping")
+    class_conf = data.get("class_conf", {})
+    if not isinstance(class_conf, dict):
+        raise TypeError("class_conf must be a table")
+    for name, value in class_conf.items():
+        if mapping is None or name not in mapping.project_names:
+            raise ValueError(f"unknown project class in class_conf: {name}")
+        if type(value) not in (float, int) or not 0 <= value <= 1:
+            raise ValueError(f"class_conf.{name} must be within [0, 1]")
     return DetectionConfig(
         (path.parent / data["weights"]).resolve(),
         digest.lower(),
         kind,
-        data["device"],
+        data["device"] if device is None else device,
         data["imgsz"],
         float(data["conf"]),
         float(data["nms_iou"]),
         mapping,
+        {name: float(value) for name, value in class_conf.items()},
     )
