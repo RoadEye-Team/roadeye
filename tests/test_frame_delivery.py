@@ -192,6 +192,25 @@ class DeliveryTests(unittest.TestCase):
         core.accept(new, packet(0)[1])
         self.assertEqual(core.view(new, 0)["objects"][0]["track_id"], 1)
 
+    def test_interrupted_reset_preserves_old_commit_and_allows_retry(self):
+        core = warmed()
+        ctx = packet(6)[0]
+        before = core.view(ctx, 625)
+        new = replace(ctx, segment_id=1, frame_index=0, timestamp_ms=0)
+        with (
+            patch("roadeye.tracking.delivery._Segment", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            core.reset(*new.scope)
+        self.assertEqual(core.view(ctx, 625), before)
+        self.assertEqual(core.view(ctx, 620)["state"], "clock_unavailable")
+        self.assertEqual(core.accept(*packet(6)), "replay")
+        core.reset(*new.scope)
+        core.accept(new, [])
+        self.assertEqual(core.view(new, 0)["state"], "no_observations")
+        with self.assertRaisesRegex(ValueError, "fresh segment"):
+            core.reset(*ctx.scope)
+
     def test_loss_keeps_last_valid_until_track_end(self):
         core = warmed()
         ctx, det, _, routes = packet(7)

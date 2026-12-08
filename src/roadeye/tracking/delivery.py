@@ -88,23 +88,36 @@ class _Commit:
     ledger: dict
 
 
+@dataclass
+class _Segment:
+    scope: tuple[str, str, int]
+    used_scopes: frozenset[tuple[str, str, int]]
+    max_age_ms: float
+    commit: _Commit
+    display_index: int = -1
+    display_ms: float = -1
+
+
 class FrameDelivery:
     """accept() acknowledges a whole frame. Only view() publishes display values."""
 
     def __init__(self, run_id, video_id, segment_id=0, *, profile=None):
         self._lock = RLock()
-        self._used = set()
+        self._segment: _Segment | None = None
         self.reset(run_id, video_id, segment_id, profile=profile)
 
     def reset(self, run_id, video_id, segment_id, *, profile=None):
         """Seek/restart with a fresh scope and its independently selected bounds."""
         with self._lock:
             scope = FrameContext(run_id, video_id, segment_id, 0, None).scope
-            if scope in self._used:
+            used = (
+                self._segment.used_scopes if self._segment is not None else frozenset()
+            )
+            if scope in used:
                 raise ValueError("reset requires a fresh segment")
             if profile is not None and not isinstance(profile, ValidatedProfile):
                 raise ValueError("expected validated profile")
-            self._commit = _Commit(
+            commit = _Commit(
                 SegmentTracker(*scope),
                 SegmentSpeed(*scope, profile=profile),
                 None,
@@ -112,24 +125,24 @@ class FrameDelivery:
                 [],
                 {},
             )
-            self._used.add(scope)
-            self._scope = scope
-            self._max_age = profile.max_age_ms if profile else 0
-            self._display_index = self._display_ms = -1
+            self._segment = _Segment(
+                scope, used | {scope}, profile.max_age_ms if profile else 0, commit
+            )
 
     def accept(
         self, context: FrameContext, detections: list, distances=None, routes=None
     ) -> str:
         """Supply None at the collection deadline to commit missing ranges for this frame."""
         with self._lock:
-            if context.scope != self._scope:
+            segment = self._segment
+            if context.scope != segment.scope:
                 raise ValueError("foreign_segment")
             detections, distances, routes = deepcopy(
                 (detections, distances, [] if routes is None else routes)
             )
             digest = _fingerprint(context, detections, distances, routes)
             index = context.frame_index
-            prior = self._commit
+            prior = segment.commit
             if index in prior.ledger:
                 if prior.ledger[index] != digest:
                     raise ValueError("conflicting_frame")
@@ -154,12 +167,13 @@ class FrameDelivery:
             ledger = {**prior.ledger, index: digest}
             if len(ledger) > 64:
                 del ledger[next(iter(ledger))]
-            self._commit = _Commit(tracker, speed, context, last_valid, lost, ledger)
+            segment.commit = _Commit(tracker, speed, context, last_valid, lost, ledger)
             return "accepted"
 
     def view(self, context: FrameContext, display_ms: float) -> dict:
         """Query the screen's frame key and nondecreasing media time, even if input stops."""
         with self._lock:
+            segment = self._segment
             out = {
                 **asdict(context),
                 "state": "frame_unavailable",
@@ -167,26 +181,28 @@ class FrameDelivery:
                 "lost_tracks": [],
             }
             if (
-                context.scope != self._scope
-                or context.frame_index < self._display_index
+                context.scope != segment.scope
+                or context.frame_index < segment.display_index
             ):
                 return out
-            self._display_index = context.frame_index
+            segment.display_index = context.frame_index
             if (
                 not number(display_ms)
                 or display_ms < 0
-                or display_ms < self._display_ms
+                or display_ms < segment.display_ms
             ):
                 return {**out, "state": "clock_unavailable"}
-            self._display_ms = display_ms
-            commit = self._commit
+            segment.display_ms = display_ms
+            commit = segment.commit
             if context != commit.context:
                 return out
             out["lost_tracks"] = deepcopy(commit.lost)
             capture_ms = context.timestamp_ms
             if capture_ms is None or display_ms < capture_ms:
                 return {**out, "state": "clock_unavailable"}
-            stale = decimal_gap(display_ms, capture_ms) > Fraction(str(self._max_age))
+            stale = decimal_gap(display_ms, capture_ms) > Fraction(
+                str(segment.max_age_ms)
+            )
             rows = commit.speed.view(display_ms)
             for row in rows:
                 if stale:
