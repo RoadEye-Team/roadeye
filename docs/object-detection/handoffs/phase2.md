@@ -32,11 +32,11 @@ printf '%s  %s\n' \
 
 ```sh
 SAMPLE="$RUN_DIR/RoadEye_Task4_Phase2_Clips/02_night_pedestrian_input.mp4"
-python -c 'import ultralytics'
+python -c 'import ultralytics' &&
 python -m roadeye.detection.example \
   --config configs/detection-candidate-night-v2.json \
-  --video "$SAMPLE" --device mps > "$RUN_DIR/night.jsonl"
-cmp "$RUN_DIR/night.jsonl" "$RUN_DIR/RoadEye_Task4_Phase2_Clips/02_night_pedestrian_detections.jsonl"
+  --video "$SAMPLE" --device mps > "$RUN_DIR/night.jsonl" &&
+cmp "$RUN_DIR/night.jsonl" "$RUN_DIR/RoadEye_Task4_Phase2_Clips/02_night_pedestrian_detections.jsonl" &&
 python -m unittest discover -s tests -v
 ```
 
@@ -49,6 +49,24 @@ python -m unittest discover -s tests -v
 | `01_vehicle_approach_input.mp4` | 31 | 0–2.0초 · 중앙 오른쪽 흰 트럭 |
 | `02_night_pedestrian_input.mp4` | 36 | 0–2.0초 · 오른쪽에서 화면 중앙 쪽으로 들어오는 보행자 |
 | `03_motorcycle_input.mp4` | 72 | 0–1.5초 · 왼쪽에서 들어와 방향을 트는 오토바이 |
+
+## 기존 가중치 해시가 다를 때
+
+설치 명령의 `unzip -n`은 이미 있는 가중치를 보존합니다. 탐지기가 해시 불일치로 중단되면 오류에 나온 파일을 확인하세요. 아래는 `weights/f1-best.pt`를 복구하는 예입니다. 위에서 해시를 확인한 모델 ZIP을 사용하고, 다른 파일에서 오류가 났다면 해당 파일명과 설정의 SHA-256을 넣습니다.
+
+```sh
+WEIGHT=weights/f1-best.pt
+EXPECTED=ef9ef3f8cfa6105bbad0d02304937b185535402385c396a8566521334189ae60
+if ! printf '%s  %s\n' "$EXPECTED" "$WEIGHT" | shasum -a 256 -c -; then
+  REPAIR_DIR=$(mktemp -d "$PWD/weights/repair.XXXXXX") &&
+  unzip "$MODEL_ZIP" "$WEIGHT" -d "$REPAIR_DIR" &&
+  printf '%s  %s\n' "$EXPECTED" "$REPAIR_DIR/$WEIGHT" | shasum -a 256 -c - &&
+  cp -p "$WEIGHT" "$REPAIR_DIR/original" &&
+  mv "$REPAIR_DIR/$WEIGHT" "$WEIGHT"
+fi
+```
+
+교체가 성공하면 기존 파일은 `$REPAIR_DIR/original`에 있습니다. 위의 샘플 실행 명령으로 다시 확인합니다.
 
 ## 기본 YOLO11n과 2차 모델 비교
 
