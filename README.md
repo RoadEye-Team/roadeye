@@ -55,6 +55,97 @@ python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
 
 판정 기준점은 박스 하단 중앙 `((x1+x2)/2, y2)`이고, 경로 다각형 안이나 경계 위면 경로 안입니다. 보닛선 높이(`hood_y_ratio`)를 설정하면 기준점의 y는 `min(y2, hood_y_ratio × 프레임 높이)`가 되므로, 보닛 아래까지 내려온 박스는 설정 전후로 판정이 달라질 수 있습니다. 경로를 계산하지 못한 프레임은 모든 객체를 녹색으로 표시하고 `in_path`에 `null`을 씁니다. 화면 좌우 한쪽 끝에 닿은 잘린 박스는 경로 밖으로 처리하며, 이 거리와 최소 박스 높이, 보닛선 높이, 고정 경로 꼭짓점은 [통합 설정](configs/app.toml)에서 바꿉니다. 탐지 예외가 난 프레임은 `detector_status`를 `error`, `detections`를 `[]`로 기록하고 다음 프레임을 처리합니다. 위험도 모듈이 연결되면 경로 안 객체에 주의(주황)·높음(빨강)을 덮어씁니다.
 
+## 객체 추적과 거리·경로 응답 연결
+
+`roadeye.tracking`은 실행·영상·구간마다 객체 ID를 부여합니다. 아래 두 명령은 같은 팀 클립에서 추적 결과를 프레임별 JSONL로 출력합니다. `CLIPS`에 팀 전달 폴더 경로를 지정합니다. 영상 모드는 2차 모델 가중치를 사용합니다.
+
+```bash
+python -m roadeye.tracking.example --run-id demo --jsonl "$CLIPS/01_vehicle_approach_detections.jsonl"
+python -m roadeye.tracking.example --run-id demo --video "$CLIPS/01_vehicle_approach_input.mp4" --device mps
+```
+
+아래 예시는 같은 시간에 차량 두 대를 탐지하고, 1번이 첫 차량의 거리만 응답한 경우입니다. 1번과 3번에는 각 `observation`과 프레임 문맥을 보내고, 응답에는 실제 처리한 관측의 토큰을 그대로 돌려받습니다.
+
+```python
+from dataclasses import asdict
+from roadeye.tracking import FrameContext, SegmentTracker
+
+tracker = SegmentTracker("demo", "clip.mp4", 0)
+context = FrameContext("demo", "clip.mp4", 0, 0, 0.0)
+detections = [
+    {"class_id": 0, "class_name": "vehicle", "confidence": 0.9, "bbox_xyxy": box}
+    for box in ([10, 20, 50, 65], [200, 20, 245, 70])
+]
+frame = tracker.update(context, detections)  # 영상에서는 detector.detect(frame_bgr)를 전달
+first, second = (a.observation for a in frame.objects)
+distances = {
+    **asdict(context), "source": "synthetic", "method_id": "example", "calibration_id": "v1",
+    "objects": [{
+        "detection_index": first.detection_index, "detection_token": first.detection_token,
+        "measurement_kind": "observed", "measured_timestamp_ms": 0.0,
+        "range_ref": "front_bumper_longitudinal", "distance_m": 18.0, "quality": "ok",
+    }],
+}
+routes = [
+    {"detection_token": second.detection_token, "state": "out_of_path"},
+    {"detection_token": first.detection_token, "state": "in_path"},
+]
+rows = frame.join(distances, routes)
+assert [r["track_id"] for r in rows] == [1, 2]
+assert rows[0]["distance"]["distance_m"] == 18.0 and rows[1]["distance"] is None
+assert [r["route"]["state"] for r in rows] == ["in_path", "out_of_path"]
+```
+
+- `association`은 현재 박스의 신원 판정입니다. `confirmed`부터 새 거리 이력을 시작할 수 있습니다. `reuse_speed_history`는 직전의 유효 이력을 이어도 되는지 나타냅니다. `frame.join()`은 현재 거리까지 확인하며, 거리 누락 시 해당 행을 `distance=None`, `reuse_speed_history=False`로 반환합니다. 잘못 연결된 배치는 예외로 거절합니다.
+- 빈 탐지 배열도 `update`에 전달합니다. `frame.events`에서 첫 소실은 `track_unobserved`, 마지막 관측 후 350ms를 넘긴 트랙은 `track_ended`로 받습니다. 시각이 불명이면 `timestamp_ms=None`을 전달합니다. 이 경우 기존 ID를 종료하고 현재 박스에 새 ID를 붙입니다.
+- 탐색 시 `tracker.reset("demo", "clip.mp4", 1)`처럼 새 구간을 열고 이후 프레임 문맥에도 같은 구간을 씁니다. 재시작은 새 실행 또는 구간, 영상 변경은 새 영상 문맥을 사용합니다. 동일 구간의 최근 64프레임에 대한 동일 입력 재시도는 기존 결과를 돌려줍니다.
+
+### 객체별 상대접근속도
+
+같은 구간에 `SegmentSpeed`를 하나 만들고 빈 프레임까지 순서대로 전달합니다. 위 예제의 첫 프레임은 신원을 확인하는 동안 속도를 보류합니다.
+
+```python
+from roadeye.tracking import SegmentSpeed
+
+speed = SegmentSpeed(*context.scope)
+rows = speed.update(frame, distances)
+assert rows[0]["speed_status"] == "ambiguous_identity"
+assert rows[0]["closing_speed_mps"] is None
+```
+
+확인된 관측 5개가 400ms 이상 이어지면 최근 600ms·최대 64개 거리의 모든 쌍에서 접근속도 중앙값(m/s)을 구합니다. 접근은 양수, 이탈은 음수, 정지는 0입니다. 거리 응답은 m, 시각은 ms입니다. 거리 기준·출처·방법·보정이 바뀌거나 관측이 끊기면 새 이력을 시작합니다.
+
+| 거리 입력 | 속도 출력 |
+| --- | --- |
+| `range_ref="camera_optical_z"`, KITTI 정답은 `source="ground_truth"` | 광축 깊이 감소율을 `diagnostic_closing_speed_mps`에 기록합니다. |
+| `range_ref="front_bumper_longitudinal"`, 합성 거리 또는 검증 프로파일이 없는 관측 | `estimate_only`와 진단값을 반환합니다. 거리 오차가 불명이면 `error_m`은 `None`입니다. |
+| 같은 범퍼 축의 `source="measured"`, `measurement_kind="observed"`, 검증된 방법·보정·오차 범위 | 물리 제약을 통과하면 `valid`와 `closing_speed_mps`를 반환합니다. |
+| 예측 거리·거리 누락, 모호한 신원, 이력 부족, 물리 제약 모순 | 속도는 `None`입니다. `speed_status`로 보류 사유를, 응답이 있는 경우 `range_provenance`로 출처와 기준축을 확인합니다. |
+
+`SegmentSpeed(..., profile=validated_profile)`의 `ValidatedProfile`은 통합 코드에서 독립 검증한 방법·보정 ID, 거리 적용 범위와 오차, 속도·가속도 상한, 같은 시계에서 허용한 지연(ms)으로 구성합니다. 기본값은 `None`입니다. 관측 쌍별 속도 범위의 교집합이 비거나 연속 구간의 평균속도가 가속도 상한과 모순이면 `inconsistent_range`로 이력을 끊습니다. 경고용 점속도에는 모든 거리 오차 구간을 통과해 그 속도로 끝나는 공통 궤적도 필요합니다. 등속 또는 각 관측 간격을 절반씩 나눈 구간별 등가속도 궤적으로 이를 확인합니다. 허용된 모든 운동을 포함하는 외부 범위까지 비면 이력을 끊고, 궤적을 확인할 수 없는 경계 사례는 `trajectory_unconfirmed`로 보류합니다. 현재 가능한 속도 범위를 중앙값이 벗어나면 `changing_speed`로 보류합니다.
+
+`speed.view(display_ms)`는 마지막 프레임을 같은 영상 시계의 표시시각으로 조회합니다. `speed_timestamp_ms`는 점속도의 관측시각이며, `speed_interval_mps`와 `distance_interval_m`은 `interval_timestamp_ms` 시점의 범위입니다. 허용 지연을 넘으면 `stale`, 거리 하한이 0 이하이면 `possible_contact`로 경고용 수치를 비웁니다.
+
+### 프레임 확정과 현재 화면 조회
+
+실행 중인 스트림은 하나의 `FrameDelivery`가 소유합니다. 위 예제의 차량 2대와 거리·경로 응답을 그대로 사용할 수 있습니다.
+
+```python
+from roadeye.tracking import FrameDelivery
+
+core = FrameDelivery(*context.scope)
+assert core.accept(context, detections, distances, routes) == "accepted"
+assert core.accept(context, detections, distances, routes) == "replay"
+view = core.view(context, display_ms=0.0)
+assert [r["path_status"] for r in view["objects"]] == ["in_path", "out_of_path"]
+```
+
+1번 실행기의 광축 응답은 원본 요청에 넣은 프레임 문맥과 탐지로 `optical_distance_batch(context, detections, response, method_id=..., calibration_id=...)`를 호출해 변환합니다. 실행기를 호출하기 전에 각 탐지의 `Observation.capture(context, index, detection).detection_token`을 요청에 넣습니다(`roadeye.tracking.contract.Observation`). 응답의 프레임·토큰·인덱스·클래스를 대조합니다. `valid=false`인 객체는 `distance=None`과 실행기의 `distance_reason`을 유지합니다.
+
+거리 수집 마감에는 `distances=None`으로 한 번 확정합니다. 최근 64프레임의 동일 입력은 수신 확인만 반환합니다. 충돌·역순·종료한 구간은 예외로 거절합니다. 탐색이나 재시작 시 `core.reset(run_id, video_id, 새_구간, profile=검증_프로파일)`로 전환합니다.
+
+표시 루프는 새 입력이 없어도 현재 화면의 `FrameContext`와 같은 재생 시계의 단조 비감소 `display_ms`로 매번 조회합니다. `speed_timestamp_ms`의 점속도와 `interval_timestamp_ms`의 거리·속도 범위를 구분합니다. 경로 기한 `valid_until_ms`를 생략하면 촬영시각에만 경로를 인정합니다. 속도 기한은 프로파일의 `max_age_ms`이며 기본 프로파일이 없으면 촬영시각 이후 만료됩니다. 소실 이벤트는 `lost_tracks`의 `kind`, 마지막 관측시각 `last_seen_ms`, 마지막으로 경고용 속도가 유효했던 관측시각 `last_valid_ms`로 전달합니다. 경로 또는 속도가 불명인 경우 경계 판정은 `unknown`입니다.
+
 ## 팀 작업
 
 1. Issues에서 작업 목적과 완료 조건을 적고 담당자를 지정합니다.
