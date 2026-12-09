@@ -320,6 +320,21 @@ class RunTests(unittest.TestCase):
             Path("configs/detection-candidate-night-v2.json"), device="cpu"
         )
 
+    def test_missing_detector_weights_leave_no_output_folder(self):
+        args = parse_args(
+            ["--input", str(self.inputs), "--out", str(self.tmp / "noweights")]
+            + ["--app-config", str(CONFIG)]
+        )
+        with (
+            patch(
+                "roadeye.detection.candidate.load_detector",
+                side_effect=FileNotFoundError("weights/f1-best.pt"),
+            ),
+            self.assertRaises(FileNotFoundError),
+        ):
+            run(args, tracker_factory=FakeTracker)
+        self.assertFalse((self.tmp / "noweights").exists())
+
     def test_folder_run_writes_outputs(self):
         vehicle = detection(0, [80, 60, 120, 99])
         # clip.mp4 5프레임(3번째는 탐지 예외) 다음 still.png

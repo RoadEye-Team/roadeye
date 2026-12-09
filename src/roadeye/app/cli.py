@@ -134,15 +134,15 @@ def run(
     if args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"output folder is not empty: {args.out}")
     judge, polygon_ratio = load_app_config(args.app_config)
-    # 경로 모듈이나 ONNX가 없으면 여기서 원인과 함께 멈춘다. 출력 폴더는 그 뒤에 만든다.
+    # 경로 모듈·ONNX나 탐지 가중치(기본 2차 모델)가 없으면 여기서 원인과 함께 멈춘다.
+    # 출력 폴더는 시작 준비가 모두 끝난 뒤에 만들어, 폴더가 있으면 run.json도 남게 한다.
     path = _make_path(args, polygon_ratio)
-    args.out.mkdir(parents=True, exist_ok=True)
-
     if detector is None:
         # TOML(B0·F1 단일 모델)과 2차 JSON 프로필을 모두 읽는 탐지 담당 로더
         from roadeye.detection.candidate import load_detector
 
         detector = load_detector(args.detection_config, device=args.device)
+    args.out.mkdir(parents=True, exist_ok=True)
     if tracker_factory is None and not args.no_track:
         from .tracker import ObjectTracker
 
