@@ -59,3 +59,74 @@ class CoreMLRouteTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "MPS"):
                 load_detector(path, device="cpu")
+
+    @patch("roadeye.detection.coreml.frame_probability", return_value=0.1)
+    def test_interrupted_cleanup_before_shape_fallback(self, _lighting):
+        name = self.det.day_models[0]
+        original = Mock(return_value=["fresh"])
+        dispatch = self.det._dispatch(name, original)
+        self.det._component.return_value = ["old"]
+        self.det.engine.detect.side_effect = lambda frame, **_: dispatch(
+            frame, conf=0.001
+        )
+        with (
+            patch("roadeye.detection.coreml.wait", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.det.detect(self.frame)
+        other = self.frame[:, :4]
+        self.assertEqual(self.det.detect(other), ["fresh"])
+        original.assert_called_once_with(other, conf=0.001)
+        self.assertFalse(self.det.pending)
+
+    def test_close_releases_fallback_engine_and_is_idempotent(self):
+        self.det.close()
+        self.det.close()
+        self.assertFalse(self.det.components)
+        self.assertIsNone(self.det.engine)
+        with self.assertRaisesRegex(RuntimeError, "closed"):
+            self.det.detect(self.frame)
+
+    @patch("roadeye.detection.coreml.frame_probability", return_value=0.1)
+    def test_two_callers_consume_only_their_frame(self, _lighting):
+        from threading import Event
+
+        first_in_fusion, second_attempted, release_first = Event(), Event(), Event()
+        lock = self.det.lock
+
+        class ObservedLock:
+            def __enter__(self):
+                if first_in_fusion.is_set():
+                    second_attempted.set()
+                lock.acquire()
+
+            def __exit__(self, *_):
+                lock.release()
+
+        self.det.lock = ObservedLock()
+        self.det._component.side_effect = lambda name, tensor, shape: tensor[
+            0, 0, 0, 0
+        ].item()
+        dispatch = self.det._dispatch(
+            self.det.day_models[0], Mock(side_effect=AssertionError)
+        )
+
+        def fuse(frame, **_):
+            if frame is self.frame:
+                first_in_fusion.set()
+                if not release_first.wait(timeout=5):
+                    raise AssertionError("second caller did not reach the lock")
+            return dispatch(frame, conf=0.001)
+
+        self.det.engine.detect.side_effect = fuse
+        other = np.full_like(self.frame, 255)
+        with ThreadPoolExecutor(max_workers=2) as callers:
+            first = callers.submit(self.det.detect, self.frame)
+            try:
+                self.assertTrue(first_in_fusion.wait(timeout=5))
+                second = callers.submit(self.det.detect, other)
+                self.assertTrue(second_attempted.wait(timeout=5))
+            finally:
+                release_first.set()
+            self.assertEqual((first.result(), second.result()), (0.0, 1.0))
+        self.assertFalse(self.det.pending)

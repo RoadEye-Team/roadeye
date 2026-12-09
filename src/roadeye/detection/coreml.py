@@ -231,6 +231,10 @@ class CoreMLDetector:
         with self.lock:
             if self.closed:
                 raise RuntimeError("Detector has been closed")
+            # A prior cleanup wait may have been interrupted. Drain it before
+            # dispatch can see the new frame, including on the MPS fallback path.
+            if self.pending:
+                self._drain_pending()
             night = frame_probability(frame, self.engine.base.lighting) >= 0.5
             active = MODEL_ORDER if night else self.day_models
             tensors = {}
@@ -255,8 +259,11 @@ class CoreMLDetector:
                     )
                 return self.engine.detect(frame, conf=conf)
             finally:
-                wait(self.pending.values())
-                self.pending.clear()
+                self._drain_pending()
+
+    def _drain_pending(self):
+        wait(self.pending.values())
+        self.pending.clear()
 
     def close(self):
         with self.lock:
@@ -267,6 +274,9 @@ class CoreMLDetector:
                 self.models.clear()
                 for component in self.components.values():
                     component.__dict__.pop("detect", None)
+                self.components.clear()
+                self.engine = None
+                self.pending.clear()
                 self.closed = True
 
     def __enter__(self):
