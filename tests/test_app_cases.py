@@ -65,7 +65,9 @@ class CaseCollectorTests(unittest.TestCase):
             (case["start_frame"], case["end_frame"], case["frames"]), (2, 4, 3)
         )
         self.assertEqual((case["start_ms"], case["end_ms"]), (80.0, 160.0))
-        self.assertEqual(case["detail"], {"reason": "no_lane_detected"})
+        self.assertEqual(
+            case["detail"], {"reason": "no_lane_detected", "fallback": False}
+        )
         self.assertEqual(case["capture"], "cases/path_unavailable_000002.jpg")
         self.assertTrue((self.out / case["capture"]).is_file())
 

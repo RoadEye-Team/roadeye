@@ -7,14 +7,18 @@ from numpy.typing import NDArray
 from .judge import Display
 
 # OpenCV BGR. 경로 밖 회색, 경로 안 녹색 (contract.md),
-# 주의 주황, 높음 빨강 (4·5차 회의 결정)
+# 주의 주황, 높음 빨강 (4·5차 회의 결정), 경로 판정 불가 회색 (12/9 팀 합의)
 COLORS: dict[Display, tuple[int, int, int]] = {
     "out_of_path": (160, 160, 160),
+    "path_unknown": (120, 120, 120),
     "in_path": (0, 200, 0),
     "caution": (0, 140, 255),
     "danger": (0, 0, 255),
 }
 PATH_FILL = (0, 160, 0)
+# 차선을 못 찾아 대신 쓴 기본 사다리꼴. 실제 경로와 구분되게 채우지 않고 선만 그린다.
+FALLBACK_LINE = (0, 220, 220)
+LANE_COLOR = (255, 160, 0)  # 검출 차선, 파랑 계열 (경로 모듈 미리보기와 같은 계열)
 PATH_ALPHA = 0.25
 
 
@@ -22,6 +26,11 @@ def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
     """입력 프레임은 바꾸지 않고 그림을 그린 새 배열을 반환한다."""
     canvas = frame.copy()
     path = record.get("path") or {}
+    # 경로 모듈이 찾은 차선. 경로가 왜 그렇게 나왔는지 확인할 수 있게 얇게 그린다.
+    for lane in path.get("lanes") or []:
+        if len(lane) >= 2:
+            points = np.round(np.asarray(lane, dtype=np.float64)).astype(np.int32)
+            cv2.polylines(canvas, [points], False, LANE_COLOR, 1, cv2.LINE_AA)
     polygon = path.get("path_polygon")
     if polygon:
         points = np.round(np.asarray(polygon, dtype=np.float64)).astype(np.int32)
@@ -29,6 +38,10 @@ def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
         cv2.fillPoly(overlay, [points], PATH_FILL)
         cv2.addWeighted(overlay, PATH_ALPHA, canvas, 1 - PATH_ALPHA, 0, dst=canvas)
         cv2.polylines(canvas, [points], True, PATH_FILL, 2, cv2.LINE_AA)
+    fallback = path.get("fallback_polygon")
+    if fallback:
+        points = np.round(np.asarray(fallback, dtype=np.float64)).astype(np.int32)
+        cv2.polylines(canvas, [points], True, FALLBACK_LINE, 2, cv2.LINE_AA)
 
     thickness = max(2, round(min(frame.shape[:2]) / 360))
     scale = max(0.5, min(frame.shape[:2]) / 1080)
@@ -39,6 +52,8 @@ def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
         label = f"{obj['class_name']} {obj['confidence']:.2f}"
         if obj.get("track_id") is not None:
             label = f"#{obj['track_id']} {label}"
+        if obj.get("display") == "path_unknown":
+            label += " path?"
         if obj.get("ttc_s") is not None:
             label += f" TTC {obj['ttc_s']:.1f}s"
         _label(canvas, label, (x1, y1), color, scale)
@@ -54,7 +69,10 @@ def _status_text(record: dict) -> str:
     if record.get("timestamp_ms") is not None:
         parts.append(f"{record['timestamp_ms'] / 1000:.2f}s")
     if path.get("status") != "ok":
-        parts.append(f"path unavailable ({path.get('reason')}): all green")
+        if path.get("fallback_polygon"):
+            parts.append(f"lane unavailable ({path.get('reason')}): fallback trapezoid")
+        else:
+            parts.append(f"path unknown ({path.get('reason')}): not judged")
     if record.get("detector_status") == "error":
         parts.append("DETECTOR ERROR")
     return " | ".join(parts)

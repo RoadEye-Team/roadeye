@@ -43,14 +43,20 @@ python -m unittest discover -s tests -v
 
 ## 통합 실행 프로그램
 
-위 개발 환경과 가중치를 준비한 뒤 저장소 루트에서 실행합니다. `--input`에는 영상·이미지 파일 또는 이들이 든 폴더를, `--out`에는 비어 있는 새 폴더를 지정합니다. 기본 탐지 모델은 B0이며, F1은 `--detection-config configs/detection-final.toml`, 2차 모델은 `--detection-config configs/detection-candidate-night-v2.json`으로 바꿉니다. 가중치 준비는 [2차 모델 안내](docs/object-detection/handoffs/phase2.md)를 따르고, 추론 장치는 `--device cpu`처럼 바꿀 수 있습니다.
+위 개발 환경과 가중치를 준비한 뒤 저장소 루트에서 실행합니다. `--input`에는 영상·이미지 파일 또는 이들이 든 폴더를, `--out`에는 비어 있는 새 폴더를 지정합니다. 기본 탐지 모델은 팀 최신 2차 모델(`configs/detection-candidate-night-v2.json`)이며, 가중치는 [2차 모델 안내](docs/object-detection/handoffs/phase2.md)대로 준비합니다. 기본 YOLO11n(B0)은 `--detection-config configs/detection.toml`, F1은 `--detection-config configs/detection-final.toml`로 바꿉니다. 추론 장치는 `--device cpu`처럼 바꿀 수 있습니다.
 
 ```bash
 python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive
 python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
 ```
 
-입력 파일마다 `--out/<파일명>/` 아래에 `overlay.mp4`(이미지는 `overlay.<확장자>`)와 `frames.jsonl`이 생기고, 실행 전체 기록은 `--out/run.json`에 남습니다. `--show`는 처리 중 화면을 띄우며 `q` 또는 `Esc`로 멈춥니다. `--path none`은 경로 인식 실패 프레임처럼 모든 객체를 녹색으로 표시하고, `--no-track`은 추적 ID를 붙이지 않습니다.
+입력 파일마다 `--out/<파일명>/` 아래에 `overlay.mp4`(이미지는 `overlay.<확장자>`)와 `frames.jsonl`이 생기고, 실행 전체 기록은 `--out/run.json`에 남습니다. `--show`는 처리 중 화면을 띄우며 `q` 또는 `Esc`로 멈춥니다. `--path none`은 판정할 경로가 없는 경우처럼 모든 객체를 회색 "경로 판정 불가"로 표시하고, `--no-track`은 추적 ID를 붙이지 않습니다.
+
+기본 경로는 [통합 설정](configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 실제 경로는 `--path lane`으로 켭니다. 경로 인식 모듈(`roadeye.lane`)과 [차로 설정](configs/lane.toml)이 가리키는 `ufldv2_culane_res18.onnx`가 필요하며, 모듈이나 모델 파일이 없으면 출력 폴더를 만들기 전에 원인을 알리고 멈춥니다. 영상은 차로 변경까지 추적하고, 이미지는 한 장씩 계산합니다. 차선을 찾지 못한 프레임(`status: "unavailable"`)은 통합 설정의 고정 사다리꼴로 대신 판정해 안은 녹색, 밖은 회색으로 표시하고, 사다리꼴은 `path.fallback_polygon`에 기록하며 화면에 노란 선으로 그립니다. 경로 모듈의 `status`·`reason`은 그대로 남아 차선 실패 구간은 문제 사례(`path_unavailable`)로도 모입니다. 0.5차로 여유는 경로 모듈이 넣은 다각형을 그대로 쓰며, 검출 차선은 결과 화면에 파란 선으로 함께 그립니다. 추론 장치는 `--lane-device cpu`처럼 바꿀 수 있습니다.
+
+```bash
+python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive-lane --path lane
+```
 
 | 출력 | 내용 |
 | --- | --- |
@@ -58,7 +64,7 @@ python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
 | `cases.jsonl`, `cases/` | 문제 사례 목록과 캡처. 경로 인식 실패(`path_unavailable`)·탐지 오류(`detector_error`)·위험 경고(`risk_warning`)는 연속 구간마다 한 줄과 첫 프레임 캡처, 추적 ID가 사라졌다 다시 나타난 탐지 끊김(`detection_gap`)은 다시 나타난 프레임을 캡처합니다. 경로 밖 객체의 끊김은 목록에만 남기며, 종류마다 캡처는 30장까지입니다. `--no-cases`로 끕니다. |
 | `run.json` | 실행 인자, 장비·패키지 버전, 판정 설정, 시각 취득 방식(OpenCV 디코더 시각, 첫 프레임 기준), 입력별 프레임 수·종료 사유·탐지 오류 수·문제 사례 수·처리 fps |
 
-판정 기준점은 박스 하단 중앙 `((x1+x2)/2, y2)`이고, 경로 다각형 안이나 경계 위면 경로 안입니다. 보닛선 높이(`hood_y_ratio`)를 설정하면 기준점의 y는 `min(y2, hood_y_ratio × 프레임 높이)`가 되므로, 보닛 아래까지 내려온 박스는 설정 전후로 판정이 달라질 수 있습니다. 경로를 계산하지 못한 프레임은 모든 객체를 녹색으로 표시하고 `in_path`에 `null`을 씁니다. 화면 좌우 한쪽 끝에 닿은 잘린 박스는 경로 밖으로 처리하며, 이 거리와 최소 박스 높이, 보닛선 높이, 고정 경로 꼭짓점은 [통합 설정](configs/app.toml)에서 바꿉니다. 탐지 예외가 난 프레임은 `detector_status`를 `error`, `detections`를 `[]`로 기록하고 다음 프레임을 처리합니다. 위험도 모듈이 연결되면 경로 안 객체에 주의(주황)·높음(빨강)을 덮어씁니다.
+판정 기준점은 박스 하단 중앙 `((x1+x2)/2, y2)`이고, 경로 다각형 안이나 경계 위면 경로 안입니다. 보닛선 높이(`hood_y_ratio`)를 설정하면 기준점의 y는 `min(y2, hood_y_ratio × 프레임 높이)`가 되므로, 보닛 아래까지 내려온 박스는 설정 전후로 판정이 달라질 수 있습니다. 차선과 고정 사다리꼴 모두 쓸 수 없어 판정할 경로가 없으면 회색 "경로 판정 불가"(`display: "path_unknown"`)로 표시하고 `in_path`에 `null`을 씁니다(12/9 팀 합의). 화면 좌우 한쪽 끝에 닿은 잘린 박스는 경로 밖으로 처리하며, 이 거리와 최소 박스 높이, 보닛선 높이, 고정 경로 꼭짓점은 [통합 설정](configs/app.toml)에서 바꿉니다. 탐지 예외가 난 프레임은 `detector_status`를 `error`, `detections`를 `[]`로 기록하고 다음 프레임을 처리합니다. 위험도 모듈이 연결되면 경로 안(대신 판정한 사다리꼴 안 포함) 객체에 주의(주황, TTC 1.3초 이상 2초 미만)·높음(빨강, 1.3초 미만)을 덮어씁니다.
 
 ## 객체 추적과 거리·경로 응답 연결
 

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 InPathReason = Literal["inside", "outside", "edge_cut", "too_small", "path_unavailable"]
-Display = Literal["in_path", "out_of_path", "caution", "danger"]
+Display = Literal["in_path", "out_of_path", "path_unknown", "caution", "danger"]
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,14 @@ def judge_in_path(
 
 
 def display_level(in_path: bool | None, risk: str | None) -> Display:
-    """경로 밖은 회색, 경로 안(또는 경로 실패)은 녹색. 위험 등급은 녹색 위에만 덮어쓴다."""
+    """경로 밖은 회색, 경로 안은 녹색. 위험 등급은 경로 안 객체에만 덮어쓴다.
+
+    `in_path`가 None이면 판정할 경로가 없는 것(경로 모듈과 기본 사다리꼴 모두 없음)이다.
+    12/9 팀 합의에 따라 회색으로 두고 "경로 판정 불가"로 표시한다. 차선을 못 찾은 프레임은
+    기본 사다리꼴로 대신 판정하므로 여기에 오지 않는다.
+    """
+    if in_path is None:
+        return "path_unknown"
     if in_path is False:
         return "out_of_path"
     if risk == "high":

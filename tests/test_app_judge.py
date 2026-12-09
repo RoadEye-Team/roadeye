@@ -107,10 +107,12 @@ class DisplayTests(unittest.TestCase):
     def test_colors(self):
         self.assertEqual(display_level(False, None), "out_of_path")
         self.assertEqual(display_level(True, None), "in_path")
-        self.assertEqual(display_level(None, None), "in_path")
         self.assertEqual(display_level(True, "low"), "in_path")
         self.assertEqual(display_level(True, "caution"), "caution")
-        self.assertEqual(display_level(None, "high"), "danger")
+        self.assertEqual(display_level(True, "high"), "danger")
+        # 판정할 경로가 없으면 회색 "경로 판정 불가"이고 위험 색도 덮어쓰지 않는다
+        self.assertEqual(display_level(None, None), "path_unknown")
+        self.assertEqual(display_level(None, "high"), "path_unknown")
         # 경로 밖 객체에는 위험 색을 덮어쓰지 않는다
         self.assertEqual(display_level(False, "high"), "out_of_path")
 
