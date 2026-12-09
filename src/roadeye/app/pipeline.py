@@ -77,7 +77,7 @@ class FrameProcessor:
             path = self.path.estimate(
                 frame, identity["frame_index"], identity["timestamp_ms"]
             )
-        except Exception as error:  # noqa: BLE001 - 경로 실패는 전체 녹색으로 표시하고 계속
+        except Exception as error:  # noqa: BLE001 - 경로를 모르는 프레임으로 기록하고 계속
             log.warning(
                 "path failed on %s frame %d: %r",
                 identity["video_id"],
@@ -99,8 +99,9 @@ class FrameProcessor:
                 obj["bbox_xyxy"], polygon, (height, width), self.judge
             )
             ttc_s, risk = None, None
-            # 잘린 박스와 경로 밖 객체는 위험도 계산에서 뺀다
-            if track_id is not None and in_path is not False:
+            # 경로 안(기본 사다리꼴로 대신 판정한 경우 포함)으로 확인된 객체만 위험도를
+            # 계산한다. 잘린 박스·경로 밖·경로 판정 불가 객체는 뺀다.
+            if track_id is not None and in_path is True:
                 ttc_s, risk = self.risk.update(
                     track_id,
                     identity["timestamp_ms"],
@@ -121,9 +122,11 @@ class FrameProcessor:
 
 
 def _polygon(path: PathResult):
-    if path.get("status") != "ok":
-        return None
-    polygon = path.get("path_polygon")
+    """판정에 쓸 다각형. 경로 모듈이 실패했으면 대신 넣은 기본 사다리꼴을 쓴다."""
+    if path.get("status") == "ok":
+        polygon = path.get("path_polygon")
+    else:
+        polygon = path.get("fallback_polygon")
     if not polygon or len(polygon) < 3:
         return None
     return polygon

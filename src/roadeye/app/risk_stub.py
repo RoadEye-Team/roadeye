@@ -2,6 +2,10 @@
 
 위험도 담당 모듈은 같은 메서드를 구현해 교체한다. 등급은 coding-convention.md의
 낮음·주의·높음에 맞춰 "low", "caution", "high" 중 하나 또는 None이다.
+
+12/9 팀 합의(위험도 담당 제안): 유효한 TTC가 1.3초 미만이면 high(빨강), 1.3초 이상
+2초 미만이면 caution(주황). 경로 안이지만 거리·속도가 없거나 만료되면 등급과 TTC는
+None으로 두고 녹색을 유지한다. 등급은 위험도 모듈이 정하고 통합은 색만 칠한다.
 """
 
 from collections.abc import Sequence

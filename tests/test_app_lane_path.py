@@ -232,7 +232,7 @@ class LaneRunTests(unittest.TestCase):
         self.assertEqual(rows[0]["path"]["lane_change"]["state"], "keep")
         self.assertEqual(rows[0]["path"]["path_polygon"], LEFT_HALF)
         self.assertEqual(FakeVideoEstimator.instances[0].resets, 1)
-        self.assertEqual(record["path_provider"], "LanePath")
+        self.assertEqual(record["path_provider"], "LanePath+fallback")
         self.assertEqual(record["path_config"]["weights"], "ufldv2_culane_res18.onnx")
         self.assertEqual(record["path_config"]["device"], "cpu")
 

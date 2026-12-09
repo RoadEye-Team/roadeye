@@ -208,7 +208,12 @@ class CaseCollector:
 
     @staticmethod
     def _path_detail(record: dict) -> dict:
-        return {"reason": (record.get("path") or {}).get("reason")}
+        path = record.get("path") or {}
+        # fallback: 이 구간을 기본 사다리꼴로 대신 판정했는지
+        return {
+            "reason": path.get("reason"),
+            "fallback": bool(path.get("fallback_polygon")),
+        }
 
     @staticmethod
     def _risk_detail(record: dict) -> dict:

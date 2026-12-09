@@ -4,6 +4,7 @@ python -m roadeye.app --input <파일|폴더> --out runs/app/<이름>
 """
 
 import argparse
+import hashlib
 import logging
 import time
 import tomllib
@@ -18,7 +19,7 @@ import cv2
 from .cases import CaseCollector
 from .judge import JudgeConfig
 from .lane_path import LANE_DEVICES, LanePath
-from .path_stub import NoPath, PathProvider, StaticPath
+from .path_stub import FallbackPath, NoPath, PathProvider, StaticPath
 from .pipeline import Detector, FrameProcessor
 from .render import render_frame
 from .risk_stub import NoRisk
@@ -95,7 +96,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         choices=["static", "lane", "none"],
         default="static",
         help="static: 설정의 고정 경로, lane: 경로 인식 모듈, "
-        "none: 경로 실패(전체 녹색) 확인용",
+        "none: 경로 판정 불가(회색) 표시 확인용",
     )
     parser.add_argument(
         "--lane-config",
@@ -152,7 +153,11 @@ def run(
         "environment": environment(),
         "detection_config": str(args.detection_config),
         "judge": asdict(judge),
-        "path_provider": type(path).__name__,
+        "path_provider": (
+            f"{type(path.primary).__name__}+fallback"
+            if isinstance(path, FallbackPath)
+            else type(path).__name__
+        ),
         "path_config": _path_record(path, args),
         "tracker": None if tracker_factory is None else "bytetrack",
         "risk_provider": "NoRisk",
@@ -191,18 +196,35 @@ def _make_path(args: argparse.Namespace, polygon_ratio) -> PathProvider:
     if args.path == "none":
         return NoPath()
     if args.path == "lane":
-        return LanePath(args.lane_config, device=getattr(args, "lane_device", None))
+        lane = LanePath(args.lane_config, device=getattr(args, "lane_device", None))
+        # 차선을 못 찾은 프레임은 기본 사다리꼴로 대신 판정한다 (12/9 팀 합의)
+        return FallbackPath(lane, StaticPath(polygon_ratio))
     return StaticPath(polygon_ratio)
 
 
-def _path_record(path: PathProvider, args: argparse.Namespace) -> dict | None:
-    if not isinstance(path, LanePath):
+def _sha256(path: Path) -> str | None:
+    """모델 파일 식별용 해시. 파일 이름만으로는 공개 모델과 추가 학습 모델을 구분할 수 없다."""
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as file:
+            for chunk in iter(lambda: file.read(1 << 20), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    except OSError:
         return None
+
+
+def _path_record(path: PathProvider, args: argparse.Namespace) -> dict | None:
+    if not isinstance(path, FallbackPath) or not isinstance(path.primary, LanePath):
+        return None
+    lane = path.primary
     return {
         "lane_config": str(args.lane_config),
-        "weights": path.weights.name,
-        "device": path.config.device,
-        "margin_ratio": path.config.margin_ratio,
+        "weights": lane.weights.name,
+        "weights_sha256": _sha256(lane.weights),
+        "device": lane.config.device,
+        "margin_ratio": lane.config.margin_ratio,
+        "fallback": "app.toml path_stub polygon_ratio when lane status is unavailable",
     }
 
 
