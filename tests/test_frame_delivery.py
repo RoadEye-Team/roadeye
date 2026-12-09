@@ -66,6 +66,30 @@ def warmed(ttl=100):
 
 
 class DeliveryTests(unittest.TestCase):
+    def test_optional_box_motion_is_independent_of_ranges_routes_and_profile_age(self):
+        core = FrameDelivery(*SCOPE, profile=PROFILE, image_size_px=(200, 100))
+        for i in range(7):
+            ctx, dets, batch, routes = packet(i)
+            batch["objects"].reverse()
+            if i == 6:
+                batch["objects"][1]["distance_m"] = None
+            core.accept(ctx, dets, batch, routes[::-1] if i % 2 else None)
+        a, b = core.view(ctx, 600)["objects"]
+        self.assertEqual(
+            (a["speed_status"], b["speed_status"]), ("missing_range", "valid")
+        )
+        for row in (a, b):
+            self.assertEqual(
+                row["box_motion"], {"status": "available", "bottom_rate_per_s": 0.0}
+            )
+        late = core.view(ctx, 601)
+        self.assertEqual(late["state"], "observed")
+        self.assertEqual(late["objects"][1]["closing_speed_mps"], -5)
+        for row in late["objects"]:
+            self.assertEqual(
+                row["box_motion"], {"status": "stale", "bottom_rate_per_s": None}
+            )
+
     def test_parallel_ack_and_measurement_vs_display_time(self):
         core = warmed()
         args = packet(7)

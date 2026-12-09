@@ -157,6 +157,8 @@ assert [r["path_status"] for r in view["objects"]] == ["in_path", "out_of_path"]
 
 표시 루프는 새 입력이 없어도 현재 화면의 `FrameContext`와 같은 재생 시계의 단조 비감소 `display_ms`로 매번 조회합니다. `speed_timestamp_ms`의 점속도와 `interval_timestamp_ms`의 거리·속도 범위를 구분합니다. 경로 기한 `valid_until_ms`를 생략하면 촬영시각에만 경로를 인정합니다. 속도 기한은 프로파일의 `max_age_ms`이며 기본 프로파일이 없으면 촬영시각 이후 만료됩니다. 소실 이벤트는 `lost_tracks`의 `kind`, 마지막 관측시각 `last_seen_ms`, 마지막으로 경고용 속도가 유효했던 관측시각 `last_valid_ms`로 전달합니다. 경로 또는 속도가 불명인 경우 경계 판정은 `unknown`입니다.
 
+차량 박스의 하단 이동률을 함께 보려면 구간을 시작할 때 `FrameDelivery(*context.scope, image_size_px=(width, height))`를 사용합니다. 영상·탐색 위치·크롭을 바꿀 때는 새 구간의 `reset`에도 원본 ROI 크기를 지정합니다. 통제 입력과 KITTI 0011 전체 프레임을 재생하는 명령, 실제 응답 및 단위는 [4번용 프레임 조회 예시](examples/README.md)에 있습니다.
+
 ## 팀 작업
 
 1. Issues에서 작업 목적과 완료 조건을 적고 담당자를 지정합니다.
