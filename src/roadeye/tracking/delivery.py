@@ -8,6 +8,7 @@ from fractions import Fraction
 from threading import RLock
 
 from .association import decimal_gap
+from .box_motion import BoxMotion
 from .contract import FrameContext, number
 from .speed import SegmentSpeed, ValidatedProfile, _empty
 from .tracker import SegmentTracker
@@ -86,6 +87,7 @@ class _Commit:
     last_valid: dict
     lost: list
     ledger: dict
+    box_motion: BoxMotion | None
 
 
 @dataclass
@@ -101,12 +103,30 @@ class _Segment:
 class FrameDelivery:
     """accept() acknowledges a whole frame. Only view() publishes display values."""
 
-    def __init__(self, run_id, video_id, segment_id=0, *, profile=None):
+    def __init__(
+        self,
+        run_id,
+        video_id,
+        segment_id=0,
+        *,
+        profile=None,
+        image_size_px: tuple[int, int] | None = None,
+    ):
         self._lock = RLock()
         self._segment: _Segment | None = None
-        self.reset(run_id, video_id, segment_id, profile=profile)
+        self.reset(
+            run_id, video_id, segment_id, profile=profile, image_size_px=image_size_px
+        )
 
-    def reset(self, run_id, video_id, segment_id, *, profile=None):
+    def reset(
+        self,
+        run_id,
+        video_id,
+        segment_id,
+        *,
+        profile=None,
+        image_size_px: tuple[int, int] | None = None,
+    ):
         """Seek/restart with a fresh scope and its independently selected bounds."""
         with self._lock:
             scope = FrameContext(run_id, video_id, segment_id, 0, None).scope
@@ -124,6 +144,7 @@ class FrameDelivery:
                 {},
                 [],
                 {},
+                BoxMotion(image_size_px) if image_size_px is not None else None,
             )
             self._segment = _Segment(
                 scope, used | {scope}, profile.max_age_ms if profile else 0, commit
@@ -166,7 +187,12 @@ class FrameDelivery:
             ledger = {**prior.ledger, index: digest}
             if len(ledger) > 64:
                 del ledger[next(iter(ledger))]
-            segment.commit = _Commit(tracker, speed, context, last_valid, lost, ledger)
+            box_motion = prior.box_motion
+            if box_motion is not None:
+                box_motion = box_motion.advance(frame, detections)
+            segment.commit = _Commit(
+                tracker, speed, context, last_valid, lost, ledger, box_motion
+            )
             return "accepted"
 
     def view(self, context: FrameContext, display_ms: float) -> dict:
@@ -204,6 +230,10 @@ class FrameDelivery:
             )
             rows = commit.speed.view(display_ms)
             for row in rows:
+                if commit.box_motion is not None:
+                    row["box_motion"] = commit.box_motion.view(
+                        row["track_id"], at_capture=display_ms == capture_ms
+                    )
                 if stale:
                     row.update(_empty("stale"))
                 row["path_status"] = _path_status(
