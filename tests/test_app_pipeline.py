@@ -299,6 +299,12 @@ class RunTests(unittest.TestCase):
             show=False,
         )
 
+    def test_default_detector_is_phase2_model(self):
+        args = parse_args(["--input", "x.mp4", "--out", "out"])
+        self.assertEqual(
+            args.detection_config, Path("configs/detection-candidate-night-v2.json")
+        )
+
     def test_detector_is_loaded_with_team_loader_and_device(self):
         args = parse_args(
             ["--input", str(self.inputs), "--out", str(self.tmp / "dev")]

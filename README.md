@@ -39,7 +39,7 @@ python -m unittest discover -s tests -v
 
 ## 통합 실행 프로그램
 
-위 개발 환경과 가중치를 준비한 뒤 저장소 루트에서 실행합니다. `--input`에는 영상·이미지 파일 또는 이들이 든 폴더를, `--out`에는 비어 있는 새 폴더를 지정합니다. 기본 탐지 모델은 B0이며, F1은 `--detection-config configs/detection-final.toml`, 2차 모델은 `--detection-config configs/detection-candidate-night-v2.json`으로 바꿉니다. 가중치 준비는 [2차 모델 안내](docs/object-detection/handoffs/phase2.md)를 따르고, 추론 장치는 `--device cpu`처럼 바꿀 수 있습니다.
+위 개발 환경과 가중치를 준비한 뒤 저장소 루트에서 실행합니다. `--input`에는 영상·이미지 파일 또는 이들이 든 폴더를, `--out`에는 비어 있는 새 폴더를 지정합니다. 기본 탐지 모델은 팀 최신 2차 모델(`configs/detection-candidate-night-v2.json`)이며, 가중치는 [2차 모델 안내](docs/object-detection/handoffs/phase2.md)대로 준비합니다. 기본 YOLO11n(B0)은 `--detection-config configs/detection.toml`, F1은 `--detection-config configs/detection-final.toml`로 바꿉니다. 추론 장치는 `--device cpu`처럼 바꿀 수 있습니다.
 
 ```bash
 python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive

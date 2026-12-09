@@ -44,6 +44,7 @@ WINDOW = "RoadEye"
 # 표시 창의 최대 폭. 원본 1920px을 그대로 띄우면 Windows 배율(125~150%)에서
 # 창이 화면보다 커져 일부만 보인다. 저장 파일은 원본 크기 그대로 둔다.
 SHOW_MAX_WIDTH_PX = 1280
+DEFAULT_DETECTION_CONFIG = Path("configs/detection-candidate-night-v2.json")
 # 문제 사례 종류마다 저장할 캡처 수의 상한. 목록(cases.jsonl)에는 모두 남는다.
 CASE_CAPTURES = 30
 # 이미 만든 표시 창. 창이 없을 때 getWindowProperty를 부르면 Qt 백엔드에서
@@ -81,9 +82,11 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument(
         "--detection-config",
         type=Path,
-        default=Path("configs/detection.toml"),
-        help="탐지 설정: B0 detection.toml, F1 detection-final.toml, "
-        "2차 detection-candidate-night-v2.json",
+        # 팀 최신 모델(2차, #37)을 기본으로 쓴다. 시연·평가에서 옵션을 빠뜨려
+        # 기본 YOLO로 돌리는 일을 막는다.
+        default=DEFAULT_DETECTION_CONFIG,
+        help="탐지 설정 (기본: 2차 detection-candidate-night-v2.json). "
+        "B0 detection.toml, F1 detection-final.toml",
     )
     parser.add_argument(
         "--device",
