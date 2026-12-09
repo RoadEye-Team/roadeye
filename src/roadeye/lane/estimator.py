@@ -1,5 +1,7 @@
 """한 프레임에서 통합 프로그램이 사용할 경로 결과를 구성한다."""
 
+from copy import deepcopy
+
 import numpy as np
 from numpy.typing import NDArray
 
@@ -62,7 +64,7 @@ class VideoPathEstimator:
         decision = self._tracker.update(
             lanes, frame_shape, frame_index=frame_index, timestamp_ms=timestamp_ms
         )
-        result = _base_result(lanes, decision.ego_lane)
+        result = _base_result(deepcopy(lanes), deepcopy(decision.ego_lane))
         result["lane_change"] = {
             "state": decision.state,
             "direction": decision.direction,

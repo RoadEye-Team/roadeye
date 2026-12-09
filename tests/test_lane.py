@@ -13,6 +13,13 @@ class LaneInferenceTest(unittest.TestCase):
         self.config = LaneConfig(weights=Path("unused.onnx"))
         self.frame_shape = (720, 1280)
 
+    def test_ego_x_ratio_must_be_inside_the_frame(self):
+        for ratio in (0.0, 1.0, True):
+            with self.subTest(ratio=ratio):
+                with self.assertRaisesRegex(ValueError, "ego_x_ratio"):
+                    LaneConfig(weights=Path("unused.onnx"), ego_x_ratio=ratio)
+        self.assertEqual(self.config.ego_x_ratio, 0.5)
+
     def test_preprocess_rgb_without_mutating_frame(self):
         frame = np.full((3, 4, 3), [0, 0, 255], dtype=np.uint8)
         before = frame.copy()

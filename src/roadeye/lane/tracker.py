@@ -172,18 +172,27 @@ class LaneChangeTracker:
         self._offsets.append((timestamp_ms, offset))
         direction: Direction = "left" if offset < 0.5 else "right"
         progress = _progress(offset, direction)
+        baseline_progress = _progress(baseline, direction)
         if (
             progress >= -self._limits.approach_ratio
-            and progress - _progress(baseline, direction)
-            >= self._limits.min_shift_ratio
+            and progress - baseline_progress >= self._limits.min_shift_ratio
         ):
             target = select_target_lane(
                 lanes, source, direction, frame_shape, self._config
             )
             if target is not None:
-                self._maneuver = _Maneuver(
-                    direction, target[direction], timestamp_ms, progress
+                maneuver = _Maneuver(
+                    direction, target[direction], timestamp_ms, baseline_progress
                 )
+                self._maneuver = maneuver
+                if progress >= self._limits.crossing_margin_ratio:
+                    aligned = align_lane(
+                        target["left"], target["right"], frame_shape, self._config
+                    )
+                    if aligned is not None:
+                        return self._advance(
+                            maneuver, source, aligned, frame_shape, offset, timestamp_ms
+                        )
                 return LaneChangeDecision(
                     "approaching", source if 0 < offset < 1 else None, direction
                 )
@@ -392,23 +401,18 @@ class LaneChangeTracker:
             else None
         )
         if source is None or offset is None:
+            if maneuver is None:
+                return self._acquire(lanes, frame_shape, timestamp_ms, "unknown")
             self._offsets.clear()
-            if maneuver is not None:
-                recovered = self._recover_settling_target(
-                    maneuver, lanes, frame_shape, timestamp_ms, None
-                )
-                if recovered is not None:
-                    return recovered
-                maneuver.stable_since_ms = None
-                return LaneChangeDecision(
-                    "unknown", None, maneuver.direction, reason="missing_source_lane"
-                )
-            current = (
-                select_ego_lane(lanes, frame_shape, self._config)
-                if source is not None
-                else None
+            recovered = self._recover_settling_target(
+                maneuver, lanes, frame_shape, timestamp_ms, None
             )
-            return LaneChangeDecision("unknown", current)
+            if recovered is not None:
+                return recovered
+            maneuver.stable_since_ms = None
+            return LaneChangeDecision(
+                "unknown", None, maneuver.direction, reason="missing_source_lane"
+            )
 
         _, self._width_px = near_lane_position(source, frame_shape, self._config)
         if maneuver is None:

@@ -53,8 +53,9 @@ class LaneConfig:
     def __post_init__(self) -> None:
         if self.device not in ("auto", "cpu", "coreml"):
             raise ValueError("device must be auto, cpu, or coreml")
+        if not 0 < self.ego_x_ratio < 1:
+            raise ValueError("ego_x_ratio must be in (0, 1)")
         for name in (
-            "ego_x_ratio",
             "reference_y_ratio",
             "min_span_ratio",
             "min_lane_width_ratio",

@@ -207,18 +207,23 @@ def select_target_lane(
     """출발 차로와 경계를 공유하는 가장 가까운 목표 차로를 찾는다."""
     shared_side = "left" if direction == "left" else "right"
     shared = source[shared_side]
+    shared_points = _ordered_points(shared)
+    candidates = [(lane, _ordered_points(lane)) for lane in lanes if len(lane) >= 2]
+    candidate_points = [points for _, points in candidates]
     options = []
-    for outer in lanes:
-        if len(outer) < 2:
-            continue
-        target: EgoLane = (
-            {"left": outer, "right": shared}
-            if direction == "left"
-            else {"left": shared, "right": outer}
-        )
+    for outer, outer_points in candidates:
+        if direction == "left":
+            target = {"left": outer, "right": shared}
+            left_points, right_points = outer_points, shared_points
+        else:
+            target = {"left": shared, "right": outer}
+            left_points, right_points = shared_points, outer_points
         aligned = align_lane(target["left"], target["right"], frame_shape, config)
         if (
             aligned is not None
+            and not _has_inner_boundary(
+                left_points, right_points, candidate_points, frame_shape, config
+            )
             and build_lane_change_polygon(
                 source, target, direction, frame_shape, config
             )[0]

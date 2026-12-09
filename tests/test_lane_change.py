@@ -135,6 +135,76 @@ class LaneChangeTest(unittest.TestCase):
             select_target_lane(left_candidates, source, "left", SHAPE, CONFIG)
         )
 
+    def test_short_adjacent_boundary_blocks_a_more_distant_target(self):
+        source = {"left": boundary(490), "right": boundary(790)}
+        for direction, near_x, far_x in (("left", 340, 190), ("right", 940, 1090)):
+            with self.subTest(direction=direction):
+                short_boundary = [[near_x, 400], [near_x, 600]]
+                far_boundary = boundary(far_x)
+                self.assertIsNotNone(
+                    select_target_lane([far_boundary], source, direction, SHAPE, CONFIG)
+                )
+                self.assertIsNone(
+                    select_target_lane(
+                        [short_boundary, far_boundary], source, direction, SHAPE, CONFIG
+                    )
+                )
+                target = select_target_lane(
+                    [boundary(near_x), far_boundary], source, direction, SHAPE, CONFIG
+                )
+                self.assertEqual(target[direction], boundary(near_x))
+
+    def test_late_target_detection_preserves_observed_crossing(self):
+        for direction, sign in (("left", 1), ("right", -1)):
+            with self.subTest(direction=direction):
+                tracker = LaneChangeTracker(CONFIG)
+                results = []
+                for i, shift in enumerate((0, 90, 180, 180, 180, 180, 180, 180)):
+                    lanes = lanes_at(sign * shift)
+                    if i < 2:
+                        lanes = lanes[1:3]
+                    results.append(
+                        tracker.update(lanes, SHAPE, frame_index=i, timestamp_ms=i * 100)
+                    )
+                self.assertEqual(results[2].state, "settling")
+                self.assertEqual(results[2].direction, direction)
+                self.assertEqual(results[-1].state, "keep")
+                self.assertEqual(
+                    results[-1].ego_lane["left"][0][0], 370 if sign > 0 else 610
+                )
+
+    def test_video_estimator_reacquires_after_boundary_match_failure(self):
+        frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
+        with patch("roadeye.lane.estimator.LaneDetector") as detector:
+            detector.return_value.detect.side_effect = [
+                [boundary(490), boundary(790)],
+                [boundary(610), boundary(910)],
+                [boundary(610), boundary(910)],
+            ]
+            estimator = VideoPathEstimator(CONFIG)
+            results = [
+                estimator.update(frame, frame_index=i, timestamp_ms=i * 100)
+                for i in range(3)
+            ]
+        self.assertEqual(results[1]["lane_change"]["state"], "unknown")
+        self.assertIsNotNone(results[1]["path_polygon"])
+        self.assertEqual(results[2]["lane_change"]["state"], "keep")
+        self.assertEqual(results[2]["ego_lane"]["left"], boundary(610))
+
+    def test_video_results_do_not_share_boundaries_with_the_tracker(self):
+        frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
+        with patch("roadeye.lane.estimator.LaneDetector") as detector:
+            detector.return_value.detect.side_effect = [lanes_at(0) for _ in range(3)]
+            estimator = VideoPathEstimator(CONFIG)
+            first = estimator.update(frame, frame_index=0, timestamp_ms=0)
+            first["ego_lane"]["left"].clear()
+            second = estimator.update(frame, frame_index=1, timestamp_ms=100)
+            self.assertEqual(second["ego_lane"]["left"], boundary(490))
+            second["lanes"][1].clear()
+            third = estimator.update(frame, frame_index=2, timestamp_ms=200)
+            self.assertEqual(third["lane_change"]["state"], "keep")
+            self.assertEqual(third["ego_lane"]["left"], boundary(490))
+
     def test_video_estimator_locks_source_across_the_shared_boundary(self):
         frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
         directions: tuple[tuple[Direction, int, int], ...] = (
