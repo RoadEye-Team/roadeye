@@ -320,6 +320,25 @@ class RunTests(unittest.TestCase):
             Path("configs/detection-candidate-night-v2.json"), device="cpu"
         )
 
+    def test_shutdown_interrupt_is_recorded_after_frame_outputs(self):
+        class InterruptedClose(FakeDetector):
+            def close(self):
+                raise KeyboardInterrupt("during detector shutdown")
+
+        args = self.args("interrupted-close")
+        with (
+            patch(
+                "roadeye.detection.candidate.load_detector",
+                return_value=InterruptedClose([]),
+            ),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            run(args, tracker_factory=FakeTracker)
+        saved = json.loads((args.out / "run.json").read_text("utf-8"))
+        self.assertEqual(saved["status"], "failed")
+        self.assertIn("during detector shutdown", saved["error"])
+        self.assertEqual(len(saved["inputs"]), 2)
+
     def test_missing_detector_weights_leave_no_output_folder(self):
         args = parse_args(
             ["--input", str(self.inputs), "--out", str(self.tmp / "noweights")]

@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from .candidate import load_detector
+from .candidate import open_detector
 from .contract import Detection
 
 
@@ -78,14 +78,14 @@ def main() -> None:
         "--device", choices=("cpu", "mps", "cuda:0"), help="설정의 추론 장치 재지정"
     )
     args = parser.parse_args()
-    detector = load_detector(args.config, device=args.device)
-    if args.video is not None:
-        detect_video(args.video, detector)
-    else:
-        frame = cv2.imread(str(args.image), cv2.IMREAD_COLOR)
-        if frame is None:
-            raise OSError(f"cannot read image: {args.image}")
-        print(json.dumps(detector.detect(frame)))
+    with open_detector(args.config, device=args.device) as detector:
+        if args.video is not None:
+            detect_video(args.video, detector)
+        else:
+            frame = cv2.imread(str(args.image), cv2.IMREAD_COLOR)
+            if frame is None:
+                raise OSError(f"cannot read image: {args.image}")
+            print(json.dumps(detector.detect(frame)))
 
 
 if __name__ == "__main__":

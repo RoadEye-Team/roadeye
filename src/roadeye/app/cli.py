@@ -9,7 +9,7 @@ import logging
 import time
 import tomllib
 from collections.abc import Callable, Iterator
-from contextlib import closing
+from contextlib import ExitStack, closing
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -134,15 +134,7 @@ def run(
     if args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"output folder is not empty: {args.out}")
     judge, polygon_ratio = load_app_config(args.app_config)
-    # 경로 모듈·ONNX나 탐지 가중치(기본 2차 모델)가 없으면 여기서 원인과 함께 멈춘다.
-    # 출력 폴더는 시작 준비가 모두 끝난 뒤에 만들어, 폴더가 있으면 run.json도 남게 한다.
     path = _make_path(args, polygon_ratio)
-    if detector is None:
-        # TOML(B0·F1 단일 모델)과 2차 JSON 프로필을 모두 읽는 탐지 담당 로더
-        from roadeye.detection.candidate import load_detector
-
-        detector = load_detector(args.detection_config, device=args.device)
-    args.out.mkdir(parents=True, exist_ok=True)
     if tracker_factory is None and not args.no_track:
         from .tracker import ObjectTracker
 
@@ -169,17 +161,28 @@ def run(
         "inputs": [],
     }
     stopped = False
+    output_ready = False
     # 중간에 예외나 Ctrl+C로 멈춰도 run.json을 남겨, 결과 폴더가 완료된 실행인지
     # 알 수 있게 한다. 완료되지 않은 입력은 inputs에 들어가지 않는다.
     run_record["status"] = "running"
     try:
-        for source in inputs:
-            if stopped:
-                break
-            summary, stopped = _process_source(
-                source, args, detector, path, judge, tracker_factory
-            )
-            run_record["inputs"].append(summary)
+        with ExitStack() as resources:
+            if detector is None:
+                # TOML(B0·F1 단일 모델)과 2차 JSON 프로필을 모두 읽는 탐지 담당 로더
+                from roadeye.detection.candidate import open_detector
+
+                detector = resources.enter_context(
+                    open_detector(args.detection_config, device=args.device)
+                )
+            args.out.mkdir(parents=True, exist_ok=True)
+            output_ready = True
+            for source in inputs:
+                if stopped:
+                    break
+                summary, stopped = _process_source(
+                    source, args, detector, path, judge, tracker_factory
+                )
+                run_record["inputs"].append(summary)
         run_record["status"] = "stopped_by_user" if stopped else "completed"
     except BaseException as error:
         run_record["status"] = "failed"
@@ -189,9 +192,10 @@ def run(
         if args.show:
             cv2.destroyAllWindows()
             _windows.clear()
-        run_record["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")
-        run_record["stopped_by_user"] = stopped
-        write_run(args.out / "run.json", run_record)
+        if output_ready:
+            run_record["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+            run_record["stopped_by_user"] = stopped
+            write_run(args.out / "run.json", run_record)
     return run_record
 
 
