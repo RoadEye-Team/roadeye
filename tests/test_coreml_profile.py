@@ -130,3 +130,21 @@ class CoreMLRouteTest(unittest.TestCase):
                 release_first.set()
             self.assertEqual((first.result(), second.result()), (0.0, 1.0))
         self.assertFalse(self.det.pending)
+
+    @patch("roadeye.detection.coreml.frame_probability", return_value=0.1)
+    def test_interrupted_close_blocks_both_routes_and_can_resume(self, _lighting):
+        pool = self.det.pool
+        pool.shutdown(wait=True)
+        with patch.object(
+            pool, "shutdown", side_effect=[KeyboardInterrupt, None]
+        ) as shutdown:
+            with self.assertRaises(KeyboardInterrupt):
+                self.det.close()
+            for frame in (self.frame, self.frame[:, :4]):
+                with self.assertRaisesRegex(RuntimeError, "closed"):
+                    self.det.detect(frame)
+            self.det.engine.detect.assert_not_called()
+            self.det.close()
+            self.det.close()
+            self.assertEqual(shutdown.call_count, 2)
+        self.assertIsNone(self.det.engine)

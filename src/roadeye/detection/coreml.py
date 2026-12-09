@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
+from weakref import finalize
 
 import numpy as np
 import torch
@@ -38,6 +39,7 @@ class CoreMLModel:
         self.handle = bridge.roadeye_open(bytes(path), compute_units, error, len(error))
         if not self.handle:
             raise RuntimeError(error.value.decode())
+        self._release = finalize(self, bridge.roadeye_close, self.handle)
 
     def predict(self, array):
         output = np.empty(self.shape, dtype=np.float32)
@@ -56,9 +58,7 @@ class CoreMLModel:
         return torch.from_numpy(output)
 
     def close(self):
-        if self.handle:
-            self.bridge.roadeye_close(self.handle)
-            self.handle = None
+        self._release()
 
 
 def load_bridge(path):
@@ -267,17 +267,20 @@ class CoreMLDetector:
 
     def close(self):
         with self.lock:
-            if not self.closed:
-                self.pool.shutdown(wait=True)
-                for model in self.models.values():
-                    model.close()
-                self.models.clear()
-                for component in self.components.values():
-                    component.__dict__.pop("detect", None)
-                self.components.clear()
-                self.engine = None
-                self.pending.clear()
-                self.closed = True
+            self.closed = True
+            if self.engine is None:
+                return
+            # Keep owned resources until their cleanup has succeeded. A caller
+            # interrupted here can retry close(), while detect() stays disabled.
+            self.pool.shutdown(wait=True)
+            for model in self.models.values():
+                model.close()
+            self.models.clear()
+            for component in self.components.values():
+                component.__dict__.pop("detect", None)
+            self.components.clear()
+            self.pending.clear()
+            self.engine = None
 
     def __enter__(self):
         return self
