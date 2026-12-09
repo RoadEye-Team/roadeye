@@ -37,6 +37,10 @@ python -m unittest discover -s tests -v
 
 [데이터 v1.1 인수 검사와 예비 학습](docs/object-detection/handoffs/issue-16.md) · [탐지 평가 실행과 B0 검증 결과](docs/object-detection/handoffs/issue-17.md)
 
+## 차로 인식 MP4 미리보기
+
+주행 영상에 현재 차로의 경계와 차로 변경 중의 경로를 표시할 수 있습니다. [설치·실행·통합 안내](src/roadeye/lane/README.md)
+
 ## 통합 실행 프로그램
 
 위 개발 환경과 가중치를 준비한 뒤 저장소 루트에서 실행합니다. `--input`에는 영상·이미지 파일 또는 이들이 든 폴더를, `--out`에는 비어 있는 새 폴더를 지정합니다. 기본 탐지 모델은 B0이며, F1은 `--detection-config configs/detection-final.toml`, 2차 모델은 `--detection-config configs/detection-candidate-night-v2.json`으로 바꿉니다. 가중치 준비는 [2차 모델 안내](docs/object-detection/handoffs/phase2.md)를 따르고, 추론 장치는 `--device cpu`처럼 바꿀 수 있습니다.
