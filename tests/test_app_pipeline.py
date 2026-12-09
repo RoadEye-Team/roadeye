@@ -274,6 +274,25 @@ class RunTests(unittest.TestCase):
             Path("configs/detection-candidate-night-v2.json"), device="cpu"
         )
 
+    def test_shutdown_interrupt_is_recorded_after_frame_outputs(self):
+        class InterruptedClose(FakeDetector):
+            def close(self):
+                raise KeyboardInterrupt("during detector shutdown")
+
+        args = self.args("interrupted-close")
+        with (
+            patch(
+                "roadeye.detection.candidate.load_detector",
+                return_value=InterruptedClose([]),
+            ),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            run(args, tracker_factory=FakeTracker)
+        saved = json.loads((args.out / "run.json").read_text("utf-8"))
+        self.assertEqual(saved["status"], "failed")
+        self.assertIn("during detector shutdown", saved["error"])
+        self.assertEqual(len(saved["inputs"]), 2)
+
     def test_folder_run_writes_outputs(self):
         vehicle = detection(0, [80, 60, 120, 99])
         # clip.mp4 5프레임(3번째는 탐지 예외) 다음 still.png
