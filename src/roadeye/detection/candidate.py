@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from contextlib import ExitStack, contextmanager
 from io import BytesIO
 from numbers import Real
 from pathlib import Path
@@ -127,6 +128,14 @@ def load_detector(path: Path, *, device: str | None = None):
     """Load the packaged profile or an existing single-model TOML configuration."""
     if path.suffix.lower() == ".json":
         settings = json.loads(path.read_text(encoding="utf-8"))
+        if settings.get("schema") == 3:
+            if settings != {"schema": 3, "base": "detection-candidate-night-v2.json"}:
+                raise ValueError("unknown Core ML profile")
+            if device not in (None, "mps"):
+                raise ValueError("Core ML phase 2 requires MPS for unsupported shapes")
+            from .coreml import CoreMLDetector
+
+            return CoreMLDetector(path.parent / settings["base"])
         if settings.get("schema") == 2:
             from .night_motorcycle import NightMotorcycleDetector
 
@@ -135,3 +144,20 @@ def load_detector(path: Path, *, device: str | None = None):
             )
         return ProfileDetector(path, device=device, profile=settings)
     return ObjectDetector(load_config(path, device=device))
+
+
+@contextmanager
+def open_detector(path: Path, *, device: str | None = None):
+    """Own a CLI detector and restore process thread settings after inference."""
+    with ExitStack() as stack:
+        detector = load_detector(path, device=device)
+        if hasattr(detector, "close"):
+            stack.callback(detector.close)
+            import cv2
+            import torch
+
+            stack.callback(cv2.setNumThreads, cv2.getNumThreads())
+            stack.callback(torch.set_num_threads, torch.get_num_threads())
+            cv2.setNumThreads(1)
+            torch.set_num_threads(1)
+        yield detector

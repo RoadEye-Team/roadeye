@@ -120,56 +120,61 @@ def run(
     judge, polygon_ratio = load_app_config(args.app_config)
     path: PathProvider = NoPath() if args.path == "none" else StaticPath(polygon_ratio)
 
-    if detector is None:
-        # TOML(B0·F1 단일 모델)과 2차 JSON 프로필을 모두 읽는 탐지 담당 로더
-        from roadeye.detection.candidate import load_detector
+    from contextlib import ExitStack
 
-        detector = load_detector(args.detection_config, device=args.device)
-    if tracker_factory is None and not args.no_track:
-        from .tracker import ObjectTracker
+    with ExitStack() as resources:
+        if detector is None:
+            # TOML(B0·F1 단일 모델)과 2차 JSON 프로필을 모두 읽는 탐지 담당 로더
+            from roadeye.detection.candidate import open_detector
 
-        tracker_factory = ObjectTracker
-
-    run_record = {
-        "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "arguments": {
-            k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()
-        },
-        "environment": environment(),
-        "detection_config": str(args.detection_config),
-        "judge": asdict(judge),
-        "path_provider": type(path).__name__,
-        "tracker": None if tracker_factory is None else "bytetrack",
-        "risk_provider": "NoRisk",
-        "timestamp_source": TIME_SOURCE,
-        "detector_error_policy": "log, record detector_status=error with detections=[], continue",
-        "inputs": [],
-    }
-    stopped = False
-    # 중간에 예외나 Ctrl+C로 멈춰도 run.json을 남겨, 결과 폴더가 완료된 실행인지
-    # 알 수 있게 한다. 완료되지 않은 입력은 inputs에 들어가지 않는다.
-    run_record["status"] = "running"
-    try:
-        for source in inputs:
-            if stopped:
-                break
-            summary, stopped = _process_source(
-                source, args, detector, path, judge, tracker_factory
+            detector = resources.enter_context(
+                open_detector(args.detection_config, device=args.device)
             )
-            run_record["inputs"].append(summary)
-        run_record["status"] = "stopped_by_user" if stopped else "completed"
-    except BaseException as error:
-        run_record["status"] = "failed"
-        run_record["error"] = f"{type(error).__name__}: {error}"
-        raise
-    finally:
-        if args.show:
-            cv2.destroyAllWindows()
-            _windows.clear()
-        run_record["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")
-        run_record["stopped_by_user"] = stopped
-        write_run(args.out / "run.json", run_record)
-    return run_record
+        if tracker_factory is None and not args.no_track:
+            from .tracker import ObjectTracker
+
+            tracker_factory = ObjectTracker
+
+        run_record = {
+            "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "arguments": {
+                k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()
+            },
+            "environment": environment(),
+            "detection_config": str(args.detection_config),
+            "judge": asdict(judge),
+            "path_provider": type(path).__name__,
+            "tracker": None if tracker_factory is None else "bytetrack",
+            "risk_provider": "NoRisk",
+            "timestamp_source": TIME_SOURCE,
+            "detector_error_policy": "log, record detector_status=error with detections=[], continue",
+            "inputs": [],
+        }
+        stopped = False
+        # 중간에 예외나 Ctrl+C로 멈춰도 run.json을 남겨, 결과 폴더가 완료된 실행인지
+        # 알 수 있게 한다. 완료되지 않은 입력은 inputs에 들어가지 않는다.
+        run_record["status"] = "running"
+        try:
+            for source in inputs:
+                if stopped:
+                    break
+                summary, stopped = _process_source(
+                    source, args, detector, path, judge, tracker_factory
+                )
+                run_record["inputs"].append(summary)
+            run_record["status"] = "stopped_by_user" if stopped else "completed"
+        except BaseException as error:
+            run_record["status"] = "failed"
+            run_record["error"] = f"{type(error).__name__}: {error}"
+            raise
+        finally:
+            if args.show:
+                cv2.destroyAllWindows()
+                _windows.clear()
+            run_record["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+            run_record["stopped_by_user"] = stopped
+            write_run(args.out / "run.json", run_record)
+        return run_record
 
 
 def _process_source(source, args, detector, path, judge, tracker_factory):
