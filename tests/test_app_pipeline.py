@@ -10,7 +10,7 @@ import numpy as np
 
 from roadeye.app.cli import parse_args, run
 from roadeye.app.judge import JudgeConfig
-from roadeye.app.path_stub import NoPath, StaticPath
+from roadeye.app.path_stub import FallbackPath, NoPath, StaticPath
 from roadeye.app.pipeline import FrameProcessor
 from roadeye.app.render import render_frame
 from roadeye.app.risk_stub import NoRisk
@@ -107,14 +107,54 @@ class FrameProcessorTests(unittest.TestCase):
         self.assertIsInstance(record["proc_ms"], float)
         self.assertEqual(json.loads(json.dumps(record, allow_nan=False)), record)
 
-    def test_path_unavailable_makes_everything_green(self):
+    def test_unknown_path_is_gray_not_judged(self):
         objs = [detection(0, [80, 60, 120, 95]), detection(1, [1, 60, 30, 95])]
         record = self.processor([objs], path=NoPath()).process(IDENTITY, self.frame)
         self.assertEqual(record["path"]["status"], "unavailable")
         self.assertEqual([o["in_path"] for o in record["detections"]], [None, None])
         self.assertEqual(
-            [o["display"] for o in record["detections"]], ["in_path", "in_path"]
+            [o["display"] for o in record["detections"]],
+            ["path_unknown", "path_unknown"],
         )
+
+    def test_lane_failure_falls_back_to_static_trapezoid(self):
+        # 차로 모듈이 실패하면 기본 사다리꼴(RATIO) 안은 녹색, 밖은 회색
+        objs = [detection(0, [80, 60, 120, 95]), detection(1, [150, 60, 180, 95])]
+        risk = RecordingRisk()
+        path = FallbackPath(NoPath(), StaticPath(RATIO))
+        record = self.processor(
+            [objs], path=path, risk=risk, tracker=FakeTracker()
+        ).process(IDENTITY, self.frame)
+        self.assertEqual(
+            (record["path"]["status"], record["path"]["reason"]),
+            ("unavailable", "no_lane_detected"),
+        )
+        self.assertEqual(len(record["path"]["fallback_polygon"]), 4)
+        self.assertEqual([o["in_path"] for o in record["detections"]], [True, False])
+        # 사다리꼴 안 객체만 위험도를 계산해 색을 덮어쓴다 (RecordingRisk는 high)
+        self.assertEqual(risk.calls, [1])
+        self.assertEqual(
+            [o["display"] for o in record["detections"]], ["danger", "out_of_path"]
+        )
+
+    def test_lane_ok_keeps_lane_polygon_without_fallback(self):
+        objs = [detection(0, [80, 60, 120, 95])]
+        path = FallbackPath(StaticPath(RATIO), StaticPath([[0, 0], [1, 0], [0, 1]]))
+        record = self.processor([objs], path=path).process(IDENTITY, self.frame)
+        self.assertIsNone(record["path"]["fallback_polygon"])
+        self.assertEqual(record["detections"][0]["in_path"], True)
+
+    def test_lane_module_error_also_falls_back(self):
+        class Broken(NoPath):
+            def estimate(self, frame, frame_index, timestamp_ms):
+                raise RuntimeError("onnx")
+
+        objs = [detection(0, [80, 60, 120, 95])]
+        path = FallbackPath(Broken(), StaticPath(RATIO))
+        with self.assertLogs("roadeye.app.path_stub", "WARNING"):
+            record = self.processor([objs], path=path).process(IDENTITY, self.frame)
+        self.assertEqual(record["path"]["reason"], "path_error: RuntimeError")
+        self.assertEqual(record["detections"][0]["display"], "in_path")
 
     def test_detector_error_is_recorded_and_not_raised(self):
         record = self.processor([RuntimeError("boom")]).process(IDENTITY, self.frame)
@@ -259,6 +299,12 @@ class RunTests(unittest.TestCase):
             show=False,
         )
 
+    def test_default_detector_is_phase2_model(self):
+        args = parse_args(["--input", "x.mp4", "--out", "out"])
+        self.assertEqual(
+            args.detection_config, Path("configs/detection-candidate-night-v2.json")
+        )
+
     def test_detector_is_loaded_with_team_loader_and_device(self):
         args = parse_args(
             ["--input", str(self.inputs), "--out", str(self.tmp / "dev")]
@@ -292,6 +338,21 @@ class RunTests(unittest.TestCase):
         self.assertEqual(saved["status"], "failed")
         self.assertIn("during detector shutdown", saved["error"])
         self.assertEqual(len(saved["inputs"]), 2)
+
+    def test_missing_detector_weights_leave_no_output_folder(self):
+        args = parse_args(
+            ["--input", str(self.inputs), "--out", str(self.tmp / "noweights")]
+            + ["--app-config", str(CONFIG)]
+        )
+        with (
+            patch(
+                "roadeye.detection.candidate.load_detector",
+                side_effect=FileNotFoundError("weights/f1-best.pt"),
+            ),
+            self.assertRaises(FileNotFoundError),
+        ):
+            run(args, tracker_factory=FakeTracker)
+        self.assertFalse((self.tmp / "noweights").exists())
 
     def test_folder_run_writes_outputs(self):
         vehicle = detection(0, [80, 60, 120, 99])

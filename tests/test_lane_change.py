@@ -1,0 +1,316 @@
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+from roadeye.detection.contract import Detection
+from roadeye.lane.config import LaneConfig
+from roadeye.lane.contract import Direction, PathResult
+from roadeye.lane.estimator import VideoPathEstimator
+from roadeye.lane.example import associate_detections, render_path
+from roadeye.lane.geometry import build_lane_change_polygon, select_target_lane
+from roadeye.lane.tracker import LaneChangeTracker
+
+SHAPE = (720, 1280)
+CONFIG = LaneConfig(weights=Path("unused.onnx"))
+
+
+def boundary(x, top=400):
+    return [[x, top], [x, 720]]
+
+
+def lanes_at(shift, *, reverse=False):
+    lanes = [
+        boundary(x)
+        for start in (190, 490, 790, 1090)
+        if 0 <= (x := start + shift) <= 1280
+    ]
+    return lanes[::-1] if reverse else lanes
+
+
+class LaneChangeTest(unittest.TestCase):
+    def test_settling_continues_with_only_the_target_boundaries(self):
+        tracker = LaneChangeTracker(CONFIG)
+        for index in range(16):
+            shift = min(220, index * 20)
+            observed = lanes_at(shift)
+            if index >= 10:
+                observed = observed[:2]
+            result = tracker.update(
+                observed, SHAPE, frame_index=index, timestamp_ms=index * 100
+            )
+            if index == 10:
+                self.assertEqual(
+                    (result.state, result.reason), ("settling", "missing_source_lane")
+                )
+        self.assertEqual(result.state, "keep")
+        self.assertEqual(result.ego_lane["left"][0][0], 410)
+
+    def test_stale_approach_does_not_expand_after_one_jump(self):
+        tracker = LaneChangeTracker(CONFIG)
+        shifts = [0, 20, 40, 60] + [60] * 18 + [79]
+        results = [
+            tracker.update(lanes_at(shift), SHAPE, frame_index=i, timestamp_ms=i * 100)
+            for i, shift in enumerate(shifts)
+        ]
+        self.assertEqual(results[3].state, "approaching")
+        self.assertTrue(all(result.state == "keep" for result in results[8:]))
+
+    def test_detection_inclusion_and_missing_path(self):
+        detections: list[Detection] = [
+            {
+                "class_id": 0,
+                "class_name": "vehicle",
+                "confidence": 0.9,
+                "bbox_xyxy": box,
+            }
+            for box in (
+                [490.0, 410.0, 510.0, 600.0],
+                [800.0, 410.0, 820.0, 600.0],
+                [390.0, 410.0, 410.0, 600.0],
+            )
+        ]
+        path: PathResult = {
+            "status": "ok",
+            "reason": None,
+            "lanes": [],
+            "ego_lane": None,
+            "path_polygon": [[400, 400], [400, 700], [750, 700], [750, 400]],
+        }
+        classified = associate_detections(detections, path)
+        self.assertEqual([item["in_path"] for item in classified], [True, False, True])
+        frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
+        overlay = render_path(frame, path, detections=classified)
+        np.testing.assert_array_equal(overlay[410, 500], (65, 220, 90))
+        np.testing.assert_array_equal(overlay[410, 810], (128, 128, 128))
+
+        path.update(
+            status="unavailable", reason="missing_source_lane", path_polygon=None
+        )
+        classified = associate_detections(detections, path)
+        self.assertTrue(all(item["in_path"] is None for item in classified))
+        overlay = render_path(frame, path, detections=classified)
+        np.testing.assert_array_equal(overlay[410, 810], (65, 220, 90))
+        self.assertFalse(frame.any())
+
+    def test_change_margin_only_extends_the_target_side(self):
+        left, right = boundary(480), boundary(800)
+        source = {"left": left, "right": right}
+        for direction, target, edges in (
+            ("left", {"left": boundary(170), "right": left}, (15, 800)),
+            ("right", {"left": right, "right": boundary(1100)}, (480, 1250)),
+        ):
+            with self.subTest(direction=direction):
+                result, reason = build_lane_change_polygon(
+                    source, target, direction, SHAPE, CONFIG
+                )
+                self.assertIsNone(reason)
+                self.assertEqual(
+                    (min(x for x, y in result), max(x for x, y in result)), edges
+                )
+
+        target = {"left": boundary(50), "right": left}
+        clipped, _ = build_lane_change_polygon(source, target, "left", SHAPE, CONFIG)
+        self.assertEqual(min(point[0] for point in clipped), 0)
+
+    def test_rejects_short_or_crossing_target_boundaries(self):
+        left, right = boundary(480), boundary(800)
+        source = {"left": left, "right": right}
+        for outer, reason in (
+            (boundary(200, top=650), "insufficient_common_span"),
+            ([[200, 400], [520, 720]], "invalid_path_polygon"),
+        ):
+            with self.subTest(reason=reason):
+                target = {"left": outer, "right": left}
+                self.assertEqual(
+                    build_lane_change_polygon(source, target, "left", SHAPE, CONFIG),
+                    (None, reason),
+                )
+
+    def test_overlapping_target_candidates_are_ambiguous(self):
+        source = {"left": boundary(490), "right": boundary(790)}
+        left_candidates = [boundary(190), boundary(200)]
+        self.assertIsNone(
+            select_target_lane(left_candidates, source, "left", SHAPE, CONFIG)
+        )
+
+    def test_short_adjacent_boundary_blocks_a_more_distant_target(self):
+        source = {"left": boundary(490), "right": boundary(790)}
+        for direction, near_x, far_x in (("left", 340, 190), ("right", 940, 1090)):
+            with self.subTest(direction=direction):
+                short_boundary = [[near_x, 400], [near_x, 600]]
+                far_boundary = boundary(far_x)
+                self.assertIsNotNone(
+                    select_target_lane([far_boundary], source, direction, SHAPE, CONFIG)
+                )
+                self.assertIsNone(
+                    select_target_lane(
+                        [short_boundary, far_boundary], source, direction, SHAPE, CONFIG
+                    )
+                )
+                target = select_target_lane(
+                    [boundary(near_x), far_boundary], source, direction, SHAPE, CONFIG
+                )
+                self.assertEqual(target[direction], boundary(near_x))
+
+    def test_late_target_detection_preserves_observed_crossing(self):
+        for direction, sign in (("left", 1), ("right", -1)):
+            with self.subTest(direction=direction):
+                tracker = LaneChangeTracker(CONFIG)
+                results = []
+                for i, shift in enumerate((0, 90, 180, 180, 180, 180, 180, 180)):
+                    lanes = lanes_at(sign * shift)
+                    if i < 2:
+                        lanes = lanes[1:3]
+                    results.append(
+                        tracker.update(lanes, SHAPE, frame_index=i, timestamp_ms=i * 100)
+                    )
+                self.assertEqual(results[2].state, "settling")
+                self.assertEqual(results[2].direction, direction)
+                self.assertEqual(results[-1].state, "keep")
+                self.assertEqual(
+                    results[-1].ego_lane["left"][0][0], 370 if sign > 0 else 610
+                )
+
+    def test_video_estimator_reacquires_after_boundary_match_failure(self):
+        frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
+        with patch("roadeye.lane.estimator.LaneDetector") as detector:
+            detector.return_value.detect.side_effect = [
+                [boundary(490), boundary(790)],
+                [boundary(610), boundary(910)],
+                [boundary(610), boundary(910)],
+            ]
+            estimator = VideoPathEstimator(CONFIG)
+            results = [
+                estimator.update(frame, frame_index=i, timestamp_ms=i * 100)
+                for i in range(3)
+            ]
+        self.assertEqual(results[1]["lane_change"]["state"], "unknown")
+        self.assertIsNotNone(results[1]["path_polygon"])
+        self.assertEqual(results[2]["lane_change"]["state"], "keep")
+        self.assertEqual(results[2]["ego_lane"]["left"], boundary(610))
+
+    def test_video_results_do_not_share_boundaries_with_the_tracker(self):
+        frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
+        with patch("roadeye.lane.estimator.LaneDetector") as detector:
+            detector.return_value.detect.side_effect = [lanes_at(0) for _ in range(3)]
+            estimator = VideoPathEstimator(CONFIG)
+            first = estimator.update(frame, frame_index=0, timestamp_ms=0)
+            first["ego_lane"]["left"].clear()
+            second = estimator.update(frame, frame_index=1, timestamp_ms=100)
+            self.assertEqual(second["ego_lane"]["left"], boundary(490))
+            second["lanes"][1].clear()
+            third = estimator.update(frame, frame_index=2, timestamp_ms=200)
+            self.assertEqual(third["lane_change"]["state"], "keep")
+            self.assertEqual(third["ego_lane"]["left"], boundary(490))
+
+    def test_video_estimator_locks_source_across_the_shared_boundary(self):
+        frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
+        directions: tuple[tuple[Direction, int, int], ...] = (
+            ("left", 1, 410),
+            ("right", -1, 570),
+        )
+        for direction, sign, final_left in directions:
+            with (
+                self.subTest(direction=direction),
+                patch("roadeye.lane.estimator.LaneDetector") as detector,
+            ):
+                instance = detector.return_value
+                instance.detect.side_effect = [
+                    lanes_at(sign * min(220, index * 20), reverse=bool(index % 2))
+                    for index in range(19)
+                ]
+                estimator = VideoPathEstimator(CONFIG)
+                results = [
+                    estimator.update(frame, frame_index=i, timestamp_ms=i * 100)
+                    for i in range(19)
+                ]
+                self.assertEqual(instance.detect.call_count, 19)
+                self.assertEqual(results[0]["lane_change"]["state"], "keep")
+                self.assertIn(
+                    "changing", [entry["lane_change"]["state"] for entry in results]
+                )
+                crossed = results[9]
+                self.assertEqual(
+                    crossed["lane_change"],
+                    {"state": "settling", "direction": direction, "source": "video"},
+                )
+                self.assertEqual(crossed["ego_lane"]["left"][0][0], 490 + sign * 180)
+                self.assertIsNotNone(crossed["path_polygon"])
+                self.assertEqual(results[-1]["lane_change"]["state"], "keep")
+                self.assertEqual(results[-1]["ego_lane"]["left"][0][0], final_left)
+
+    def test_brief_crossing_and_cancellation_do_not_adopt_target_lane(self):
+        tracker = LaneChangeTracker(CONFIG)
+        shifts = (0, 20, 40, 60, 80, 100, 120, 145, 155, 145, 115, 85, 55, 25, 0)
+        results = [
+            tracker.update(lanes_at(shift), SHAPE, frame_index=i, timestamp_ms=i * 100)
+            for i, shift in enumerate(shifts)
+        ]
+        states = [result.state for result in results]
+        self.assertIn("changing", states)
+        self.assertNotIn("settling", states)
+        self.assertEqual(states[-1], "keep")
+        self.assertEqual(results[-1].ego_lane["left"][0][0], 490)
+
+    def test_missing_target_uses_no_stale_polygon_and_can_recover(self):
+        frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
+        with patch("roadeye.lane.estimator.LaneDetector") as detector:
+            inputs = [lanes_at(i * 20) for i in range(10)]
+            inputs[7] = inputs[7][1:]
+            detector.return_value.detect.side_effect = inputs
+            estimator = VideoPathEstimator(CONFIG)
+            results = [
+                estimator.update(frame, frame_index=i, timestamp_ms=i * 100)
+                for i in range(10)
+            ]
+        self.assertEqual(results[6]["lane_change"]["state"], "changing")
+        self.assertEqual(results[7]["lane_change"]["state"], "unknown")
+        self.assertEqual(results[7]["reason"], "missing_target_lane")
+        self.assertIsNone(results[7]["path_polygon"])
+        self.assertEqual(results[8]["lane_change"]["state"], "changing")
+        self.assertIsNotNone(results[8]["path_polygon"])
+
+    def test_video_discontinuities_clear_active_maneuver(self):
+        for index, timestamp in ((0, 0), (7, None), (7, 2000)):
+            with self.subTest(index=index, timestamp=timestamp):
+                tracker = LaneChangeTracker(CONFIG)
+                for i in range(7):
+                    active = tracker.update(
+                        lanes_at(i * 20), SHAPE, frame_index=i, timestamp_ms=i * 100
+                    )
+                self.assertEqual(active.state, "changing")
+                next_frame = tracker.update(
+                    lanes_at(0), SHAPE, frame_index=index, timestamp_ms=timestamp
+                )
+                self.assertEqual(next_frame.state, "unknown")
+                self.assertIsNone(next_frame.direction)
+                self.assertIsNone(next_frame.target_lane)
+                self.assertEqual(next_frame.ego_lane["left"][0][0], 490)
+
+    def test_curve_and_small_detection_jitter_keep_the_same_lane(self):
+        tracker = LaneChangeTracker(CONFIG)
+        for i in range(20):
+            jitter = 12 if i % 2 else -12
+            lanes = [
+                [[x + 70, 400], [x + 45, 520], [x + jitter, 720]]
+                for x in (190, 490, 790, 1090)
+            ]
+            result = tracker.update(lanes, SHAPE, frame_index=i, timestamp_ms=i * 100)
+            self.assertEqual(result.state, "keep")
+
+    def test_reacquires_current_lane_after_an_unobserved_crossing(self):
+        tracker = LaneChangeTracker(CONFIG)
+        for i in range(15):
+            shift = min(220, i * 20)
+            observed = [boundary(490 + shift), boundary(790 + shift)]
+            tracker.update(observed, SHAPE, frame_index=i, timestamp_ms=i * 100)
+
+        result = tracker.update(lanes_at(220), SHAPE, frame_index=15, timestamp_ms=1500)
+        self.assertEqual(result.state, "keep")
+        self.assertEqual(result.ego_lane["left"][0][0], 410)
+
+
+if __name__ == "__main__":
+    unittest.main()

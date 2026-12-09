@@ -4,6 +4,7 @@ python -m roadeye.app --input <파일|폴더> --out runs/app/<이름>
 """
 
 import argparse
+import hashlib
 import logging
 import time
 import tomllib
@@ -17,7 +18,8 @@ import cv2
 
 from .cases import CaseCollector
 from .judge import JudgeConfig
-from .path_stub import NoPath, PathProvider, StaticPath
+from .lane_path import LANE_DEVICES, LanePath
+from .path_stub import FallbackPath, NoPath, PathProvider, StaticPath
 from .pipeline import Detector, FrameProcessor
 from .render import render_frame
 from .risk_stub import NoRisk
@@ -42,6 +44,7 @@ WINDOW = "RoadEye"
 # 표시 창의 최대 폭. 원본 1920px을 그대로 띄우면 Windows 배율(125~150%)에서
 # 창이 화면보다 커져 일부만 보인다. 저장 파일은 원본 크기 그대로 둔다.
 SHOW_MAX_WIDTH_PX = 1280
+DEFAULT_DETECTION_CONFIG = Path("configs/detection-candidate-night-v2.json")
 # 문제 사례 종류마다 저장할 캡처 수의 상한. 목록(cases.jsonl)에는 모두 남는다.
 CASE_CAPTURES = 30
 # 이미 만든 표시 창. 창이 없을 때 getWindowProperty를 부르면 Qt 백엔드에서
@@ -79,9 +82,11 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument(
         "--detection-config",
         type=Path,
-        default=Path("configs/detection.toml"),
-        help="탐지 설정: B0 detection.toml, F1 detection-final.toml, "
-        "2차 detection-candidate-night-v2.json",
+        # 팀 최신 모델(2차, #37)을 기본으로 쓴다. 시연·평가에서 옵션을 빠뜨려
+        # 기본 YOLO로 돌리는 일을 막는다.
+        default=DEFAULT_DETECTION_CONFIG,
+        help="탐지 설정 (기본: 2차 detection-candidate-night-v2.json). "
+        "B0 detection.toml, F1 detection-final.toml",
     )
     parser.add_argument(
         "--device",
@@ -91,9 +96,21 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--app-config", type=Path, default=Path("configs/app.toml"))
     parser.add_argument(
         "--path",
-        choices=["static", "none"],
+        choices=["static", "lane", "none"],
         default="static",
-        help="static: 설정의 고정 경로, none: 경로 실패(전체 녹색) 확인용",
+        help="static: 설정의 고정 경로, lane: 경로 인식 모듈, "
+        "none: 경로 판정 불가(회색) 표시 확인용",
+    )
+    parser.add_argument(
+        "--lane-config",
+        type=Path,
+        default=Path("configs/lane.toml"),
+        help="--path lane에서 쓸 경로 모듈 설정 (ONNX 위치 포함)",
+    )
+    parser.add_argument(
+        "--lane-device",
+        choices=LANE_DEVICES,
+        help="경로 모듈 설정의 추론 장치를 바꿀 때 지정",
     )
     parser.add_argument("--no-track", action="store_true", help="추적 ID를 붙이지 않음")
     parser.add_argument(
@@ -116,10 +133,8 @@ def run(
     inputs = list_inputs(args.input)
     if args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"output folder is not empty: {args.out}")
-    args.out.mkdir(parents=True, exist_ok=True)
     judge, polygon_ratio = load_app_config(args.app_config)
-    path: PathProvider = NoPath() if args.path == "none" else StaticPath(polygon_ratio)
-
+    path = _make_path(args, polygon_ratio)
     if tracker_factory is None and not args.no_track:
         from .tracker import ObjectTracker
 
@@ -133,7 +148,12 @@ def run(
         "environment": environment(),
         "detection_config": str(args.detection_config),
         "judge": asdict(judge),
-        "path_provider": type(path).__name__,
+        "path_provider": (
+            f"{type(path.primary).__name__}+fallback"
+            if isinstance(path, FallbackPath)
+            else type(path).__name__
+        ),
+        "path_config": _path_record(path, args),
         "tracker": None if tracker_factory is None else "bytetrack",
         "risk_provider": "NoRisk",
         "timestamp_source": TIME_SOURCE,
@@ -141,6 +161,7 @@ def run(
         "inputs": [],
     }
     stopped = False
+    output_ready = False
     # 중간에 예외나 Ctrl+C로 멈춰도 run.json을 남겨, 결과 폴더가 완료된 실행인지
     # 알 수 있게 한다. 완료되지 않은 입력은 inputs에 들어가지 않는다.
     run_record["status"] = "running"
@@ -153,6 +174,8 @@ def run(
                 detector = resources.enter_context(
                     open_detector(args.detection_config, device=args.device)
                 )
+            args.out.mkdir(parents=True, exist_ok=True)
+            output_ready = True
             for source in inputs:
                 if stopped:
                     break
@@ -169,10 +192,47 @@ def run(
         if args.show:
             cv2.destroyAllWindows()
             _windows.clear()
-        run_record["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")
-        run_record["stopped_by_user"] = stopped
-        write_run(args.out / "run.json", run_record)
+        if output_ready:
+            run_record["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+            run_record["stopped_by_user"] = stopped
+            write_run(args.out / "run.json", run_record)
     return run_record
+
+
+def _make_path(args: argparse.Namespace, polygon_ratio) -> PathProvider:
+    if args.path == "none":
+        return NoPath()
+    if args.path == "lane":
+        lane = LanePath(args.lane_config, device=getattr(args, "lane_device", None))
+        # 차선을 못 찾은 프레임은 기본 사다리꼴로 대신 판정한다 (12/9 팀 합의)
+        return FallbackPath(lane, StaticPath(polygon_ratio))
+    return StaticPath(polygon_ratio)
+
+
+def _sha256(path: Path) -> str | None:
+    """모델 파일 식별용 해시. 파일 이름만으로는 공개 모델과 추가 학습 모델을 구분할 수 없다."""
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as file:
+            for chunk in iter(lambda: file.read(1 << 20), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    except OSError:
+        return None
+
+
+def _path_record(path: PathProvider, args: argparse.Namespace) -> dict | None:
+    if not isinstance(path, FallbackPath) or not isinstance(path.primary, LanePath):
+        return None
+    lane = path.primary
+    return {
+        "lane_config": str(args.lane_config),
+        "weights": lane.weights.name,
+        "weights_sha256": _sha256(lane.weights),
+        "device": lane.config.device,
+        "margin_ratio": lane.config.margin_ratio,
+        "fallback": "app.toml path_stub polygon_ratio when lane status is unavailable",
+    }
 
 
 def _process_source(source, args, detector, path, judge, tracker_factory):
@@ -189,7 +249,7 @@ def _process_source(source, args, detector, path, judge, tracker_factory):
         else CaseCollector(out_dir, source.name, max_captures=CASE_CAPTURES)
     )
     case_counts: dict[str, int] | None = None
-    path.reset()
+    path.reset(video=video)
     processor = FrameProcessor(detector, path, judge, NoRisk(), None)
     errors = 0
     proc_total_ms = 0.0
