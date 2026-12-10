@@ -52,7 +52,7 @@ python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
 
 입력 파일마다 `--out/<파일명>/` 아래에 `overlay.mp4`(이미지는 `overlay.<확장자>`)와 `frames.jsonl`이 생기고, 실행 전체 기록은 `--out/run.json`에 남습니다. `--show`는 처리 중 화면을 띄우며 `q` 또는 `Esc`로 멈춥니다. `--path none`은 판정할 경로가 없는 경우처럼 모든 객체를 회색 "경로 판정 불가"로 표시하고, `--no-track`은 추적 ID를 붙이지 않습니다.
 
-기본 경로는 [통합 설정](configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 실제 경로는 `--path lane`으로 켭니다. 경로 인식 모듈(`roadeye.lane`)과 [차로 설정](configs/lane.toml)이 가리키는 `ufldv2_culane_res18.onnx`가 필요하며, 모듈이나 모델 파일이 없으면 출력 폴더를 만들기 전에 원인을 알리고 멈춥니다. 영상은 차로 변경까지 추적하고, 이미지는 한 장씩 계산합니다. 차선을 찾지 못한 프레임(`status: "unavailable"`)은 통합 설정의 고정 사다리꼴로 대신 판정해 안은 녹색, 밖은 회색으로 표시하고, 사다리꼴은 `path.fallback_polygon`에 기록하며 화면에 노란 선으로 그립니다. 경로 모듈의 `status`·`reason`은 그대로 남아 차선 실패 구간은 문제 사례(`path_unavailable`)로도 모입니다. 0.5차로 여유는 경로 모듈이 넣은 다각형을 그대로 쓰며, 검출 차선은 결과 화면에 파란 선으로 함께 그립니다. 추론 장치는 `--lane-device cpu`처럼 바꿀 수 있습니다.
+기본 경로는 [통합 설정](configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 실제 경로는 `--path lane`으로 켭니다. 경로 인식 모듈(`roadeye.lane`)과 [차로 설정](configs/lane.toml)이 가리키는 `weights/roadeye-lane.onnx`가 필요하며, 모듈이나 모델 파일이 없으면 출력 폴더를 만들기 전에 원인을 알리고 멈춥니다. 영상은 차로 변경까지 추적하고, 이미지는 한 장씩 계산합니다. 차선을 찾지 못한 프레임(`status: "unavailable"`)은 통합 설정의 고정 사다리꼴로 대신 판정해 안은 녹색, 밖은 회색으로 표시하고, 사다리꼴은 `path.fallback_polygon`에 기록하며 화면에 노란 선으로 그립니다. 경로 모듈의 `status`·`reason`은 그대로 남아 차선 실패 구간은 문제 사례(`path_unavailable`)로도 모입니다. 0.5차로 여유는 경로 모듈이 넣은 다각형을 그대로 쓰며, 검출 차선은 결과 화면에 파란 선으로 함께 그립니다. 추론 장치는 `--lane-device cpu`처럼 바꿀 수 있습니다.
 
 ```bash
 python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive-lane --path lane

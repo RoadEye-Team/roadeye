@@ -1,15 +1,20 @@
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 
 from roadeye.detection.contract import Detection
+from roadeye.app.path_stub import FallbackPath, StaticPath
+from roadeye.app.pipeline import _polygon
 from roadeye.lane.config import LaneConfig
 from roadeye.lane.contract import Direction, PathResult
-from roadeye.lane.estimator import VideoPathEstimator
+from roadeye.lane.estimator import PathEstimator, VideoPathEstimator
 from roadeye.lane.example import associate_detections, render_path
 from roadeye.lane.geometry import build_lane_change_polygon, select_target_lane
+from roadeye.lane.smoothing import smooth_path_outline
 from roadeye.lane.tracker import LaneChangeTracker
 
 SHAPE = (720, 1280)
@@ -30,6 +35,68 @@ def lanes_at(shift, *, reverse=False):
 
 
 class LaneChangeTest(unittest.TestCase):
+    def test_predicted_boundaries_do_not_advance_settling(self):
+        for direction, sign in (("left", 1), ("right", -1)):
+            with self.subTest(direction=direction):
+                tracker = LaneChangeTracker(replace(CONFIG, temporal_path=True))
+                events = []
+                for index in range(23):
+                    lanes = lanes_at(sign * min(220, index * 20))
+                    measured = () if 11 <= index < 16 else tuple(lanes)
+                    result = tracker.update(
+                        lanes, SHAPE, frame_index=index,
+                        timestamp_ms=index * 100, measured=measured,
+                    )
+                    if result.event:
+                        events.append(result.event)
+                self.assertEqual(events, [{
+                    "direction": direction, "transition_ms": 1600, "confirmed_ms": 2100,
+                }])
+
+    def test_app_judges_with_held_polygon_until_400_ms(self):
+        lanes = [[[x, y] for y in range(400, 721, 20)] for x in (490, 790)]
+        frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
+        with patch("roadeye.lane.estimator.LaneDetector") as detector:
+            detector.return_value.detect.side_effect = [lanes, lanes, [], lanes[:1]]
+            estimator = VideoPathEstimator(
+                replace(CONFIG, temporal_path=True), track_lane_changes=False
+            )
+            # The app's PathProvider takes frame identity positionally.
+            def estimate(frame, index, stamp):
+                return estimator.update(frame, frame_index=index, timestamp_ms=stamp)
+
+            provider = FallbackPath(
+                SimpleNamespace(estimate=estimate),
+                StaticPath([[0.4, 0.7], [0.6, 0.7], [0.7, 1], [0.3, 1]]),
+            )
+            provider.estimate(frame, 0, 0)
+            fresh = provider.estimate(frame, 1, 33)
+            held = provider.estimate(frame, 2, 432)
+            expired = provider.estimate(frame, 3, 433)
+
+        self.assertEqual(fresh["observation"], "observed")
+        self.assertEqual((held["status"], held["observation_age_ms"]), ("ok", 399))
+        self.assertEqual(held["observation"], "held")
+        self.assertEqual(_polygon(held), fresh["path_polygon"])
+        self.assertIsNone(held["fallback_polygon"])
+        self.assertEqual((expired["status"], expired["observation_age_ms"]), ("unavailable", 400))
+        self.assertEqual(_polygon(expired), expired["fallback_polygon"])
+
+    def test_stateless_image_returns_fitted_curves_and_smoothed_outline(self):
+        lanes = [[[x + (-1) ** i * 3, y] for i, y in enumerate(range(400, 721, 20))]
+                 for x in (490, 790)]
+        frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
+        with (
+            patch("roadeye.lane.estimator.LaneDetector") as detector,
+            patch("roadeye.lane.estimator.smooth_path_outline", wraps=smooth_path_outline) as outline,
+        ):
+            detector.return_value.detect.return_value = lanes
+            result = PathEstimator(replace(CONFIG, temporal_path=True)).estimate_path(frame)
+        outline.assert_called_once()
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(len(result["lanes"][0]), 56)
+        self.assertNotEqual(result["lanes"], lanes)
+
     def test_settling_continues_with_only_the_target_boundaries(self):
         tracker = LaneChangeTracker(CONFIG)
         for index in range(16):

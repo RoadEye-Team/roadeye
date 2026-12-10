@@ -49,10 +49,13 @@ class LaneConfig:
     margin_ratio: float = 0.5
     lane_change: LaneChangeConfig = LaneChangeConfig()
     device: Literal["auto", "cpu", "coreml"] = "auto"
+    temporal_path: bool = False
 
     def __post_init__(self) -> None:
         if self.device not in ("auto", "cpu", "coreml"):
             raise ValueError("device must be auto, cpu, or coreml")
+        if not isinstance(self.temporal_path, bool):
+            raise ValueError("temporal_path must be a boolean")
         if not 0 < self.ego_x_ratio < 1:
             raise ValueError("ego_x_ratio must be in (0, 1)")
         for name in (
