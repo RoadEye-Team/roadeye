@@ -47,6 +47,21 @@ class LaneInferenceTest(unittest.TestCase):
         np.testing.assert_allclose(inner[-1], [50.5 / 199 * 1280, 720])
         np.testing.assert_allclose(outer[-1], [1280, 75.5 / 99 * 720])
 
+    def test_weak_anchors_are_separate_from_the_normal_detections(self):
+        outputs = [np.zeros(shape, dtype=np.float32) for shape in OUTPUT_SHAPES.values()]
+        _, _, row_existence, col_existence = outputs
+        row_existence[0, 1, :36, 1] = 1
+        row_existence[0, 1, :37, 2] = 1
+        col_existence[0, 1, :14, 0] = 1
+        col_existence[0, 1, :20, 3] = 1
+
+        weak = []
+        strong = _decode(outputs, 720, 1280, weak_candidates=weak)
+
+        self.assertEqual(strong, _decode(outputs, 720, 1280))
+        self.assertEqual([len(curve) for curve in strong], [37])
+        self.assertEqual([len(curve) for curve in weak], [36, 20])
+
     def test_path_selects_near_boundaries_and_adds_half_width_each_side(self):
         left = [[560, 400], [420, 700]]
         right = [[720, 400], [860, 700]]

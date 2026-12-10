@@ -1,6 +1,6 @@
 # 차로 인식 MP4 미리보기
 
-저장소 루트에서 `python -m pip install -e '.[lane]'`을 실행합니다. 팀에서 학습한 `roadeye-lane.onnx`를 `weights/`에 두고, `--video`에 확인할 주행 영상의 경로를 지정합니다. 공개 UFLDv2 가중치를 비교할 때는 `--weights`로 별도 ONNX 파일을 지정할 수 있습니다.
+저장소 루트에서 `python -m pip install -e '.[lane]'`을 실행합니다. 기본 UFLDv2 ResNet-18 CULane 모델 `ufldv2_culane_res18.onnx`를 `weights/`에 두고, `--video`에 확인할 주행 영상의 경로를 지정합니다. 팀에서 학습한 `roadeye-lane.onnx` 등 다른 가중치를 사용할 때는 `--weights`에 해당 경로를 지정합니다.
 
 ```bash
 python -m roadeye.lane.example --video test-videos/autobahn_lane_both.mp4 \
@@ -35,7 +35,9 @@ Apple Silicon에서 위 명령은 차로 추론에 Core ML, H.264 영상 저장�
 
 기본 `configs/lane.toml`은 `temporal_path = true`로 영상의 스플라인 맞춤, 프레임 간 스무딩, 경로 외곽선 평활화를 활성화합니다. 미리보기에서 차로 변경을 끄더라도 영상의 시간 스무딩은 동작합니다. 같은 가중치에서 기존 처리를 비교하려면 이 설정을 `false`로 바꿉니다. 정지 이미지와 유효 시각이 없는 영상 프레임에는 현재 검출점으로 맞춘 곡선과 경로 외곽선 평활화를 사용합니다.
 
-영상에서 유효한 좌우 경계를 새로 얻지 못하면 마지막 유효 관측 시각으로부터 최대 400 ms 동안 `observation="held"`와 `status="ok"`를 반환합니다. 화면과 차량 `in_path`는 모두 `path_polygon`을 사용합니다. 400 ms에 보류가 만료되면 기존 탐지 불가 및 대체 경로 처리가 적용됩니다. 변경 완료 이벤트는 현재 관측에서 공유 경계 통과와 목표 차로 정착을 확인한 프레임의 `path.lane_change.event`에 기록합니다. 중간에 실제 관측을 잃으면 정착 시간을 다시 셉니다.
+영상에서 유효한 좌우 경계를 새로 얻지 못하면 마지막 유효 관측 시각으로부터 최대 400 ms 동안 `observation="held"`와 `status="ok"`를 반환합니다. 화면과 차량 `in_path`는 모두 `path_polygon`을 사용합니다. 400 ms에 보류가 만료되면 기존 탐지 불가 및 대체 경로 처리가 적용됩니다.
+
+차로 변경 추적에서는 같은 추론에서 얻은 약한 후보도 최근 정상 관측과 곡선 모양이 일치할 때 사용합니다. 공유 경계가 최대 650 ms 동안 끊겨도 양쪽에서 같은 경계를 재관측하고 목표 차로에 정착하면 변경을 확정합니다. 재연결 판정의 정착 시간에는 실제 관측이 이어진 구간만 더합니다. 목표 차로 관측 공백이 180 ms를 넘으면 정착 시간을 다시 셉니다. 변경 이벤트는 `path.lane_change.event`에 기록합니다. 주행 경로 추적과 400 ms 보류에는 정상 관측을 사용합니다.
 
 ## 결과와 통합 확인
 

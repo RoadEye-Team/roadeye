@@ -38,14 +38,16 @@ def _preprocess(frame: NDArray[np.uint8]) -> NDArray[np.float32]:
 def _decode_anchors(
     locations: NDArray[np.float32],
     existence: NDArray[np.float32],
-    slots: tuple[int, int],
+    slots: tuple[int, ...],
     min_fraction: float,
+    *,
+    max_fraction: float = 1.0,
 ) -> list[tuple[NDArray[np.intp], NDArray[np.float64]]]:
     grid_size, anchor_count, _ = locations.shape
     decoded = []
     for slot in slots:
         anchors = np.flatnonzero(existence[1, :, slot] > existence[0, :, slot])
-        if len(anchors) <= anchor_count * min_fraction:
+        if not anchor_count * min_fraction < len(anchors) <= anchor_count * max_fraction:
             continue
 
         # 공식 데모와 같이 점수가 가장 높은 bin과 양옆 bin을 사용한다.
@@ -63,7 +65,8 @@ def _decode_anchors(
 
 
 def _decode(
-    outputs: list[NDArray[np.float32]], height: int, width: int
+    outputs: list[NDArray[np.float32]], height: int, width: int,
+    *, weak_candidates: list[Polyline] | None = None,
 ) -> list[Polyline]:
     for (name, shape), output in zip(OUTPUT_SHAPES.items(), outputs, strict=True):
         if output.shape != shape or not np.isfinite(output).all():
@@ -75,12 +78,37 @@ def _decode(
     # 앵커가 이미 원본 이미지 전체의 정규화 좌표를 가리킨다.
     row_anchors = np.linspace(0.42, 1.0, loc_row.shape[1])
     col_anchors = np.linspace(0.0, 1.0, loc_col.shape[1])
-    lanes = [
-        np.column_stack((x * width, row_anchors[anchors] * height)).tolist()
-        for anchors, x in _decode_anchors(loc_row, exist_row, (1, 2), 0.5)
-    ]
-    for anchors, y in _decode_anchors(loc_col, exist_col, (0, 3), 0.25):
-        points = np.column_stack((col_anchors[anchors] * width, y * height))
+    lanes: list[Polyline] = []
+    for locations, existence, slots, grid, minimum, weak_minimum, by_row in (
+        (loc_row, exist_row, (1, 2), row_anchors, 0.50, 0.40, True),
+        (loc_col, exist_col, (0, 3), col_anchors, 0.25, 0.18, False),
+    ):
+        strong = _decode_anchors(locations, existence, slots, minimum)
+        lanes.extend(_project_anchors(strong, grid, height, width, by_row=by_row))
+        if weak_candidates is not None:
+            weak = _decode_anchors(
+                locations, existence, slots, weak_minimum, max_fraction=minimum
+            )
+            weak_candidates.extend(_project_anchors(weak, grid, height, width, by_row=by_row))
+    return lanes
+
+
+def _project_anchors(
+    decoded: list[tuple[NDArray[np.intp], NDArray[np.float64]]],
+    grid: NDArray[np.float64],
+    height: int,
+    width: int,
+    *,
+    by_row: bool,
+) -> list[Polyline]:
+    if by_row:
+        return [
+            np.column_stack((x * width, grid[anchors] * height)).tolist()
+            for anchors, x in decoded
+        ]
+    lanes = []
+    for anchors, y in decoded:
+        points = np.column_stack((grid[anchors] * width, y * height))
         lanes.append(points[np.argsort(points[:, 1], kind="stable")].tolist())
     return lanes
 
@@ -139,10 +167,12 @@ class LaneDetector:
         }:
             raise ValueError(f"expected UFLDv2 outputs {', '.join(OUTPUT_SHAPES)}")
 
-    def detect(self, frame: NDArray[np.uint8]) -> list[Polyline]:
-        """원본 BGR 프레임을 보존하고 원본 픽셀 좌표의 차선을 반환한다."""
+    def detect(
+        self, frame: NDArray[np.uint8], *, weak_candidates: list[Polyline] | None = None
+    ) -> list[Polyline]:
+        """정상 차선을 반환하고, 요청 시 같은 추론에서 약한 후보도 기록한다."""
         validate_frame(frame)
         outputs = self._session.run(
             list(OUTPUT_SHAPES), {self._input_name: _preprocess(frame)}
         )
-        return _decode(outputs, *frame.shape[:2])
+        return _decode(outputs, *frame.shape[:2], weak_candidates=weak_candidates)

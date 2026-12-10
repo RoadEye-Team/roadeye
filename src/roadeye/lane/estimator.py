@@ -5,6 +5,7 @@ from copy import deepcopy
 import numpy as np
 from numpy.typing import NDArray
 
+from .change_recovery import TemporalLaneChange
 from .config import LaneConfig
 from .contract import EgoLane, PathFailure, PathResult, Polyline
 from .detector import LaneDetector
@@ -79,22 +80,34 @@ class VideoPathEstimator:
         self._detector = LaneDetector(config.weights, device=config.device)
         self._tracker = LaneChangeTracker(config) if track_lane_changes else None
         self._temporal = TemporalLaneTracker(config) if config.temporal_path else None
-        self._last_temporal_index: int | None = None
+        self._lane_change = (
+            TemporalLaneChange(config, self._tracker)
+            if config.temporal_path and self._tracker is not None
+            else None
+        )
+        self._last_temporal_frame: tuple[int, int, tuple[int, int]] | None = None
 
     def reset(self) -> None:
         """새 영상을 열거나 재생 위치를 옮길 때 추적 상태를 초기화하고 모델은 유지한다."""
         if self._tracker is not None:
             self._tracker.reset()
+        if self._lane_change is not None:
+            self._lane_change.reset()
         if self._temporal is not None:
             self._temporal.reset()
-            self._last_temporal_index = None
+        self._last_temporal_frame = None
 
     def update(
         self, frame: NDArray[np.uint8], *, frame_index: int, timestamp_ms: int | None,
         diagnostics: dict | None = None,
     ) -> PathResult:
         """영상 순서대로 한 프레임을 처리하고 경로와 차로 변경 상태를 반환한다."""
-        lanes = self._detector.detect(frame)
+        has_timestamp = timestamp_ms is not None and timestamp_ms >= 0
+        candidates: list[Polyline] = []
+        if self._lane_change is not None and has_timestamp:
+            lanes = self._detector.detect(frame, weak_candidates=candidates)
+        else:
+            lanes = self._detector.detect(frame)
         if diagnostics is not None:
             diagnostics["raw_lanes"] = lanes
         shape = frame.shape[:2]
@@ -103,21 +116,21 @@ class VideoPathEstimator:
                 lanes, shape, frame_index=frame_index, timestamp_ms=timestamp_ms
             )
 
-        if (
-            timestamp_ms is None
-            or timestamp_ms < 0
-            or (self._last_temporal_index is not None and frame_index <= self._last_temporal_index)
-        ):
-            self.reset()
         if timestamp_ms is None or timestamp_ms < 0:
+            self.reset()
             curves = [curve.tolist() for curve in fit_observations(lanes, *shape)]
             result = self._estimate_video_path(
                 curves, shape, frame_index=frame_index, timestamp_ms=None
             )
         else:
-            self._last_temporal_index = frame_index
+            previous = self._last_temporal_frame
+            if previous is not None:
+                last_index, last_stamp, last_shape = previous
+                if frame_index <= last_index or timestamp_ms <= last_stamp or shape != last_shape:
+                    self.reset()
+            self._last_temporal_frame = (frame_index, timestamp_ms, shape)
             result = self._estimate_temporal(
-                lanes, shape, frame_index, timestamp_ms, diagnostics
+                lanes, candidates, shape, frame_index, timestamp_ms, diagnostics
             )
         if diagnostics is not None:
             diagnostics["before_outline"] = result["path_polygon"]
@@ -125,7 +138,8 @@ class VideoPathEstimator:
         return result
 
     def _estimate_temporal(
-        self, lanes: list[Polyline], shape: tuple[int, int], index: int, stamp: int,
+        self, lanes: list[Polyline], candidates: list[Polyline],
+        shape: tuple[int, int], index: int, stamp: int,
         diagnostics: dict | None,
     ) -> PathResult:
         assert self._temporal is not None
@@ -138,12 +152,12 @@ class VideoPathEstimator:
             diagnostics["measurements"] = tracked.measurements
             diagnostics["fitted_count"] = tracked.observed_lines
             diagnostics["track_count"] = tracked.tracked_lines
-        if self._tracker is None:
+        if self._lane_change is None:
             return result
 
-        decision = self._tracker.update(
-            result["lanes"], shape, frame_index=index, timestamp_ms=stamp,
-            measured=tracked.measurements,
+        decision = self._lane_change.update(
+            tracked, candidates, shape, frame_index=index, timestamp_ms=stamp,
+            diagnostics=diagnostics,
         )
         result["lane_change"] = {
             "state": decision.state, "direction": decision.direction, "source": "video"
@@ -153,7 +167,6 @@ class VideoPathEstimator:
         source, target, direction = decision.ego_lane, decision.target_lane, decision.direction
         if diagnostics is not None:
             diagnostics.update(source_lane=source, target_lane=target, expanded_path=False)
-            diagnostics.update(self._tracker.diagnostics(stamp))
         if tracked.mode == "observed" and source and target and direction:
             # Widen only when all three boundary curves have current measurements.
             outer = target[direction]

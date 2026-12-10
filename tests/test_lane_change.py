@@ -97,6 +97,32 @@ class LaneChangeTest(unittest.TestCase):
         self.assertEqual(len(result["lanes"][0]), 56)
         self.assertNotEqual(result["lanes"], lanes)
 
+    def test_weak_change_candidate_cannot_refresh_path_and_clears_on_reset(self):
+        left, right = [[[x, y] for y in range(400, 721, 20)] for x in (490, 790)]
+        inputs = iter([([left, right], []), ([left, right], []), ([], [left]), ([], [left])])
+        frame = np.zeros((*SHAPE, 3), dtype=np.uint8)
+
+        def detect(frame, *, weak_candidates):
+            normal, weak = next(inputs)
+            weak_candidates.extend(weak)
+            return normal
+
+        with patch("roadeye.lane.estimator.LaneDetector") as detector:
+            detector.return_value.detect.side_effect = detect
+            estimator = VideoPathEstimator(replace(CONFIG, temporal_path=True))
+            estimator.update(frame, frame_index=0, timestamp_ms=0)
+            fresh = estimator.update(frame, frame_index=1, timestamp_ms=33)
+            details = {}
+            held = estimator.update(frame, frame_index=2, timestamp_ms=66, diagnostics=details)
+            self.assertEqual(len(details["weak_lanes"]), 1)
+            self.assertEqual((held["observation"], held["observation_age_ms"]), ("held", 33))
+            self.assertEqual(held["path_polygon"], fresh["path_polygon"])
+            details = {}
+            restarted = estimator.update(frame, frame_index=0, timestamp_ms=0, diagnostics=details)
+            self.assertEqual(restarted["observation"], "unavailable")
+            self.assertEqual(details["weak_lanes"], [])
+            self.assertEqual(detector.return_value.detect.call_count, 4)
+
     def test_settling_continues_with_only_the_target_boundaries(self):
         tracker = LaneChangeTracker(CONFIG)
         for index in range(16):

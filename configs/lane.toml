@@ -1,5 +1,5 @@
 # 모델 경로는 이 파일을 기준으로 해석합니다.
-weights = "../weights/roadeye-lane.onnx"
+weights = "../weights/ufldv2_culane_res18.onnx"
 device = "auto"
 temporal_path = true
 ego_x_ratio = 0.5
