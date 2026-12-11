@@ -1,0 +1,12 @@
+# KITTI Tracking training/calib/0011.txt, P2; coordinates before MP4 padding.
+calibration_id = "kitti_tracking_0011_p2"
+image_width = 1242
+image_height = 375
+fy_px = 721.5377
+boundary_guard_px = 1
+
+# Median class heights in meters from the KITTI development split.
+[height_priors_m]
+"0" = 1.5012235
+"1" = 1.720672
+"3" = 1.7333005
