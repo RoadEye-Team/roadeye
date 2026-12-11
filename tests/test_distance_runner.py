@@ -5,8 +5,10 @@ import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import patch
 
 from roadeye.distance import HeightPriorDistance, estimate_distance
+from roadeye.distance.__main__ import _write_output
 from roadeye.tracking import FrameContext, FrameDelivery, optical_distance_batch
 from roadeye.tracking.contract import Observation
 
@@ -226,3 +228,42 @@ class DistanceCliTests(unittest.TestCase):
         result = self.run_cli()
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.output.read_text(encoding="utf-8"), "existing")
+
+    def test_interrupted_write_leaves_no_output_and_same_path_can_be_retried(self):
+        def interrupted_lines():
+            yield '{"frame_index":0}'
+            self.assertFalse(self.output.exists())
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            _write_output(self.output, interrupted_lines())
+        self.assertEqual(list(self.root.iterdir()), [])
+
+        self.input.write_text(
+            '{"video_id":"clip.mp4","frame_index":0,"detections":[]}\n',
+            encoding="utf-8",
+        )
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.output.read_text())["frame_index"], 0)
+
+    def test_failed_disk_sync_leaves_no_output(self):
+        with (
+            patch(
+                "roadeye.distance.__main__.os.fsync", side_effect=OSError("disk full")
+            ),
+            self.assertRaisesRegex(OSError, "disk full"),
+        ):
+            _write_output(self.output, ['{"frame_index":0}'])
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_other_writer_wins_if_destination_appears_during_staging(self):
+        def competing_lines():
+            yield '{"frame_index":0}'
+            self.output.write_bytes(b"already published\n")
+            yield '{"frame_index":1}'
+
+        with self.assertRaises(FileExistsError):
+            _write_output(self.output, competing_lines())
+        self.assertEqual(self.output.read_bytes(), b"already published\n")
+        self.assertEqual(list(self.root.iterdir()), [self.output])

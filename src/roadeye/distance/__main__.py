@@ -2,7 +2,10 @@
 
 import argparse
 import json
+import os
+from collections.abc import Iterable
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from .runner import HeightPriorDistance, _finite_number
 
@@ -52,6 +55,21 @@ def _estimate_lines(path: Path, source: HeightPriorDistance) -> list[str]:
     return lines
 
 
+def _write_output(path: Path, lines: Iterable[str]) -> None:
+    with TemporaryDirectory(dir=path.parent, prefix=".roadeye-distance-") as directory:
+        temporary = Path(directory) / "result.jsonl"
+        with temporary.open("x", encoding="utf-8", newline="\n") as output:
+            for line in lines:
+                output.write(line + "\n")
+            output.flush()
+            os.fsync(output.fileno())
+        # Windows rename refuses an existing destination; POSIX rename replaces it.
+        if os.name == "nt":
+            temporary.rename(path)
+        else:
+            os.link(temporary, path)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -65,9 +83,7 @@ def main() -> None:
     try:
         source = HeightPriorDistance.from_config(args.config)
         lines = _estimate_lines(args.detections, source)
-        with args.out.open("x", encoding="utf-8", newline="\n") as output:
-            for line in lines:
-                output.write(line + "\n")
+        _write_output(args.out, lines)
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
