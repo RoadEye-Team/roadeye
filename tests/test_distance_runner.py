@@ -12,7 +12,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from roadeye.distance import HeightPriorDistance, estimate_distance
-from roadeye.distance.__main__ import _write_output
+from roadeye.distance._output import _require_private_staging
+from roadeye.distance._output import write_output as _write_output
 from roadeye.tracking import FrameContext, FrameDelivery, optical_distance_batch
 from roadeye.tracking.contract import Observation
 
@@ -254,7 +255,7 @@ class DistanceCliTests(unittest.TestCase):
     def test_failed_disk_sync_leaves_no_output(self):
         with (
             patch(
-                "roadeye.distance.__main__.os.fsync", side_effect=OSError("disk full")
+                "roadeye.distance._output.os.fsync", side_effect=OSError("disk full")
             ),
             self.assertRaisesRegex(OSError, "disk full"),
         ):
@@ -275,7 +276,7 @@ class DistanceCliTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "requires macOS exclusive rename")
     def test_native_rename_publishes_without_hard_links(self):
         with patch(
-            "roadeye.distance.__main__.os.link",
+            "roadeye.distance._output.os.link",
             side_effect=OSError(errno.ENOTSUP, "hard links unavailable"),
         ) as link:
             _write_output(self.output, ['{"frame_index":0}'])
@@ -286,24 +287,54 @@ class DistanceCliTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "Windows uses non-overwriting rename")
     def test_hard_links_are_a_fallback_when_exclusive_rename_is_unavailable(self):
-        with patch(
-            "roadeye.distance.__main__._try_exclusive_rename", return_value=False
+        with (
+            patch("roadeye.distance._output._try_exclusive_rename", return_value=False),
+            patch("roadeye.distance._output.os.link", wraps=os.link) as link,
         ):
             _write_output(self.output, ['{"frame_index":0}'])
+            self.assertEqual(link.call_args.args, ("result.jsonl", self.output.name))
+            self.assertIsInstance(link.call_args.kwargs["src_dir_fd"], int)
+            self.assertIsInstance(link.call_args.kwargs["dst_dir_fd"], int)
             with self.assertRaises(FileExistsError):
                 _write_output(self.output, ['{"frame_index":1}'])
 
         self.assertEqual(self.output.read_bytes(), b'{"frame_index":0}\n')
         self.assertEqual(list(self.root.iterdir()), [self.output])
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX directory permissions")
+    def test_staging_validation_rejects_group_access(self):
+        staging = self.root / "shared-staging"
+        staging.mkdir()
+        staging.chmod(0o750)
+        fd = os.open(staging, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            with self.assertRaisesRegex(PermissionError, "not private"):
+                _require_private_staging(fd, staging)
+        finally:
+            os.close(fd)
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires macOS ACL checks")
+    def test_staging_validation_rejects_an_inherited_acl(self):
+        staging = self.root / "staging"
+        staging.mkdir(mode=0o700)
+        fd = os.open(staging, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            with (
+                patch("roadeye.distance._output.ctypes.CDLL") as libc,
+                self.assertRaisesRegex(PermissionError, "inherited an ACL"),
+            ):
+                libc.return_value.acl_get_fd_np.return_value = 1
+                _require_private_staging(fd, staging)
+            libc.return_value.acl_free.assert_called_once()
+        finally:
+            os.close(fd)
+
     @unittest.skipIf(os.name == "nt", "Windows uses non-overwriting rename")
     def test_unsupported_volume_reports_why_output_was_not_published(self):
         with (
+            patch("roadeye.distance._output._try_exclusive_rename", return_value=False),
             patch(
-                "roadeye.distance.__main__._try_exclusive_rename", return_value=False
-            ),
-            patch(
-                "roadeye.distance.__main__.os.link",
+                "roadeye.distance._output.os.link",
                 side_effect=OSError(errno.EOPNOTSUPP, "hard links unavailable"),
             ),
             self.assertRaisesRegex(OSError, "exclusive rename or hard links"),
@@ -311,11 +342,12 @@ class DistanceCliTests(unittest.TestCase):
             _write_output(self.output, ['{"frame_index":0}'])
         self.assertEqual(list(self.root.iterdir()), [])
 
+    @unittest.skipIf(os.name == "nt", "Windows stages an exclusive file handle")
     def test_cleanup_failure_after_publication_leaves_successful_output(self):
         warnings = io.StringIO()
         with (
             patch(
-                "roadeye.distance.__main__.shutil.rmtree",
+                "roadeye.distance._output.os.rmdir",
                 side_effect=PermissionError("cleanup denied"),
             ),
             redirect_stderr(warnings),
@@ -327,14 +359,15 @@ class DistanceCliTests(unittest.TestCase):
         self.assertIn(str(staging), warnings.getvalue())
         self.assertIn("cleanup denied", warnings.getvalue())
 
+    @unittest.skipIf(os.name == "nt", "Windows stages an exclusive file handle")
     def test_cleanup_failure_preserves_error_before_publication(self):
         with (
             patch(
-                "roadeye.distance.__main__.shutil.rmtree",
+                "roadeye.distance._output.os.rmdir",
                 side_effect=PermissionError("cleanup denied"),
             ),
             patch(
-                "roadeye.distance.__main__.os.fsync", side_effect=OSError("disk full")
+                "roadeye.distance._output.os.fsync", side_effect=OSError("disk full")
             ),
             redirect_stderr(io.StringIO()),
             self.assertRaisesRegex(OSError, "disk full"),

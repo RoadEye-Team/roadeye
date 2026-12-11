@@ -18,7 +18,7 @@ python -m roadeye.distance --config configs/distance-kitti-0011.toml --detection
 
 응답은 `video_id`, `frame_index`, `timestamp_ms`와 각 박스의 `detection_index`, `detection_id`, `detection_token`, `class_id`를 잇습니다. 입력에 순번이 없으면 배열의 0부터 시작하는 순번을 쓰고, 시각이나 식별자를 모르면 `null`로 남깁니다. 탐지 0건은 `distances: []`를 반환합니다. 프레임 누락 구간과 프레임 입력 순서를 그대로 유지하며, 출력 경로는 새 파일이어야 합니다.
 
-CLI는 모든 줄을 저장한 뒤 완성 파일을 게시합니다. 출력 볼륨에서 기존 파일을 보호하는 이름 변경 또는 하드 링크를 지원해야 합니다. 결과 게시 후 임시 디렉터리 정리에 실패하면 경고와 남은 경로를 표시하고 성공으로 종료합니다.
+CLI는 모든 줄을 저장한 뒤, 쓰기에 사용한 파일이나 임시 디렉터리의 열린 핸들로 완성 결과를 게시합니다. 출력 볼륨에서 기존 파일을 보호하는 이름 변경 또는 하드 링크를 지원해야 합니다. macOS에서 임시 디렉터리가 추가 접근 제어권한(ACL)을 상속하는 경우, 결과를 쓰기 전에 오류를 표시합니다. 결과 게시 후 임시 출력 정리에 실패하면 경고와 남은 경로를 표시하고 성공으로 종료합니다.
 
 각 박스의 `distance_m`, `valid`, `reason`을 확인하세요. 유효한 거리에는 `valid: true`, `reason: null`이 붙습니다. 계산 불가 박스에는 `distance_m: null`, `valid: false`와 사유가 붙습니다.
 
