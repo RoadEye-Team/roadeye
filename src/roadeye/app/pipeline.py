@@ -1,4 +1,8 @@
-"""한 프레임을 탐지 → 경로 → 추적 → 판정 → 위험도 순서로 처리해 결과 레코드를 만든다."""
+"""한 프레임을 탐지 → 경로 → 판정 → 추적·위험도 순서로 처리해 결과 레코드를 만든다.
+
+2번 모드(`role2`)에서는 경로 판정 결과와 탐지를 2번 모듈에 넘겨 `track_id`·거리·속도를
+받고 TTC로 위험 단계를 정한다. 아니면 앱 추적기(ByteTrack)와 `risk` 자리를 쓴다.
+"""
 
 import logging
 import time
@@ -11,6 +15,7 @@ from numpy.typing import NDArray
 from .judge import JudgeConfig, display_level, judge_in_path
 from .path_stub import PathProvider, PathResult, unavailable_path
 from .risk_stub import RiskEstimator
+from .role2 import empty_fields
 from .source import FrameIdentity
 
 log = logging.getLogger(__name__)
@@ -40,6 +45,7 @@ class FrameProcessor:
         risk: RiskEstimator,
         tracker: Tracker | None = None,
         clock: Callable[[], float] = time.perf_counter,
+        role2=None,
     ):
         self.detector = detector
         self.path = path
@@ -47,6 +53,8 @@ class FrameProcessor:
         self.risk = risk
         self.tracker = tracker
         self._clock = clock
+        # 2번 모드: roadeye.app.role2.Role2Tracking. 있으면 tracker·risk 대신 쓴다.
+        self.role2 = role2
 
     def process(self, identity: FrameIdentity, frame: NDArray[np.uint8]) -> dict:
         started = self._clock()
@@ -87,17 +95,26 @@ class FrameProcessor:
             path = unavailable_path(f"path_error: {type(error).__name__}")
         record["path"] = path
 
+        polygon = _polygon(path)
+        judged = [
+            judge_in_path(obj["bbox_xyxy"], polygon, (height, width), self.judge)
+            for obj in detections
+        ]
+        if self.role2 is not None:
+            self._apply_role2(record, identity, detections, judged, (height, width))
+            record["detections"] = detections
+            record["proc_ms"] = round((self._clock() - started) * 1000, 2)
+            return record
+
         # 빈 프레임도 추적기에 넘겨야 사라진 객체의 추적이 만료된다
         track_ids = (
             self.tracker.assign(detections)
             if self.tracker is not None
             else [None] * len(detections)
         )
-        polygon = _polygon(path)
-        for obj, track_id in zip(detections, track_ids, strict=True):
-            in_path, reason = judge_in_path(
-                obj["bbox_xyxy"], polygon, (height, width), self.judge
-            )
+        for obj, track_id, (in_path, reason) in zip(
+            detections, track_ids, judged, strict=True
+        ):
             ttc_s, risk = None, None
             # 경로 안(기본 사다리꼴로 대신 판정한 경우 포함)으로 확인된 객체만 위험도를
             # 계산한다. 잘린 박스·경로 밖·경로 판정 불가 객체는 뺀다.
@@ -108,6 +125,8 @@ class FrameProcessor:
                     obj["bbox_xyxy"],
                     (height, width),
                 )
+            # 2번 모드와 같은 필드 구성을 유지한다. 앱 추적 모드에는 거리·속도가 없다.
+            obj.update(empty_fields("tracker_without_ttc"))
             obj.update(
                 track_id=track_id,
                 in_path=in_path,
@@ -116,9 +135,32 @@ class FrameProcessor:
                 ttc_s=ttc_s,
                 display=display_level(in_path, risk),
             )
+        record["tracking_status"] = "app_tracker" if self.tracker else "off"
         record["detections"] = detections
         record["proc_ms"] = round((self._clock() - started) * 1000, 2)
         return record
+
+    def _apply_role2(self, record, identity, detections, judged, image_hw) -> None:
+        """2번 추적·속도와 TTC 판정을 붙인다. 2번 처리 실패는 기록하고 계속한다."""
+        in_path = [inside for inside, _ in judged]
+        try:
+            fields, status = self.role2.process(identity, detections, in_path, image_hw)
+            record["tracking_status"] = status
+        except Exception as error:  # noqa: BLE001 - 추적 실패도 프레임 기록은 남긴다
+            log.warning(
+                "tracking failed on %s frame %d: %r",
+                identity["video_id"],
+                identity["frame_index"],
+                error,
+            )
+            record["tracking_status"] = "error"
+            record["tracking_error"] = f"{type(error).__name__}: {error}"
+            fields = [empty_fields("tracking_error") for _ in detections]
+        for obj, (inside, reason), extra in zip(
+            detections, judged, fields, strict=True
+        ):
+            obj.update(in_path=inside, in_path_reason=reason, **extra)
+            obj["display"] = display_level(inside, obj.get("risk"))
 
 
 def _polygon(path: PathResult):

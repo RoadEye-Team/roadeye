@@ -23,6 +23,7 @@ from .path_stub import FallbackPath, NoPath, PathProvider, StaticPath
 from .pipeline import Detector, FrameProcessor
 from .render import render_frame
 from .risk_stub import NoRisk
+from .role2 import NoDistance, ReplayDistance, Role2Tracking
 from .source import (
     TIME_SOURCE,
     SourceStats,
@@ -31,6 +32,7 @@ from .source import (
     read_image,
     read_video,
 )
+from .ttc import TtcConfig
 from .writer import (
     JsonlWriter,
     VideoOverlayWriter,
@@ -112,7 +114,46 @@ def parse_args(argv=None) -> argparse.Namespace:
         choices=LANE_DEVICES,
         help="경로 모듈 설정의 추론 장치를 바꿀 때 지정",
     )
+    parser.add_argument(
+        "--tracker",
+        choices=["role2", "bytetrack"],
+        default="role2",
+        help="role2: 2번 추적·접근속도 모듈과 TTC 판정 (기본), "
+        "bytetrack: 앱 자체 추적만 (TTC 없음)",
+    )
     parser.add_argument("--no-track", action="store_true", help="추적 ID를 붙이지 않음")
+    parser.add_argument(
+        "--distance",
+        choices=["none", "replay"],
+        default="none",
+        help="1번 거리 입력. none: 거리 없음(TTC 판정 불가), "
+        "replay: 1번이 저장한 거리 응답 JSONL (--distance-replay)",
+    )
+    parser.add_argument(
+        "--distance-replay",
+        type=Path,
+        help="1번 거리 응답 JSONL (detector_distances.jsonl)",
+    )
+    parser.add_argument(
+        "--distance-replay-requests",
+        type=Path,
+        help="그 응답을 만든 탐지 요청 JSONL (박스로 탐지 대응을 확인)",
+    )
+    parser.add_argument(
+        "--distance-method",
+        default="role1_bbox_height_v1",
+        help="거리 응답의 방법 ID (2번 기록용)",
+    )
+    parser.add_argument(
+        "--distance-calibration",
+        default="unknown",
+        help="거리 응답의 카메라 보정 ID (예: kitti_tracking_0011_p2)",
+    )
+    parser.add_argument(
+        "--ttc-diagnostic",
+        action="store_true",
+        help="경고용 속도가 없으면 2번 진단용 속도로 TTC를 계산 (화면에 ~ 표시)",
+    )
     parser.add_argument(
         "--no-cases",
         action="store_true",
@@ -135,10 +176,21 @@ def run(
         raise FileExistsError(f"output folder is not empty: {args.out}")
     judge, polygon_ratio = load_app_config(args.app_config)
     path = _make_path(args, polygon_ratio)
-    if tracker_factory is None and not args.no_track:
+    # 호출자가 추적기를 넘기면(테스트) 앱 추적 모드로 동작한다.
+    mode = (
+        "bytetrack"
+        if tracker_factory is not None
+        else getattr(args, "tracker", "role2")
+    )
+    if args.no_track:
+        mode = "none"
+    role2 = _make_role2(args) if mode == "role2" else None
+    if mode == "bytetrack" and tracker_factory is None:
         from .tracker import ObjectTracker
 
         tracker_factory = ObjectTracker
+    if mode != "bytetrack":
+        tracker_factory = None
 
     run_record = {
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -154,8 +206,9 @@ def run(
             else type(path).__name__
         ),
         "path_config": _path_record(path, args),
-        "tracker": None if tracker_factory is None else "bytetrack",
-        "risk_provider": "NoRisk",
+        "tracker": mode,
+        "risk_provider": "ttc" if role2 is not None else "NoRisk",
+        "ttc": _ttc_record(role2, args),
         "timestamp_source": TIME_SOURCE,
         "detector_error_policy": "log, record detector_status=error with detections=[], continue",
         "inputs": [],
@@ -180,7 +233,7 @@ def run(
                 if stopped:
                     break
                 summary, stopped = _process_source(
-                    source, args, detector, path, judge, tracker_factory
+                    source, args, detector, path, judge, tracker_factory, role2
                 )
                 run_record["inputs"].append(summary)
         run_record["status"] = "stopped_by_user" if stopped else "completed"
@@ -235,7 +288,38 @@ def _path_record(path: PathProvider, args: argparse.Namespace) -> dict | None:
     }
 
 
-def _process_source(source, args, detector, path, judge, tracker_factory):
+def _make_role2(args: argparse.Namespace) -> Role2Tracking:
+    if getattr(args, "distance", "none") == "replay":
+        if args.distance_replay is None or args.distance_replay_requests is None:
+            raise ValueError(
+                "--distance replay needs --distance-replay and --distance-replay-requests"
+            )
+        distance = ReplayDistance(
+            args.distance_replay,
+            args.distance_replay_requests,
+            method_id=args.distance_method,
+            calibration_id=args.distance_calibration,
+        )
+    else:
+        distance = NoDistance()
+    ttc = TtcConfig(use_diagnostic_speed=getattr(args, "ttc_diagnostic", False))
+    return Role2Tracking(distance, ttc)
+
+
+def _ttc_record(role2: Role2Tracking | None, args: argparse.Namespace) -> dict | None:
+    if role2 is None:
+        return None
+    return {
+        **asdict(role2.ttc),
+        "distance_source": type(role2.distance).__name__,
+        "distance_method": role2.distance.method_id,
+        "distance_calibration": role2.distance.calibration_id,
+        "policy": "in_path only; ttc = distance / closing speed; "
+        "high < high_s, caution < caution_s; missing or stale -> null (12/9)",
+    }
+
+
+def _process_source(source, args, detector, path, judge, tracker_factory, role2=None):
     video = is_video(source)
     stats = SourceStats(kind="video" if video else "image", path=str(source))
     out_dir = args.out / source.name
@@ -250,7 +334,9 @@ def _process_source(source, args, detector, path, judge, tracker_factory):
     )
     case_counts: dict[str, int] | None = None
     path.reset(video=video)
-    processor = FrameProcessor(detector, path, judge, NoRisk(), None)
+    if role2 is not None:
+        role2.reset()
+    processor = FrameProcessor(detector, path, judge, NoRisk(), None, role2=role2)
     errors = 0
     proc_total_ms = 0.0
     stopped = False
