@@ -1,8 +1,12 @@
+import errno
+import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
@@ -267,3 +271,73 @@ class DistanceCliTests(unittest.TestCase):
             _write_output(self.output, competing_lines())
         self.assertEqual(self.output.read_bytes(), b"already published\n")
         self.assertEqual(list(self.root.iterdir()), [self.output])
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires macOS exclusive rename")
+    def test_native_rename_publishes_without_hard_links(self):
+        with patch(
+            "roadeye.distance.__main__.os.link",
+            side_effect=OSError(errno.ENOTSUP, "hard links unavailable"),
+        ) as link:
+            _write_output(self.output, ['{"frame_index":0}'])
+
+        link.assert_not_called()
+        self.assertEqual(self.output.read_bytes(), b'{"frame_index":0}\n')
+        self.assertEqual(list(self.root.iterdir()), [self.output])
+
+    @unittest.skipIf(os.name == "nt", "Windows uses non-overwriting rename")
+    def test_hard_links_are_a_fallback_when_exclusive_rename_is_unavailable(self):
+        with patch(
+            "roadeye.distance.__main__._try_exclusive_rename", return_value=False
+        ):
+            _write_output(self.output, ['{"frame_index":0}'])
+            with self.assertRaises(FileExistsError):
+                _write_output(self.output, ['{"frame_index":1}'])
+
+        self.assertEqual(self.output.read_bytes(), b'{"frame_index":0}\n')
+        self.assertEqual(list(self.root.iterdir()), [self.output])
+
+    @unittest.skipIf(os.name == "nt", "Windows uses non-overwriting rename")
+    def test_unsupported_volume_reports_why_output_was_not_published(self):
+        with (
+            patch(
+                "roadeye.distance.__main__._try_exclusive_rename", return_value=False
+            ),
+            patch(
+                "roadeye.distance.__main__.os.link",
+                side_effect=OSError(errno.EOPNOTSUPP, "hard links unavailable"),
+            ),
+            self.assertRaisesRegex(OSError, "exclusive rename or hard links"),
+        ):
+            _write_output(self.output, ['{"frame_index":0}'])
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_cleanup_failure_after_publication_leaves_successful_output(self):
+        warnings = io.StringIO()
+        with (
+            patch(
+                "roadeye.distance.__main__.shutil.rmtree",
+                side_effect=PermissionError("cleanup denied"),
+            ),
+            redirect_stderr(warnings),
+        ):
+            _write_output(self.output, ['{"frame_index":0}'])
+
+        self.assertEqual(self.output.read_bytes(), b'{"frame_index":0}\n')
+        (staging,) = self.root.glob(".roadeye-distance-*")
+        self.assertIn(str(staging), warnings.getvalue())
+        self.assertIn("cleanup denied", warnings.getvalue())
+
+    def test_cleanup_failure_preserves_error_before_publication(self):
+        with (
+            patch(
+                "roadeye.distance.__main__.shutil.rmtree",
+                side_effect=PermissionError("cleanup denied"),
+            ),
+            patch(
+                "roadeye.distance.__main__.os.fsync", side_effect=OSError("disk full")
+            ),
+            redirect_stderr(io.StringIO()),
+            self.assertRaisesRegex(OSError, "disk full"),
+        ):
+            _write_output(self.output, ['{"frame_index":0}'])
+        self.assertFalse(self.output.exists())
