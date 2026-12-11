@@ -94,6 +94,13 @@ class TtcLabelTests(unittest.TestCase):
             "",
         )
         self.assertEqual(_ttc_text({"in_path": True, "ttc_s": None}), "")
+        # TTC를 쓰지 않는 모드는 판정 대기(TTC?)로 표시하지 않는다
+        self.assertEqual(
+            _ttc_text(
+                {"in_path": True, "ttc_s": None, "ttc_reason": "tracker_without_ttc"}
+            ),
+            "",
+        )
 
 
 if __name__ == "__main__":
