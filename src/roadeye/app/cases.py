@@ -8,11 +8,11 @@
 | --- | --- | --- |
 | `path_unavailable` | 경로 상태가 ok가 아닌 연속 구간 | 구간 첫 프레임 |
 | `detector_error` | 탐지 예외로 `detector_status: error`인 연속 구간 | 구간 첫 프레임 |
+| `tracking_error` | 2번 추적 처리 예외로 `tracking_status: error`인 연속 구간. 이 구간의 ID 누락은 탐지 끊김과 구분해 본다 | 구간 첫 프레임 |
 | `detection_gap` | 추적 ID가 한 프레임 이상 사라졌다가 같은 ID로 다시 나타남. 구간은 마지막으로 보인 프레임~다시 보인 프레임 | 다시 나타난 프레임. 경로 밖 객체는 목록에만 남김 |
 | `risk_warning` | 위험도 표시(주의·위험)가 켜진 연속 구간 | 구간 첫 프레임 |
 
-`risk_warning`은 위험도 모듈이 연결되면 동작한다. 지금은 위험도가 항상 null이라 생기지
-않는다. 같은 종류의 캡처는 `max_captures` 장까지만 저장하고 목록에는 모두 남긴다.
+`risk_warning`의 `detail`에는 구간 첫 프레임의 등급·TTC·속도 출처(`warning`/`diagnostic`)를 남긴다. 같은 종류의 캡처는 `max_captures` 장까지만 저장하고 목록에는 모두 남긴다.
 
 사례는 끝나는 즉시 `cases.jsonl`에 한 줄씩 쓰므로 목록은 사례가 끝난 순서다. 긴 영상에서도
 메모리에는 열린 구간과 최근 추적 ID만 남는다. 이 기능은 부가 기록이라 캡처나 목록 쓰기가
@@ -89,6 +89,13 @@ class CaseCollector:
             record,
             canvas,
             lambda r: {},
+        )
+        self._segment(
+            "tracking_error",
+            record.get("tracking_status") == "error",
+            record,
+            canvas,
+            lambda r: {"error": r.get("tracking_error")},
         )
         risky = [d for d in record["detections"] if d.get("display") in RISK_DISPLAYS]
         self._segment("risk_warning", bool(risky), record, canvas, self._risk_detail)
@@ -217,10 +224,12 @@ class CaseCollector:
 
     @staticmethod
     def _risk_detail(record: dict) -> dict:
+        # 구간 첫 프레임의 경고 근거. speed_source가 diagnostic이면 진단용 속도로 계산한
+        # 추정값이라 경고용(warning) 속도와 구분해 평가한다.
+        risky = [d for d in record["detections"] if d.get("display") in RISK_DISPLAYS]
         return {
-            "track_ids": [
-                d.get("track_id")
-                for d in record["detections"]
-                if d.get("display") in RISK_DISPLAYS
-            ]
+            "track_ids": [d.get("track_id") for d in risky],
+            "risks": [d.get("risk") for d in risky],
+            "ttc_s": [d.get("ttc_s") for d in risky],
+            "speed_sources": [d.get("ttc_speed_source") for d in risky],
         }

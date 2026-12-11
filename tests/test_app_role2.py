@@ -1,6 +1,9 @@
 """2번 추적·속도 모듈 연결과 TTC 판정 (임시 거리 입력)."""
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -8,8 +11,10 @@ from roadeye.app.judge import JudgeConfig
 from roadeye.app.path_stub import StaticPath
 from roadeye.app.pipeline import FrameProcessor
 from roadeye.app.risk_stub import NoRisk
-from roadeye.app.role2 import NoDistance, Role2Tracking
+from roadeye.app.role2 import NoDistance, ReplayDistance, Role2Tracking
 from roadeye.app.ttc import TtcConfig
+from roadeye.tracking import FrameContext
+from roadeye.tracking.contract import Observation
 
 # 200x100 프레임 가운데 사다리꼴
 RATIO = [[0.3, 1.0], [0.45, 0.5], [0.55, 0.5], [0.7, 1.0]]
@@ -162,6 +167,78 @@ class Role2ConnectionTests(unittest.TestCase):
         self.assertIsNone(obj["track_id"])
         self.assertEqual(obj["display"], "in_path")
         self.assertEqual(obj["ttc_reason"], "tracking_clock_unavailable")
+        # ID를 주지 못한 상태를 프레임에 남긴다
+        self.assertEqual(record["tracking_status"], "clock_unavailable")
+
+
+class ReplayDistanceTests(unittest.TestCase):
+    """1번 저장 응답 재생은 박스로 탐지 대응을 확인한 프레임만 쓴다."""
+
+    def setUp(self):
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        a, b = vehicle(10, 10, 50, 50), vehicle(100, 10, 140, 50)
+        self.saved = [a, b]
+        self.write("requests.jsonl", {"detections": self.saved})
+        self.write(
+            "distances.jsonl",
+            {
+                "distance_definition": DEFINITION,
+                "unit": "m",
+                "distances": [
+                    {
+                        "detection_index": i,
+                        "detection_token": "saved-run-token",
+                        "detection_id": None,
+                        "class_id": 0,
+                        "distance_m": metres,
+                        "valid": True,
+                        "reason": None,
+                    }
+                    for i, metres in enumerate((12.0, 30.0))
+                ],
+            },
+        )
+        self.replay = ReplayDistance(
+            self.tmp / "distances.jsonl",
+            self.tmp / "requests.jsonl",
+            method_id="role1_bbox_height_v1",
+            calibration_id="test",
+        )
+        self.context = FrameContext("roadeye-app", "clip.mp4", 0, 0, 0.0)
+
+    def write(self, name, row):
+        row = {"video_id": "clip.mp4", "frame_index": 0, "timestamp_ms": 0.0, **row}
+        (self.tmp / name).write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    def requests(self, boxes):
+        out = []
+        for index, det in enumerate(boxes):
+            req = {**det, "detection_index": index}
+            req["detection_token"] = Observation.capture(
+                self.context, index, req
+            ).detection_token
+            out.append(req)
+        return out
+
+    def test_same_boxes_are_replayed_with_current_tokens(self):
+        requests = self.requests(self.saved)
+        reply = self.replay.measure(self.context, requests)
+        self.assertEqual([r["distance_m"] for r in reply["distances"]], [12.0, 30.0])
+        self.assertEqual(
+            [r["detection_token"] for r in reply["distances"]],
+            [r["detection_token"] for r in requests],
+        )
+
+    def test_swapped_same_class_order_is_rejected(self):
+        # 같은 클래스 두 대의 순서가 바뀌면 서로의 거리를 받지 않도록 거절한다
+        self.assertIsNone(
+            self.replay.measure(self.context, self.requests(self.saved[::-1]))
+        )
+
+    def test_different_count_is_rejected(self):
+        self.assertIsNone(
+            self.replay.measure(self.context, self.requests(self.saved[:1]))
+        )
 
 
 if __name__ == "__main__":

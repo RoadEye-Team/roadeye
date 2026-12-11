@@ -135,6 +135,11 @@ def parse_args(argv=None) -> argparse.Namespace:
         help="1번 거리 응답 JSONL (detector_distances.jsonl)",
     )
     parser.add_argument(
+        "--distance-replay-requests",
+        type=Path,
+        help="그 응답을 만든 탐지 요청 JSONL (박스로 탐지 대응을 확인)",
+    )
+    parser.add_argument(
         "--distance-method",
         default="role1_bbox_height_v1",
         help="거리 응답의 방법 ID (2번 기록용)",
@@ -285,10 +290,13 @@ def _path_record(path: PathProvider, args: argparse.Namespace) -> dict | None:
 
 def _make_role2(args: argparse.Namespace) -> Role2Tracking:
     if getattr(args, "distance", "none") == "replay":
-        if args.distance_replay is None:
-            raise ValueError("--distance replay needs --distance-replay <jsonl>")
+        if args.distance_replay is None or args.distance_replay_requests is None:
+            raise ValueError(
+                "--distance replay needs --distance-replay and --distance-replay-requests"
+            )
         distance = ReplayDistance(
             args.distance_replay,
+            args.distance_replay_requests,
             method_id=args.distance_method,
             calibration_id=args.distance_calibration,
         )

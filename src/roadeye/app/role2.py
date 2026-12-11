@@ -48,32 +48,48 @@ class NoDistance:
 
 
 class ReplayDistance:
-    """1번이 저장한 거리 응답 JSONL을 같은 영상·프레임 번호로 다시 넣는 임시 입력.
+    """1번이 저장한 거리 응답을 같은 영상·프레임 번호로 다시 넣는 임시 입력.
 
-    저장된 응답의 탐지 순서·클래스가 지금 탐지와 같을 때만 쓴다. 토큰은 실행마다 달라지므로
-    탐지 인덱스로 맞춘 뒤 지금 프레임의 토큰으로 바꿔 넣는다. 맞지 않는 프레임은 응답 없음으로
-    처리한다.
+    거리 응답(`distances`)과 그 응답을 만든 탐지 요청(`requests`, 박스 좌표 포함)을 함께 읽는다.
+    저장된 탐지와 지금 탐지가 인덱스마다 같은 클래스이고 박스가 충분히 겹칠(IoU ≥
+    `min_iou`) 때만 그 프레임을 재생한다. 같은 클래스 객체의 순서가 바뀌면 박스가 맞지 않아
+    거절되므로 다른 객체의 거리가 붙지 않는다. 토큰은 실행마다 달라지므로 대응을 확인한 뒤 지금
+    프레임의 토큰으로 바꿔 넣는다. 맞지 않는 프레임은 응답 없음(None)으로 처리한다.
     """
 
-    def __init__(self, path: Path, *, method_id: str, calibration_id: str):
+    def __init__(
+        self,
+        distances: Path,
+        requests: Path,
+        *,
+        method_id: str,
+        calibration_id: str,
+        min_iou: float = 0.5,
+    ):
         self.method_id = method_id
         self.calibration_id = calibration_id
-        self._replies: dict[tuple[str, int], dict] = {}
-        with path.open(encoding="utf-8") as stream:
-            for line in stream:
-                if line.strip():
-                    reply = json.loads(line)
-                    self._replies[(reply["video_id"], reply["frame_index"])] = reply
+        self.min_iou = min_iou
+        self._replies = _read_frames(distances)
+        self._requests = _read_frames(requests)
 
     def measure(self, context: FrameContext, detections: list[dict]) -> dict | None:
-        reply = self._replies.get((context.video_id, context.frame_index))
-        if reply is None or len(reply["distances"]) != len(detections):
+        key = (context.video_id, context.frame_index)
+        reply, request = self._replies.get(key), self._requests.get(key)
+        if reply is None or request is None:
+            return None
+        saved = request["detections"]
+        if len(reply["distances"]) != len(detections) or len(saved) != len(detections):
             return None
         by_index = {row["detection_index"]: row for row in reply["distances"]}
         rows = []
-        for det in detections:
+        for index, det in enumerate(detections):
             row = by_index.get(det["detection_index"])
-            if row is None or row["class_id"] != det["class_id"]:
+            if (
+                row is None
+                or row["class_id"] != det["class_id"]
+                or saved[index]["class_id"] != det["class_id"]
+                or _iou(saved[index]["bbox_xyxy"], det["bbox_xyxy"]) < self.min_iou
+            ):
                 return None
             rows.append({**row, "detection_token": det["detection_token"]})
         # 거리 정의·단위는 저장된 응답 그대로 넘겨 2번이 검사하게 한다.
@@ -82,6 +98,24 @@ class ReplayDistance:
             "timestamp_ms": context.timestamp_ms,
             "distances": rows,
         }
+
+
+def _read_frames(path: Path) -> dict[tuple[str, int], dict]:
+    frames = {}
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            if line.strip():
+                row = json.loads(line)
+                frames[(row["video_id"], row["frame_index"])] = row
+    return frames
+
+
+def _iou(a: Sequence[float], b: Sequence[float]) -> float:
+    width = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    height = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = width * height
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
 
 
 class Role2Tracking:
@@ -104,14 +138,17 @@ class Role2Tracking:
         detections: list[dict],
         in_path: Sequence[bool | None],
         image_hw: tuple[int, int],
-    ) -> list[dict]:
-        """탐지마다 2번 결과(`track_id`, 거리, 속도)와 TTC 판정을 담은 필드를 돌려준다."""
-        height, width = image_hw
+    ) -> tuple[list[dict], str]:
+        """탐지마다 2번 결과(`track_id`, 거리, 속도)와 TTC 판정 필드, 프레임 추적 상태를 준다.
+
+        추적 상태는 2번이 이 프레임의 ID를 줬으면 `ok`, 못 줬으면 2번 조회 상태
+        (`clock_unavailable`: 촬영시각 없음 등)다. 2번은 촬영시각으로 ID와 속도를 이으므로
+        시각이 없는 프레임(정지 이미지, 시각을 못 얻은 영상 프레임)은 `track_id`가 null이다.
+        """
         if self._delivery is None or self._video_id != identity["video_id"]:
             self._video_id = identity["video_id"]
-            self._delivery = FrameDelivery(
-                RUN_ID, identity["video_id"], 0, image_size_px=(width, height)
-            )
+            # 박스 하단 이동률(image_size_px)은 TTC에 쓰지 않으므로 계산하지 않는다.
+            self._delivery = FrameDelivery(RUN_ID, identity["video_id"], 0)
         context = FrameContext(
             RUN_ID,
             identity["video_id"],
@@ -155,10 +192,14 @@ class Role2Tracking:
             else {"state": "clock_unavailable", "objects": []}
         )
         rows = {row["detection_index"]: row for row in view["objects"]}
-        return [
+        fields = [
             self._fields(rows.get(index), inside, view["state"])
             for index, inside in enumerate(in_path)
         ]
+        status = (
+            "ok" if view["state"] in ("observed", "no_observations") else view["state"]
+        )
+        return fields, status
 
     def _fields(self, row: dict | None, in_path: bool | None, state: str) -> dict:
         if row is None:
@@ -205,4 +246,19 @@ def _ttc_fields(result) -> dict:
         "risk": result.risk,
         "ttc_reason": result.reason,
         "ttc_speed_source": result.speed_source,
+    }
+
+
+def empty_fields(reason: str) -> dict:
+    """TTC 필드를 모두 null로 채운다. 모드·오류와 상관없이 JSONL 필드 구성을 같게 둔다."""
+    return {
+        "track_id": None,
+        "distance_m": None,
+        "speed_status": None,
+        "closing_speed_mps": None,
+        "diagnostic_closing_speed_mps": None,
+        "ttc_s": None,
+        "risk": None,
+        "ttc_reason": reason,
+        "ttc_speed_source": None,
     }

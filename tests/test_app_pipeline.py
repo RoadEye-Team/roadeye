@@ -180,6 +180,26 @@ class FrameProcessorTests(unittest.TestCase):
         )
         self.assertEqual((second["risk"], second["display"]), (None, "out_of_path"))
 
+    def test_app_tracker_mode_keeps_same_ttc_fields(self):
+        # 모드와 상관없이 JSONL 객체 필드 구성이 같다 (값은 null)
+        record = self.processor(
+            [[detection(0, [80, 60, 120, 95])]], tracker=FakeTracker()
+        ).process(IDENTITY, self.frame)
+        obj = record["detections"][0]
+        for key in (
+            "distance_m",
+            "speed_status",
+            "closing_speed_mps",
+            "diagnostic_closing_speed_mps",
+            "ttc_s",
+            "risk",
+            "ttc_reason",
+            "ttc_speed_source",
+        ):
+            self.assertIn(key, obj)
+        self.assertEqual(obj["ttc_reason"], "tracker_without_ttc")
+        self.assertEqual(record["tracking_status"], "app_tracker")
+
     def test_render_does_not_modify_input(self):
         record = self.processor([[detection(0, [80, 60, 120, 95])]]).process(
             IDENTITY, self.frame

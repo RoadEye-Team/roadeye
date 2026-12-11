@@ -115,7 +115,31 @@ class CaseCollectorTests(unittest.TestCase):
         counts, rows = self.collect(records)
         self.assertEqual(counts, {"risk_warning": 1})
         self.assertEqual((rows[0]["start_frame"], rows[0]["end_frame"]), (1, 2))
-        self.assertEqual(rows[0]["detail"], {"track_ids": [1]})
+        self.assertEqual(rows[0]["detail"]["track_ids"], [1])
+        self.assertEqual(rows[0]["detail"]["speed_sources"], [None])
+
+    def test_risk_warning_keeps_speed_source(self):
+        warn = record(0, objects=[(3, "danger")])
+        warn["detections"][0].update(
+            risk="high", ttc_s=1.1, ttc_speed_source="diagnostic"
+        )
+        _counts, rows = self.collect([warn, record(1)])
+        self.assertEqual(
+            rows[0]["detail"],
+            {
+                "track_ids": [3],
+                "risks": ["high"],
+                "ttc_s": [1.1],
+                "speed_sources": ["diagnostic"],
+            },
+        )
+
+    def test_tracking_error_is_its_own_segment(self):
+        broken = record(1)
+        broken.update(tracking_status="error", tracking_error="ValueError: bad_token")
+        counts, rows = self.collect([record(0), broken, record(2)])
+        self.assertEqual(counts, {"tracking_error": 1})
+        self.assertEqual(rows[0]["detail"], {"error": "ValueError: bad_token"})
 
     def test_capture_limit_keeps_all_cases_in_list(self):
         records = [record(i, error=i % 2 == 1) for i in range(8)]
