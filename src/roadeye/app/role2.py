@@ -91,10 +91,26 @@ class ReplayDistance:
                 or _iou(saved[index]["bbox_xyxy"], det["bbox_xyxy"]) < self.min_iou
             ):
                 return None
-            rows.append({**row, "detection_token": det["detection_token"]})
-        # 거리 정의·단위는 저장된 응답 그대로 넘겨 2번이 검사하게 한다.
+            # 저장 당시 실행의 문맥 필드는 빼고 지금 요청에 맞춘다 (요청에 detection_id 없음).
+            row = {
+                key: value
+                for key, value in row.items()
+                if key not in ("run_id", "segment_id", "video_id", "frame_index")
+            }
+            rows.append(
+                {**row, "detection_token": det["detection_token"], "detection_id": None}
+            )
+        # 거리 정의·단위는 저장된 응답 그대로 넘겨 2번이 검사하게 하고, 실행·구간·프레임
+        # 문맥은 지금 프레임 값으로 둔다.
+        header = {
+            key: value
+            for key, value in reply.items()
+            if key not in ("run_id", "segment_id", "distances")
+        }
         return {
-            **reply,
+            **header,
+            "video_id": context.video_id,
+            "frame_index": context.frame_index,
             "timestamp_ms": context.timestamp_ms,
             "distances": rows,
         }

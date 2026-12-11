@@ -67,7 +67,9 @@ def _ttc_text(obj: dict) -> str:
     if obj.get("ttc_s") is not None:
         approx = "~" if obj.get("ttc_speed_source") == "diagnostic" else " "
         return f" TTC{approx}{obj['ttc_s']:.1f}s"
-    if obj.get("in_path") is True and "ttc_reason" in obj:
+    # TTC를 쓰지 않는 모드(앱 추적·추적 끔)는 판정 대기처럼 보이지 않게 표시하지 않는다.
+    reason = obj.get("ttc_reason")
+    if obj.get("in_path") is True and reason and reason != "tracker_without_ttc":
         return " TTC?"
     return ""
 

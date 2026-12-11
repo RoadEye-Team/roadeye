@@ -13,7 +13,7 @@ from roadeye.app.pipeline import FrameProcessor
 from roadeye.app.risk_stub import NoRisk
 from roadeye.app.role2 import NoDistance, ReplayDistance, Role2Tracking
 from roadeye.app.ttc import TtcConfig
-from roadeye.tracking import FrameContext
+from roadeye.tracking import FrameContext, optical_distance_batch
 from roadeye.tracking.contract import Observation
 
 # 200x100 프레임 가운데 사다리꼴
@@ -234,6 +234,48 @@ class ReplayDistanceTests(unittest.TestCase):
         self.assertIsNone(
             self.replay.measure(self.context, self.requests(self.saved[::-1]))
         )
+
+    def test_saved_run_context_is_replaced_with_current(self):
+        # 저장 당시 실행 문맥(run_id·segment_id·detection_id)이 있어도 지금 요청에 맞춘다
+        self.write(
+            "distances.jsonl",
+            {
+                "run_id": "role1-run",
+                "segment_id": 3,
+                "distance_definition": DEFINITION,
+                "unit": "m",
+                "distances": [
+                    {
+                        "run_id": "role1-run",
+                        "detection_index": i,
+                        "detection_token": "saved-run-token",
+                        "detection_id": f"old-{i}",
+                        "class_id": 0,
+                        "distance_m": 10.0 + i,
+                        "valid": True,
+                        "reason": None,
+                    }
+                    for i in range(2)
+                ],
+            },
+        )
+        replay = ReplayDistance(
+            self.tmp / "distances.jsonl",
+            self.tmp / "requests.jsonl",
+            method_id="m",
+            calibration_id="c",
+        )
+        requests = self.requests(self.saved)
+        reply = replay.measure(self.context, requests)
+        self.assertNotIn("run_id", reply)
+        self.assertNotIn("segment_id", reply)
+        self.assertEqual({r["detection_id"] for r in reply["distances"]}, {None})
+        self.assertNotIn("run_id", reply["distances"][0])
+        # 2번 변환기가 그대로 받아들인다
+        batch = optical_distance_batch(
+            self.context, requests, reply, method_id="m", calibration_id="c"
+        )
+        self.assertEqual(len(batch["objects"]), 2)
 
     def test_different_count_is_rejected(self):
         self.assertIsNone(
