@@ -400,6 +400,30 @@ class RunTests(unittest.TestCase):
         cases = (out / "clip.mp4" / "cases.jsonl").read_text("utf-8").splitlines()
         self.assertEqual(len(cases), 2)
 
+    def test_role2_mode_is_default_and_records_ttc_fields(self):
+        args = self.args("role2")
+        args.tracker = "role2"
+        vehicle = detection(0, [80, 60, 120, 99])
+        record = run(args, detector=FakeDetector([[vehicle]] * 6))
+        self.assertEqual((record["tracker"], record["risk_provider"]), ("role2", "ttc"))
+        self.assertEqual(record["ttc"]["distance_source"], "NoDistance")
+        self.assertFalse(record["ttc"]["use_diagnostic_speed"])
+        rows = [
+            json.loads(line)
+            for line in (self.tmp / "role2" / "clip.mp4" / "frames.jsonl")
+            .read_text("utf-8")
+            .splitlines()
+        ]
+        obj = rows[-1]["detections"][0]
+        self.assertIsNotNone(obj["track_id"])
+        self.assertEqual(rows[-1]["tracking_status"], "ok")
+        # 거리 입력이 없으므로 TTC 판정 불가, 녹색 유지
+        self.assertEqual(
+            (obj["ttc_s"], obj["risk"], obj["display"]), (None, None, "in_path")
+        )
+        self.assertIsNotNone(obj["ttc_reason"])
+        self.assertEqual(parse_args(["--input", "x", "--out", "y"]).tracker, "role2")
+
     def test_run_record_is_written_when_run_fails(self):
         class BrokenTracker(FakeTracker):
             def assign(self, detections):

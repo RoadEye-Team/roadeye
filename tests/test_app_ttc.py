@@ -73,5 +73,28 @@ class TtcPolicyTests(unittest.TestCase):
             TtcConfig(high_s=2.0, caution_s=1.3)
 
 
+class TtcLabelTests(unittest.TestCase):
+    def test_labels(self):
+        from roadeye.app.render import _ttc_text
+
+        self.assertEqual(
+            _ttc_text({"ttc_s": 1.14, "ttc_speed_source": "warning"}), " TTC 1.1s"
+        )
+        self.assertEqual(
+            _ttc_text({"ttc_s": 1.14, "ttc_speed_source": "diagnostic"}),
+            " TTC~1.1s",
+        )
+        # 경로 안인데 판정 불가면 TTC?, 경로 밖이거나 TTC 모드가 아니면 표시 없음
+        self.assertEqual(
+            _ttc_text({"in_path": True, "ttc_s": None, "ttc_reason": "warming_up"}),
+            " TTC?",
+        )
+        self.assertEqual(
+            _ttc_text({"in_path": False, "ttc_s": None, "ttc_reason": "not_in_path"}),
+            "",
+        )
+        self.assertEqual(_ttc_text({"in_path": True, "ttc_s": None}), "")
+
+
 if __name__ == "__main__":
     unittest.main()

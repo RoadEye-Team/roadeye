@@ -54,13 +54,22 @@ def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
             label = f"#{obj['track_id']} {label}"
         if obj.get("display") == "path_unknown":
             label += " path?"
-        if obj.get("ttc_s") is not None:
-            label += f" TTC {obj['ttc_s']:.1f}s"
+        label += _ttc_text(obj)
         _label(canvas, label, (x1, y1), color, scale)
 
     status = _status_text(record)
     _label(canvas, status, (8, int(32 * scale) + 8), (40, 40, 40), scale)
     return canvas
+
+
+def _ttc_text(obj: dict) -> str:
+    """경로 안 객체의 TTC 표시. 진단용 속도로 계산한 추정값은 `~`, 판정 불가는 `TTC?`."""
+    if obj.get("ttc_s") is not None:
+        approx = "~" if obj.get("ttc_speed_source") == "diagnostic" else " "
+        return f" TTC{approx}{obj['ttc_s']:.1f}s"
+    if obj.get("in_path") is True and "ttc_reason" in obj:
+        return " TTC?"
+    return ""
 
 
 def _status_text(record: dict) -> str:
@@ -75,6 +84,8 @@ def _status_text(record: dict) -> str:
             parts.append(f"path unknown ({path.get('reason')}): not judged")
     if record.get("detector_status") == "error":
         parts.append("DETECTOR ERROR")
+    if record.get("tracking_status") == "error":
+        parts.append("TRACKING ERROR")
     return " | ".join(parts)
 
 

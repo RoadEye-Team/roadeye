@@ -60,11 +60,17 @@ python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive-lane --pat
 
 | 출력 | 내용 |
 | --- | --- |
-| `frames.jsonl` | 프레임마다 한 줄. [통합 프레임 규격](docs/object-detection/contract.md#통합-프레임-규격)의 `video_id`, `frame_index`, `timestamp_ms`, `detections`에 `img_w`, `img_h`, `detector_status`, `path`, `proc_ms`를 더합니다. 객체마다 `track_id`, `in_path`, `in_path_reason`, `risk`, `ttc_s`, `display`를 더합니다. |
+| `frames.jsonl` | 프레임마다 한 줄. [통합 프레임 규격](docs/object-detection/contract.md#통합-프레임-규격)의 `video_id`, `frame_index`, `timestamp_ms`, `detections`에 `img_w`, `img_h`, `detector_status`, `tracking_status`, `path`, `proc_ms`를 더합니다. 객체마다 `track_id`, `in_path`, `in_path_reason`, `display`와 TTC 필드(`distance_m`, `speed_status`, `closing_speed_mps`, `diagnostic_closing_speed_mps`, `ttc_s`, `risk`, `ttc_reason`, `ttc_speed_source`)를 더합니다. |
 | `cases.jsonl`, `cases/` | 문제 사례 목록과 캡처. 경로 인식 실패(`path_unavailable`)·탐지 오류(`detector_error`)·위험 경고(`risk_warning`)는 연속 구간마다 한 줄과 첫 프레임 캡처, 추적 ID가 사라졌다 다시 나타난 탐지 끊김(`detection_gap`)은 다시 나타난 프레임을 캡처합니다. 경로 밖 객체의 끊김은 목록에만 남기며, 종류마다 캡처는 30장까지입니다. `--no-cases`로 끕니다. |
 | `run.json` | 실행 인자, 장비·패키지 버전, 판정 설정, 시각 취득 방식(OpenCV 디코더 시각, 첫 프레임 기준), 입력별 프레임 수·종료 사유·탐지 오류 수·문제 사례 수·처리 fps |
 
-판정 기준점은 박스 하단 중앙 `((x1+x2)/2, y2)`이고, 경로 다각형 안이나 경계 위면 경로 안입니다. 보닛선 높이(`hood_y_ratio`)를 설정하면 기준점의 y는 `min(y2, hood_y_ratio × 프레임 높이)`가 되므로, 보닛 아래까지 내려온 박스는 설정 전후로 판정이 달라질 수 있습니다. 차선과 고정 사다리꼴 모두 쓸 수 없어 판정할 경로가 없으면 회색 "경로 판정 불가"(`display: "path_unknown"`)로 표시하고 `in_path`에 `null`을 씁니다(12/9 팀 합의). 화면 좌우 한쪽 끝에 닿은 잘린 박스는 경로 밖으로 처리하며, 이 거리와 최소 박스 높이, 보닛선 높이, 고정 경로 꼭짓점은 [통합 설정](configs/app.toml)에서 바꿉니다. 탐지 예외가 난 프레임은 `detector_status`를 `error`, `detections`를 `[]`로 기록하고 다음 프레임을 처리합니다. 위험도 모듈이 연결되면 경로 안(대신 판정한 사다리꼴 안 포함) 객체에 주의(주황, TTC 1.3초 이상 2초 미만)·높음(빨강, 1.3초 미만)을 덮어씁니다.
+판정 기준점은 박스 하단 중앙 `((x1+x2)/2, y2)`이고, 경로 다각형 안이나 경계 위면 경로 안입니다. 보닛선 높이(`hood_y_ratio`)를 설정하면 기준점의 y는 `min(y2, hood_y_ratio × 프레임 높이)`가 되므로, 보닛 아래까지 내려온 박스는 설정 전후로 판정이 달라질 수 있습니다. 차선과 고정 사다리꼴 모두 쓸 수 없어 판정할 경로가 없으면 회색 "경로 판정 불가"(`display: "path_unknown"`)로 표시하고 `in_path`에 `null`을 씁니다(12/9 팀 합의). 화면 좌우 한쪽 끝에 닿은 잘린 박스는 경로 밖으로 처리하며, 이 거리와 최소 박스 높이, 보닛선 높이, 고정 경로 꼭짓점은 [통합 설정](configs/app.toml)에서 바꿉니다. 탐지 예외가 난 프레임은 `detector_status`를 `error`, `detections`를 `[]`로 기록하고 다음 프레임을 처리합니다. 
+
+### TTC 위험 단계
+
+기본 추적(`--tracker role2`)은 2번 추적·상대접근속도 모듈(`roadeye.tracking.FrameDelivery`)이 발급한 `track_id`를 쓰고, 1번 거리와 2번 접근속도로 TTC = 거리 ÷ 접근속도를 계산합니다. 경로 안(대신 판정한 사다리꼴 안 포함) 객체만 TTC 1.3초 미만은 빨강(`risk: "high"`), 1.3초 이상 2초 미만은 주황(`"caution"`)으로 덮어씁니다. 거리·속도가 없거나 만료됐거나 멀어지는 객체는 녹색을 유지하고 `ttc_s`·`risk`를 `null`, 사유를 `ttc_reason`에 남기며 화면에 `TTC?`로 표시합니다. 위험 장면은 문제 사례(`risk_warning`)로 모입니다.
+
+거리는 1번 담당입니다. 1번 실행기가 연결되기 전에는 `--distance none`(기본, 거리 없음) 또는 `--distance replay --distance-replay <1번 거리 응답 JSONL>`로 저장된 응답을 같은 프레임에 다시 넣습니다. 2번 코어는 검증된 범퍼 거리 프로필이 있을 때만 경고용 속도(`closing_speed_mps`)를 주고 카메라 광축 거리에는 진단용 속도만 줍니다. `--ttc-diagnostic`을 붙이면 진단용 속도로 TTC를 계산하고 화면에 `TTC~1.1s`처럼 추정값으로 표시합니다. 앱 자체 추적만 쓰려면 `--tracker bytetrack`(TTC 없음)을 지정합니다.
 
 ## 객체 추적과 거리·경로 응답 연결
 
