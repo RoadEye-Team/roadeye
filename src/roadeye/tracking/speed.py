@@ -148,7 +148,16 @@ def _depth_break(history):
                     end -= 1
                 return end
     if 4 * jump > near and 2 * jump > variation:
-        return edge + 1
+        a, b = history[edge], history[edge + 1]
+        dt = b.time_ms - a.time_ms
+        # Under constant acceleration without reversal, interval mean speed is
+        # the speed at its midpoint. Its largest possible share of travel is
+        # reached with zero speed at one end of the full window.
+        twice_mid_offset = abs(
+            (a.time_ms - history[0].time_ms) - (history[-1].time_ms - b.time_ms)
+        )
+        if jump * span**2 > variation * dt * (span + twice_mid_offset):
+            return edge + 1
     return None
 
 
