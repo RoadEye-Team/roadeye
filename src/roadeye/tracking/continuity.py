@@ -33,9 +33,17 @@ def _width_only(previous_box, current_box):
 
 
 def _flow_fit(
-    before, after, previous_box, current_box, *, upper_body=False, identity_check=False
+    before,
+    after,
+    previous_box,
+    current_box,
+    *,
+    upper_body=False,
+    identity_check=False,
+    old_occluders=(),
+    new_occluders=(),
 ):
-    """Test motion and patch appearance in the car interior in adjacent source images."""
+    """Test motion and patch appearance inside the detection in adjacent source images."""
     if (
         before is None
         or after is None
@@ -77,6 +85,14 @@ def _flow_fit(
             old_right - left - x_margin * old_width
         ),
     ] = 255
+    for x1, y1, x2, y2 in old_occluders:
+        cv2.rectangle(
+            mask,
+            (int(x1) - left - 2, int(y1) - top - 2),
+            (int(x2) - left + 2, int(y2) - top + 2),
+            0,
+            -1,
+        )
     features = cv2.goodFeaturesToTrack(prev, 80, 0.015, 5, mask=mask)
     if features is None or len(features) < 10:
         return None
@@ -100,6 +116,14 @@ def _flow_fit(
         & (destinations[:, 1] > new_top - top + 0.08 * (new_bottom - new_top))
         & (destinations[:, 1] < new_bottom - top - 0.08 * (new_bottom - new_top))
     )
+    for x1, y1, x2, y2 in new_occluders:
+        # Exclude points landing on a rival, as well as points starting on one.
+        keep &= ~(
+            (destinations[:, 0] >= x1 - left - 2)
+            & (destinations[:, 0] <= x2 - left + 2)
+            & (destinations[:, 1] >= y1 - top - 2)
+            & (destinations[:, 1] <= y2 - top + 2)
+        )
     if keep.sum() < 10:
         return None
     affine, consensus = cv2.estimateAffinePartial2D(
@@ -136,86 +160,151 @@ class _ScaleStep:
     start_ms: float
     log_scale: float
     noise: float
+    method: str
 
 
-def image_expansion(row, previous, status, history, before, after):
-    """Estimate time to optical contact using observed scale, without a metric height."""
-    if (
-        previous is None
-        or row["association"] != "confirmed"
-        or row["class_name"] not in ("pedestrian", "motorcycle", "bicycle")
-    ):
-        return (), None
-    if previous["association"] != "confirmed" and previous["reasons"] != [
-        "predicted_overlap"
-    ]:
-        return (), None
-    lineage = row["range_provenance"] or {}
-    if (
-        lineage.get("range_ref") != OPTICAL_Z
-        or lineage.get("source") != "measured"
-        or lineage.get("measurement_kind") != "observed"
-        or lineage != previous["range_provenance"]
-    ):
-        return (), None
-    if status != "warming_up" and (
-        status != "missing_range" or row["distance_reason"] != "missing_class_height"
-    ):
-        return (), None
-    if (
-        previous["distance"] is None
-        and previous["distance_reason"] != "missing_class_height"
-    ):
-        return (), None
+def _box_step(old, new, image_hw, start):
+    """A textureless object can still have two independently growing box dimensions."""
+    height, width = image_hw
+    for x, y, right, bottom in (old, new):
+        if x <= 1 or y <= 1 or right >= width - 1 or bottom >= height - 1:
+            return None
+    old_w, old_h = old[2] - old[0], old[3] - old[1]
+    new_w, new_h = new[2] - new[0], new[3] - new[1]
+    short = min(old_w, old_h, new_w, new_h)
+    if short < 8:
+        return None
+    horizontal, vertical = log(new_w / old_w), log(new_h / old_h)
+    # Shape changes and quantization do not provide reliable optical depth.
+    noise = max(1 / short, abs(horizontal - vertical) / 2)
+    if max(abs(horizontal), abs(vertical)) > 0.16 or horizontal * vertical < 0:
+        return None
+    return _ScaleStep(start, (horizontal + vertical) / 2, noise, "box_expansion")
+
+
+def _overlapping_boxes(target, others):
+    x, y, right, bottom = target["bbox_xyxy"]
+    return [
+        b
+        for other in others
+        if other["track_id"] != target["track_id"]
+        for b in (other["bbox_xyxy"],)
+        if b[0] < right and b[2] > x and b[1] < bottom and b[3] > y
+    ]
+
+
+def image_expansion(
+    row, previous, history, before, after, *, before_ms=None, old_rows=(), new_rows=()
+):
+    """Measure relative scale in two adjacent captures, even at first detection."""
     route = row["route"] or {}
     now = row["timestamp_ms"]
-    valid_until = route.get("valid_until_ms", now)
-    if route.get("state") != "in_path" or not number(valid_until) or valid_until < now:
-        return (), None
-    # On the first confirmed observation after a predicted rival, start a new
-    # image-only measurement using the two observed boxes. Never inherit speed.
-    if previous["association"] != "confirmed":
+    if not number(now):
+        return (), None, "clock_unknown"
+    end = route.get("valid_until_ms", now)
+    if route.get("state") != "in_path" or not number(end) or end < now:
+        return (), None, "not_in_path"
+    if previous is not None and previous["track_id"] != row["track_id"]:
+        previous = None
+    backward = previous is None
+    start = before_ms if backward else previous["timestamp_ms"]
+    if start is None:
+        return (), None, "no_previous_observation"
+    if not number(start) or now <= start:
+        return (), None, "clock_unknown"
+    if (
+        before is None
+        or after is None
+        or before.shape != after.shape
+        or after.ndim != 3
+        or after.shape[2] != 3
+        or before.dtype != np.uint8
+        or after.dtype != np.uint8
+    ):
+        return (), None, "no_image_pair"
+    new = row["bbox_xyxy"]
+    old = new if backward else previous["bbox_xyxy"]
+    # For a fresh detection, seed points inside the CURRENT object and look
+    # backwards into the preceding image. This does not assign a previous ID.
+    pair_only = (
+        backward
+        or row["association"] != "confirmed"
+        or previous["association"] != "confirmed"
+    )
+    if pair_only or row["range_provenance"] != previous["range_provenance"]:
         history = ()
+    old_masks = (
+        _overlapping_boxes(row if backward else previous, old_rows) if pair_only else ()
+    )
+    new_masks = _overlapping_boxes(row, new_rows) if pair_only else ()
+    images = (after, before, new, old) if backward else (before, after, old, new)
+    masks = (new_masks, old_masks) if backward else (old_masks, new_masks)
+    upper = row["class_name"] in ("motorcycle", "bicycle")
     try:
-        fit = _flow_fit(
-            before,
-            after,
-            previous["bbox_xyxy"],
-            row["bbox_xyxy"],
-            upper_body=row["class_name"] in ("motorcycle", "bicycle"),
-        )
-        if fit is None and row["class_name"] == "pedestrian":
-            # A walking person's legs move independently of the torso.
+        for upper_body in (upper, not upper):
             fit = _flow_fit(
-                before, after, previous["bbox_xyxy"], row["bbox_xyxy"], upper_body=True
+                *images,
+                upper_body=upper_body,
+                identity_check=backward,
+                old_occluders=masks[0],
+                new_occluders=masks[1],
             )
+            if fit is not None:
+                break
     except cv2.error:
         fit = None
+    inliers = 0
     if fit is None:
-        return (), None
-    scale, points, dest, transform = fit
-    residual = np.linalg.norm(
-        dest - (points @ transform[:, :2].T + transform[:, 2]), axis=1
-    )
-    spread = np.linalg.norm(points - points.mean(axis=0))
-    # Compare the expansion to pixel-fit scatter. Pure translation has unit scale.
-    noise = max(0.001, float(np.median(residual) / spread))
-    step = _ScaleStep(previous["timestamp_ms"], log(scale), noise)
+        if pair_only:
+            return (), None, "unverified_match"
+        step = _box_step(old, new, after.shape[:2], start)
+        if step is None:
+            return (), None, "unresolved_motion"
+    else:
+        scale, points, dest, transform = fit
+        residual = np.linalg.norm(
+            dest - (points @ transform[:, :2].T + transform[:, 2]), axis=1
+        )
+        spread = np.linalg.norm(points - points.mean(axis=0))
+        step = _ScaleStep(
+            start,
+            -log(scale) if backward else log(scale),
+            max(0.001, float(np.median(residual) / spread)),
+            "image_expansion",
+        )
+        inliers = len(points)
+    if history and history[-1].method != step.method:
+        history = ()
     history = tuple(s for s in history[-15:] if now - s.start_ms <= 350) + (step,)
     growth = sum(s.log_scale for s in history)
-    noise_floor = 2 * sqrt(sum(s.noise**2 for s in history))
-    if growth <= noise_floor or step.log_scale < -2 * noise:
-        return history, None
-    elapsed_ms = now - history[0].start_ms
-    # size_now / size_start = depth_start / depth_now for a rigid target.
-    return history, {
-        "ttc_s": (elapsed_ms / 1000) / expm1(growth),
-        "span_ms": elapsed_ms,
-        "pairs": len(history),
-        "log_scale_change": growth,
-        "log_scale_noise_floor": noise_floor,
-        "inliers": len(points),
-    }
+    floor = 2 * sqrt(sum(s.noise**2 for s in history))
+    if growth < -floor or step.log_scale < -2 * step.noise:
+        return history, None, "receding" if growth < -floor else "unresolved_motion"
+    if (
+        abs(growth) <= floor
+        and len(history) >= 2
+        and now - history[0].start_ms >= 150
+        and all(abs(s.log_scale) <= s.noise for s in history)
+    ):
+        return history, None, "no_measurable_closure"
+    if growth <= floor or (step.method == "box_expansion" and len(history) < 2):
+        return history, None, "unresolved_motion"
+    span = now - history[0].start_ms
+    return (
+        history,
+        {
+            "method": step.method,
+            "ttc_s": span / 1000 / expm1(growth),
+            "span_ms": span,
+            "pairs": len(history),
+            "inliers": inliers,
+            "log_scale_change": growth,
+            "log_scale_noise_floor": floor,
+            "pair_only": pair_only,
+            "backward_from_detection": backward,
+        },
+        "estimated",
+    )
 
 
 def reuse_reason(row, previous, last_match_ms, before, after):

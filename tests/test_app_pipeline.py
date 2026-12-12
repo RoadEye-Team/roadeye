@@ -427,7 +427,8 @@ class RunTests(unittest.TestCase):
         record = run(args, detector=FakeDetector([[vehicle]] * 6))
         self.assertEqual((record["tracker"], record["risk_provider"]), ("role2", "ttc"))
         self.assertEqual(record["ttc"]["distance_source"], "NoDistance")
-        self.assertFalse(record["ttc"]["use_diagnostic_speed"])
+        self.assertTrue(record["ttc"]["use_diagnostic_speed"])
+        self.assertTrue(record["ttc"]["diagnostic_continuity"])
         rows = [
             json.loads(line)
             for line in (self.tmp / "role2" / "clip.mp4" / "frames.jsonl")
@@ -437,7 +438,7 @@ class RunTests(unittest.TestCase):
         obj = rows[-1]["detections"][0]
         self.assertIsNotNone(obj["track_id"])
         self.assertEqual(rows[-1]["tracking_status"], "ok")
-        # 거리 입력이 없으므로 TTC 판정 불가, 녹색 유지
+        # 고정된 박스와 무늬 없는 영상은 접근을 관측할 수 없다.
         self.assertEqual(
             (obj["ttc_s"], obj["risk"], obj["display"]), (None, None, "in_path")
         )

@@ -54,8 +54,8 @@ class ImageTtcTests(unittest.TestCase):
         service = Role2Tracking(NoDistance(), CONFIG)
         for i in range(1, 6):
             raw = row(i)
-            history, estimate = image_expansion(
-                raw, row(i - 1), "missing_range", history, frame(i - 1), frame(i)
+            history, estimate, _ = image_expansion(
+                raw, row(i - 1), history, frame(i - 1), frame(i)
             )
             self.assertIsNotNone(estimate)
             self.assertAlmostEqual(estimate["ttc_s"], 2 - i * 0.05, delta=0.24)
@@ -78,46 +78,129 @@ class ImageTtcTests(unittest.TestCase):
         self.assertEqual(estimate["pairs"], 5)
 
     def test_translation_recession_and_unrelated_texture_do_not_give_ttc(self):
-        for rate, shift in ((0, 0), (0, 2), (-0.5, 0)):
+        for rate, shift in ((0, 0), (0, 2), (0, -2), (-0.5, 0)):
             history = ()
             for i in range(1, 4):
-                history, value = image_expansion(
+                history, value, _ = image_expansion(
                     row(i),
                     row(i - 1),
-                    "missing_range",
                     history,
                     frame(i - 1, rate, shift),
                     frame(i, rate, shift),
                 )
                 self.assertIsNone(value)
-        _, value = image_expansion(
-            row(1), row(0), "missing_range", (), frame(0), np.flip(frame(1), axis=0)
+        _, value, _ = image_expansion(
+            row(1), row(0), (), frame(0), np.flip(frame(1), axis=0)
         )
         self.assertIsNone(value)
 
-    def test_route_association_lineage_and_measurement_gates(self):
-        for fields in (
-            dict(route=None),
-            dict(route={"state": "out_of_path"}),
-            dict(route={"state": "in_path", "valid_until_ms": 20}),
-            dict(association="ambiguous", reasons=["overlap"]),
-            dict(range_provenance={**LINEAGE, "method_id": "new"}),
-            dict(distance_reason="vertical_frame_boundary"),
-        ):
-            steps, value = image_expansion(
-                {**row(1), **fields}, row(0), "missing_range", (), frame(0), frame(1)
+    def test_all_classes_use_current_pixels_without_metric_calibration(self):
+        for kind in ("vehicle", "pedestrian", "motorcycle", "bicycle"):
+            old = {**row(0, kind), "range_provenance": None}
+            new = {**row(1, kind), "range_provenance": None}
+            _, est, status = image_expansion(new, old, (), frame(0), frame(1, shift=2))
+            self.assertEqual(status, "estimated", kind)
+            self.assertAlmostEqual(est["ttc_s"], 1.95, delta=0.25)
+            for route in (
+                None,
+                {"state": "out_of_path"},
+                {"state": "in_path", "valid_until_ms": 20},
+            ):
+                self.assertIsNone(
+                    image_expansion(
+                        {**new, "route": route}, old, (), frame(0), frame(1)
+                    )[1]
+                )
+
+    def test_default_pipeline_updates_simultaneous_objects_at_variable_frame_times(
+        self,
+    ):
+        svc = Role2Tracking(NoDistance())
+        kinds = ("vehicle", "pedestrian", "motorcycle", "bicycle")
+        flags = [True, True, True, False]
+        observations = [
+            dict(
+                class_id=j,
+                class_name=kind,
+                confidence=0.8,
+                bbox_xyxy=[35 + SIZE * j, 32, 155 + SIZE * j, 160],
             )
-            self.assertEqual((steps, value), ((), None))
-        for reason in ("overlap", "reappeared", "new", "uncertain_match"):
-            steps, value = image_expansion(
-                row(1),
-                {**row(0), "association": "ambiguous", "reasons": [reason]},
-                "missing_range",
-                (),
-                frame(0),
-                frame(1),
+            for j, kind in enumerate(kinds)
+        ]
+        times = (0, 40, 95, 150, 220)
+        for index, ms in enumerate(times):
+            image = np.concatenate([frame(ms / 50, 0.5, 1) for _ in kinds], axis=1)
+            results, status = svc.process(
+                dict(video_id="mixed", frame_index=index, timestamp_ms=ms),
+                observations,
+                flags,
+                image.shape[:2],
+                source_image=image,
             )
-            self.assertEqual((steps, value), ((), None))
+            self.assertEqual(status, "ok")
+            self.assertIsNone(results[-1]["ttc_s"])
+            for obj in results[:3]:
+                if ms == 0:
+                    self.assertIsNone(obj["ttc_s"])
+                else:
+                    self.assertEqual(obj["ttc_speed_source"], "image_expansion")
+                    self.assertAlmostEqual(obj["ttc_s"], 2 - ms / 1000, delta=0.28)
+                    self.assertIsNone(obj["risk"])
+        # Same-sized first frame from another file must start with a new clock and no prior pixels.
+        result, _ = svc.process(
+            dict(video_id="next", frame_index=0, timestamp_ms=0),
+            observations,
+            flags,
+            image.shape[:2],
+            source_image=image,
+        )
+        self.assertTrue(all(o["ttc_s"] is None for o in result))
+
+    def test_ambiguous_pair_requires_exclusive_pixels(self):
+        old, new = row(0), {**row(1), "association": "ambiguous"}
+        rival = {**new, "track_id": 55}
+        for masks in ({"old_rows": [rival]}, {"new_rows": [rival]}):
+            _, value, status = image_expansion(
+                new, old, (), frame(0), frame(1), **masks
+            )
+            self.assertEqual((value, status), (None, "unverified_match"))
+        _, estimate, _ = image_expansion(new, old, (), frame(0), frame(1))
+        self.assertTrue(estimate["pair_only"])
+
+    def test_first_detection_can_measure_backwards_only_from_an_adjacent_image(self):
+        new = row(1)
+        _, est, _ = image_expansion(new, None, (), frame(0), frame(1), before_ms=0)
+        self.assertAlmostEqual(est["ttc_s"], 1.95, delta=0.25)
+        self.assertTrue(est["backward_from_detection"])
+        self.assertIsNone(image_expansion(new, None, (), frame(0), frame(1))[1])
+        _, value, _ = image_expansion(
+            new,
+            None,
+            (),
+            frame(0),
+            frame(1),
+            before_ms=0,
+            old_rows=[{**row(0), "track_id": 10}],
+        )
+        self.assertIsNone(value)
+
+    def test_textureless_expansion_uses_two_consistent_steps(self):
+        blank = np.zeros_like(TEXTURE)
+        history = ()
+        for i in range(1, 4):
+            old = {
+                **row(i - 1),
+                "bbox_xyxy": [25, 25, 89 + 4 * (i - 1), 89 + 4 * (i - 1)],
+            }
+            new = {**row(i), "bbox_xyxy": [25, 25, 89 + 4 * i, 89 + 4 * i]}
+            history, value, _ = image_expansion(new, old, history, blank, blank)
+            if i == 1:
+                self.assertIsNone(value)
+            else:
+                self.assertEqual(value["method"], "box_expansion")
+                self.assertAlmostEqual(value["ttc_s"], 0.8)
+        new["bbox_xyxy"][0] = 0
+        self.assertIsNone(image_expansion(new, old, history, blank, blank)[1])
 
     def test_delivery_discards_image_steps_after_a_gap_and_on_late_views(self):
         core = FrameDelivery("review", "rider", 0)
@@ -161,7 +244,7 @@ class ImageTtcTests(unittest.TestCase):
 
         for i in range(4):
             ctx, obs = accept(i)
-        self.assertEqual(obs["image_expansion"]["pairs"], 2)
+        self.assertEqual(obs["image_expansion"]["pairs"], 3)
         self.assertIsNone(obs["closing_speed_mps"])
         self.assertNotIn(
             "image_expansion", core.view(ctx, ctx.timestamp_ms + 1)["objects"][0]

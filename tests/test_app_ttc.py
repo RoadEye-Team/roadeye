@@ -88,20 +88,14 @@ class TtcLabelTests(unittest.TestCase):
         def label(reason, in_path=True):
             return _ttc_text({"in_path": in_path, "ttc_s": None, "ttc_reason": reason})
 
-        # 추적 시작 직후는 대기, 측정했지만 쓸 수 없으면 TTC?
-        self.assertEqual(label("warming_up"), " TTC...")
-        for reason in ("stale", "inconsistent_range", "tracking_clock_unavailable"):
-            self.assertEqual(label(reason), " TTC?", reason)
-        # 가까워지지 않거나 거리·경고용 속도 입력이 원래 없으면 표시하지 않는다
-        for reason in ("not_closing", "no_distance", "missing_range", "estimate_only"):
-            self.assertEqual(label(reason), "", reason)
-        # 경로 밖이면 사유와 상관없이 표시 없음
+        for reason in ("warming_up", "missing_range", "inconsistent_range"):
+            self.assertEqual(label(reason), " TTC: insufficient motion data")
+        for reason in ("stale", "tracking_clock_unavailable"):
+            self.assertEqual(label(reason), " TTC: no valid time")
+        self.assertEqual(label("not_closing"), " TTC inf (no closure)")
+        self.assertEqual(label("no_previous_observation"), " TTC: first sample")
+        self.assertEqual(label("unverified_match"), " TTC: no visual match")
         self.assertEqual(label("stale", in_path=False), "")
-        self.assertEqual(
-            _ttc_text({"in_path": False, "ttc_s": None, "ttc_reason": "not_in_path"}),
-            "",
-        )
-        self.assertEqual(_ttc_text({"in_path": True, "ttc_s": None}), "")
         # TTC를 쓰지 않는 모드는 판정 대기(TTC?)로 표시하지 않는다
         self.assertEqual(
             _ttc_text(

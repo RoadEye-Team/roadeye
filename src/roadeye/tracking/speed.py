@@ -254,6 +254,7 @@ class SegmentSpeed:
                     raise ValueError("conflicting_frame")
                 return self.view(context.timestamp_ms)
             previous = {}
+            before_ms = None
             prior = self._state
             if (
                 source_image is not None
@@ -261,10 +262,9 @@ class SegmentSpeed:
                 and context.frame_index == prior.context.frame_index + 1
                 and context.timestamp_ms is not None
                 and prior.context.timestamp_ms is not None
-                and 0
-                < decimal_gap(context.timestamp_ms, prior.context.timestamp_ms)
-                <= 150
+                and context.timestamp_ms > prior.context.timestamp_ms
             ):
+                before_ms = prior.context.timestamp_ms
                 previous = {r["track_id"]: r for r in prior.capture}
             last_matches = {}
             scale_steps = {}
@@ -272,7 +272,11 @@ class SegmentSpeed:
             for row in joined:
                 tid = row["track_id"]
                 evidence = None
-                if previous:
+                if (
+                    previous
+                    and decimal_gap(context.timestamp_ms, prior.context.timestamp_ms)
+                    <= 150
+                ):
                     last_match = prior.last_match_ms.get(tid)
                     if last_match is not None:
                         last_matches[tid] = last_match
@@ -296,19 +300,23 @@ class SegmentSpeed:
                         evidence = "speed_rejected"
                 if source_image is not None:
                     result["diagnostic_history"] = evidence
-                    if previous and result["speed_status"] in (
-                        "warming_up",
-                        "missing_range",
+                    if (
+                        result["closing_speed_mps"] is None
+                        and result["diagnostic_closing_speed_mps"] is None
                     ):
-                        steps, estimate = image_expansion(
+                        steps, estimate, status = image_expansion(
                             row,
                             previous.get(tid),
-                            result["speed_status"],
                             prior.scale_steps.get(tid, ()),
                             prior.image,
                             source_image,
+                            before_ms=before_ms,
+                            old_rows=prior.capture,
+                            new_rows=joined,
                         )
-                        if steps:
+                        result["image_ttc_status"] = status
+                        # Never seed future histories with an ambiguous association.
+                        if steps and row["association"] == "confirmed":
                             scale_steps[tid] = steps
                         if estimate is not None:
                             result["image_expansion"] = estimate
@@ -370,4 +378,5 @@ class SegmentSpeed:
         for row in result:
             if row["timestamp_ms"] != display_ms:
                 row.pop("image_expansion", None)
+                row.pop("image_ttc_status", None)
         return result

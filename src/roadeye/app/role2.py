@@ -188,7 +188,9 @@ class Role2Tracking:
 
     def __init__(self, distance: DistanceSource, ttc: TtcConfig | None = None):
         self.distance = distance
-        self.ttc = ttc or TtcConfig()
+        self.ttc = ttc or TtcConfig(
+            use_diagnostic_speed=True, diagnostic_continuity=True
+        )
         self._delivery: FrameDelivery | None = None
         self._video_id: str | None = None
 
@@ -330,6 +332,9 @@ class Role2Tracking:
             closing_speed_mps=row.get("closing_speed_mps"),
             diagnostic_closing_speed_mps=row.get("diagnostic_closing_speed_mps"),
             image_ttc_s=(row.get("image_expansion") or {}).get("ttc_s"),
+            image_method=(row.get("image_expansion") or {}).get(
+                "method", "image_expansion"
+            ),
             unavailable_reason=reason or row.get("speed_status"),
             config=self.ttc,
         )
@@ -343,6 +348,7 @@ class Role2Tracking:
                         if "image_expansion" in row
                         else {}
                     ),
+                    "image_ttc_status": row.get("image_ttc_status"),
                     "association": row["association"],
                     "association_reasons": row["reasons"],
                 }
