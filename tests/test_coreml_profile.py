@@ -200,13 +200,21 @@ class CoreMLRouteTest(unittest.TestCase):
                     ValueError, "Core ML asset checksum mismatch"
                 ):
                     self.det._load_night_recall(assets, assets)
+                fstat = os.fstat
+                member_stat = (package / "Manifest.json").stat()
+
+                def member_is_special(fd):
+                    info = fstat(fd)
+                    return (
+                        Mock(st_mode=stat.S_IFCHR)
+                        if os.path.samestat(info, member_stat)
+                        else info
+                    )
+
                 with (
                     patch(
                         "roadeye.detection.coreml.os.fstat",
-                        side_effect=[
-                            (assets / "files.json").stat(),
-                            Mock(st_mode=stat.S_IFCHR),
-                        ],
+                        side_effect=member_is_special,
                     ),
                     self.assertRaisesRegex(
                         ValueError,
