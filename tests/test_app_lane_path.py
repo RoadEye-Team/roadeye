@@ -94,12 +94,14 @@ def fake_lane_modules(config_path_seen: list):
 
     config.load_config = load_config
     estimator = types.ModuleType("roadeye.lane.estimator")
-    estimator.VideoPathEstimator = FakeVideoEstimator
     estimator.PathEstimator = FakeImageEstimator
+    integrated = types.ModuleType("roadeye.lane.integrated")
+    integrated.IntegratedVideoPathEstimator = FakeVideoEstimator
     return {
         "roadeye.lane": package,
         "roadeye.lane.config": config,
         "roadeye.lane.estimator": estimator,
+        "roadeye.lane.integrated": integrated,
     }
 
 
