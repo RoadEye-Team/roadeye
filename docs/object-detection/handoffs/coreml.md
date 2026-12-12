@@ -73,7 +73,7 @@ python -m pip install 'coremltools==9.0'
 PYTHONPATH=src python scripts/build_night_recall_coreml.py --fast
 ```
 
-빌드가 끝나면 마지막에 출력된 `export ROADEYE_FAST_RECALL_MANIFEST_SHA256=...` 명령을 보관하고 **앱을 실행할 터미널에서 적용**한다. 로더는 고속 패키지에 별도 검증값을 사용한다. 빌드 위치는 `weights/coreml/compiled_models/night-recall-1280-fast/`이며 기존 디렉터리는 덮어쓰지 않는다. 모델 파일과 네이티브 브리지는 Git에 포함되지 않는다.
+빌드가 성공한 후 마지막에 출력된 `export ROADEYE_FAST_RECALL_MANIFEST_SHA256=...` 명령을 보관하고 **앱을 실행할 터미널에서 적용**한다. 로더는 고속 패키지에 별도 검증값을 사용한다. 빌드가 중단되어 검증값을 보관하지 못했다면 해당 출력 폴더를 다른 위치로 옮긴 뒤 원본 가중치로 다시 빌드한다. 빌드 위치는 `weights/coreml/compiled_models/night-recall-1280-fast/`이며 기존 디렉터리는 덮어쓰지 않는다. 모델 파일과 네이티브 브리지는 Git에 포함되지 않는다.
 
 ```sh
 PYTHONPATH=src python -m roadeye.app --input night.mp4 --out runs/night-fast \
@@ -82,7 +82,7 @@ PYTHONPATH=src python -m roadeye.app --camera 0 --fps 18 \
   --detection-config configs/detection-night-recall-1280-fast.json
 ```
 
-- 1280 보조 YOLO26m의 내부 연산만 FP16으로 변환한다. 기본 6개와 이륜차 보조 후보를 내는 quality1은 FP32를 유지한다. 고속 빌드는 보조 모델 2개에 높이 4종씩, 1000×580 야간 입력의 기본 YOLO26m에 필요한 576×960 패키지 1개를 생성한다. 지원되지 않는 형상은 기존 MPS 대체 경로를 따른다.
+- 1280 보조 YOLO26m의 내부 연산만 FP16으로 변환한다. 기본 6개와 이륜차 보조 후보를 내는 quality1은 FP32를 유지한다. 고속 빌드는 보조 모델 2개에 높이 4종씩, 1000×580 야간 입력의 기본 YOLO26m에 필요한 576×960 패키지 1개를 생성한다. 고속 패키지의 파일 목록에 포함된 576×960 모델은 필수 검증 대상이다. 구형 설치의 별도 576×960 사본은 고속 패키지에 해당 모델이 없을 때만 확인한다. 별도 사본이 손상되면 경고를 남기고 미지원 형상에 기존 MPS 대체 경로를 사용한다.
 - 같은 프레임의 밝기 판정, 모델 출력, 후보 결합 결과를 재사용한다. 고속 프로필은 야간 확률 0.10 이상에서 기본 모델과 보조 모델 작업을 함께 제출한다. 기본 박스 298개 이상이면 보조 결과를 버린다. 프레임을 건너뛰거나 이전 박스를 가져오지 않는다.
 - Python에서만 별도 주기 실험이 필요하면 `roadeye.detection.night_recall.ScheduledRecall(detector, 3)`처럼 영상마다 새 객체를 만든다. 이때는 보조 모델 실행 시점을 기본 결과 확인 뒤로 미루고, 대상 프레임 3개 중 첫 프레임에서만 보조 모델을 실행한다. 아래 성능 측정은 주기 조절 없이 진행했다.
 

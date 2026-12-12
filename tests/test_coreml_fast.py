@@ -99,6 +99,57 @@ class FastProfileTest(unittest.TestCase):
                 detector._load_base_576(root, hashes)
             factory.assert_called_once()
 
+    def test_invalid_optional_576_does_not_block_other_shapes(self):
+        detector = CoreMLDetector.__new__(CoreMLDetector)
+        detector.models = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root / "coco26m_960-576.mlpackage"
+            package.mkdir()
+            for partial in (True, False):
+                if not partial:
+                    (package / "Manifest.json").write_bytes(b"invalid")
+                with (
+                    self.subTest(partial=partial),
+                    self.assertLogs("roadeye.detection.coreml", level="WARNING"),
+                ):
+                    detector._load_optional_base_576(root)
+                self.assertFalse(detector.models)
+
+    def test_fast_576_is_required_when_declared_and_takes_precedence(self):
+        detector = CoreMLDetector.__new__(CoreMLDetector)
+        detector.fast_recall = True
+        detector.models = {}
+        detector.components = {}
+        detector.engine = Mock()
+        detector.pads = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fast = root / "night-recall-1280-fast"
+            fast.mkdir()
+            (root / "coco26m_960-576.mlpackage").mkdir()
+            hashes = {"coco26m_960-576.mlpackage/Manifest.json": "digest"}
+            data = json.dumps(hashes).encode()
+            (fast / "files.json").write_bytes(data)
+            key = ("coco26m_960", 576, 960)
+            with patch.dict(
+                os.environ,
+                ROADEYE_FAST_RECALL_MANIFEST_SHA256=hashlib.sha256(data).hexdigest(),
+            ):
+                with self.assertRaises(FileNotFoundError):
+                    detector._load_night_recall(CONFIGS, fast)
+                with (
+                    patch.object(detector, "_load_base_576") as load,
+                    patch(
+                        "roadeye.detection.night_recall.NightRecallDetector",
+                        return_value=Mock(aux={}),
+                    ),
+                ):
+                    load.side_effect = lambda *_: detector.models.update({key: Mock()})
+                    detector._load_night_recall(CONFIGS, fast)
+                    detector._load_optional_base_576(root)
+                    load.assert_called_once_with(fast, hashes)
+
 
 class FastDispatchTest(unittest.TestCase):
     def setUp(self):
@@ -173,3 +224,32 @@ class FastDispatchTest(unittest.TestCase):
         self.assertEqual(self.det._component.call_count, len(MODEL_ORDER) + 2)
         for detector in recall.aux.values():
             detector.detect.assert_not_called()
+
+    @patch("roadeye.detection.coreml.frame_probability", return_value=0.9)
+    def test_interrupted_submission_cannot_run_unregistered_inference(self, _light):
+        submit = self.det.pool.submit
+        accepted = []
+
+        def interrupt(*args, **kwargs):
+            job = submit(*args, **kwargs)
+            accepted.append(job)
+            if len(accepted) == len(MODEL_ORDER) + 1:
+                raise KeyboardInterrupt
+            return job
+
+        with (
+            patch.object(self.det.pool, "submit", side_effect=interrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.det.detect(self.frame)
+        self.assertFalse(self.det.pending)
+        accepted[-1].result(timeout=2)
+        self.assertCountEqual(
+            [call.args[0] for call in self.det._component.call_args_list], MODEL_ORDER
+        )
+        self.det._component.reset_mock()
+        self.det.detect(self.frame.copy())
+        self.assertCountEqual(
+            [call.args[0] for call in self.det._component.call_args_list],
+            self.det.components,
+        )

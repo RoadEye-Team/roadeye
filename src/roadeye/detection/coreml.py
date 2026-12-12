@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import platform
 from concurrent.futures import Future, ThreadPoolExecutor, wait
@@ -28,6 +29,8 @@ from roadeye.detection.coreml_native import (
 )
 from roadeye.detection.detector import INFERENCE_MAX_DET
 from roadeye.detection.lighting import frame_probability
+
+log = logging.getLogger(__name__)
 
 FAST_RECALL_MANIFEST_SHA256 = (
     "d037ebb10f1a47cb8c58beab6f603b96ca04de26ffbbcd840526c4f1d8a2b1d6"
@@ -145,9 +148,6 @@ class CoreMLDetector:
                     )
                 detector.detect = self._dispatch(name, detector.detect)
             self._base_960_units = manifest["models"]["coco26m_960"]["units"]
-            # Older installs may already have the separately verified FP32 package.
-            if (assets / "coco26m_960-576.mlpackage").exists():
-                self._load_base_576(assets, COCO_576_HASHES)
             if night_recall:
                 expanded = assets / "night-recall-1280-v2"
                 recall_assets = (
@@ -156,10 +156,22 @@ class CoreMLDetector:
                 if fast_recall:
                     recall_assets = assets / "night-recall-1280-fast"
                 self._load_night_recall(config.parent, recall_assets)
+            self._load_optional_base_576(assets)
             self._warm_models()
         except BaseException:
             self.close()
             raise
+
+    def _load_optional_base_576(self, assets):
+        # The fast bundle owns its 576 model. Only older installs need this
+        # separate extension, and the normal shape fallback works without it.
+        if ("coco26m_960", 576, 960) in self.models:
+            return
+        try:
+            if (assets / "coco26m_960-576.mlpackage").exists():
+                self._load_base_576(assets, COCO_576_HASHES)
+        except (OSError, ValueError, RuntimeError) as error:
+            log.warning("Skipping optional 576x960 Core ML package: %s", error)
 
     def _load_base_576(self, assets, hashes):
         # 1000x580 maps to 576x960 for the primary YOLO26m model.
@@ -193,7 +205,7 @@ class CoreMLDetector:
         if hashlib.sha256(manifest_data).hexdigest() != expected:
             raise ValueError("Unexpected night recall Core ML model manifest")
         hashes = json.loads(manifest_data)
-        if fast and ("coco26m_960", 576, 960) not in self.models:
+        if fast and "coco26m_960-576.mlpackage/Manifest.json" in hashes:
             self._load_base_576(assets, hashes)
         self.recall = NightRecallDetector(self.engine, configs, device="mps")
         self.components.update(self.recall.aux)
@@ -310,9 +322,21 @@ class CoreMLDetector:
                 return tensor if (name, *tensor.shape[2:]) in self.models else None
 
             def submit(name, tensor):
-                self.pending[name] = self.pool.submit(
-                    self._component, name, tensor, frame.shape
-                )
+                # submit() can enqueue work before it returns the Future. If
+                # interrupted during handoff, never let an untracked task
+                # touch the model or its shared request/response buffers.
+                gate = Lock()
+                registered = False
+
+                def run():
+                    with gate:
+                        if not registered:
+                            return []
+                    return self._component(name, tensor, frame.shape)
+
+                with gate:
+                    self.pending[name] = self.pool.submit(run)
+                    registered = True
 
             def start_aux():
                 # Standard mode waits for fusion to confirm available slots.

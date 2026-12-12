@@ -77,13 +77,14 @@ def build(configs, destination, *, fast=False):
                         ).hexdigest()
         manifest = (json.dumps(digests, indent=2) + "\n").encode()
         (staging / "files.json").write_bytes(manifest)
+        key = (
+            "ROADEYE_FAST_RECALL_MANIFEST_SHA256"
+            if fast
+            else "ROADEYE_RECALL_MANIFEST_SHA256"
+        )
+        # Never publish a build before its independent digest reaches stdout.
+        print(f"export {key}={hashlib.sha256(manifest).hexdigest()}", flush=True)
         staging.rename(destination)
-    key = (
-        "ROADEYE_FAST_RECALL_MANIFEST_SHA256"
-        if fast
-        else "ROADEYE_RECALL_MANIFEST_SHA256"
-    )
-    print(f"export {key}={hashlib.sha256(manifest).hexdigest()}")
 
 
 if __name__ == "__main__":
