@@ -54,26 +54,65 @@ class NightMotorcycleDetector:
         if frame_probability(frame, self.base.lighting) < 0.5:
             return self.base.detect(frame, conf=conf)
 
-        initial = self.base.candidates(frame, "night", 0.0)
-        result = []
-        overflow = []
-        for rank, obj in enumerate(initial):
-            if obj["class_id"] == 2:
-                continue
-            cut = (
-                self.base.rules[obj["class_id"]]["night"]["threshold"]
-                if conf is None
-                else conf
-            )
-            if obj["confidence"] > cut:
-                if rank < INFERENCE_MAX_DET:
-                    result.append(obj)
-                else:
-                    overflow.append(obj)
+        return self.prepare(frame, night=True)(conf)
 
-        if len(result) == INFERENCE_MAX_DET:
-            return result
+    def prepare(self, frame, *, night):
+        """Fuse one frame once, then select operating and low-score boxes separately."""
+        mode = "night" if night else "day"
+        initial = self.base.candidates(frame, mode, 0.0)
+        merged = None
 
+        def select(conf=None):
+            nonlocal merged
+            if not night:
+                return [
+                    obj
+                    for obj in initial
+                    if obj["confidence"]
+                    > (
+                        self.base.rules[obj["class_id"]]["day"]["threshold"]
+                        if conf is None
+                        else conf
+                    )
+                ][:INFERENCE_MAX_DET]
+
+            # Retain the original top-300 ordering before applying each cutoff.
+            result = []
+            overflow = []
+            for rank, obj in enumerate(initial):
+                category = obj["class_id"]
+                if category == 2:
+                    continue
+                cut = (
+                    self.base.rules[category]["night"]["threshold"]
+                    if conf is None
+                    else conf
+                )
+                if obj["confidence"] > cut:
+                    if rank < INFERENCE_MAX_DET:
+                        result.append(obj)
+                    else:
+                        overflow.append(obj)
+            if len(result) == INFERENCE_MAX_DET:
+                return result
+            if merged is None:
+                merged = self._motorcycles(frame, initial)
+            cut = self.threshold if conf is None else conf
+            for x, y, right, bottom, score, _ in merged:
+                if score > cut:
+                    result.append(
+                        make_detection(
+                            2, "motorcycle", float(score), [x, y, right, bottom]
+                        )
+                    )
+                    if len(result) == INFERENCE_MAX_DET:
+                        break
+            result.extend(overflow[: INFERENCE_MAX_DET - len(result)])
+            return sorted(result, key=lambda obj: -obj["confidence"])
+
+        return select
+
+    def _motorcycles(self, frame, initial):
         merged = None
         for layer in self.layers:
             name = layer["source"]
@@ -92,15 +131,4 @@ class NightMotorcycleDetector:
                 if merged is None
                 else combine(merged, boxes, [layer["weight"]] * 4)
             )
-        cut = self.threshold if conf is None else conf
-        # Refined motorcycles have first claim on every slot left by the base
-        # top 300. Lower-ranked non-motorcycles can fill any unused slots.
-        for x, y, right, bottom, score, _ in merged:
-            if score > cut:
-                result.append(
-                    make_detection(2, "motorcycle", float(score), [x, y, right, bottom])
-                )
-                if len(result) == INFERENCE_MAX_DET:
-                    break
-        result.extend(overflow[: INFERENCE_MAX_DET - len(result)])
-        return sorted(result, key=lambda obj: -obj["confidence"])
+        return merged

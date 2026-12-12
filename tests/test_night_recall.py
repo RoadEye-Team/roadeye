@@ -5,7 +5,11 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from roadeye.detection.candidate import load_detector
-from roadeye.detection.night_recall import NightRecallDetector, supplement
+from roadeye.detection.night_recall import (
+    NightRecallDetector,
+    ScheduledRecall,
+    supplement,
+)
 
 
 def box(category, score, x):
@@ -60,7 +64,7 @@ class NightRecallTests(unittest.TestCase):
         self, phase2_factory, aux_factory, probability
     ):
         phase2 = phase2_factory.return_value
-        phase2.detect.side_effect = lambda frame, conf=None: (
+        phase2.prepare.return_value.side_effect = lambda conf=None: (
             [box(0, 0.7, 0)] if conf is None else []
         )
         phase2.base.rules = [
@@ -116,7 +120,7 @@ class NightRecallTests(unittest.TestCase):
                         raise RuntimeError(f"{name} inference failed")
                     return [supplemental[name]]
 
-                detector.phase2.detect.side_effect = lambda frame, conf=None: (
+                detector.phase2.prepare.return_value.side_effect = lambda conf=None: (
                     [primary] if conf is None else optional("raw")
                 )
                 for name, model in detector.aux.items():
@@ -137,6 +141,59 @@ class NightRecallTests(unittest.TestCase):
                 )
                 for name in failed:
                     self.assertIn(name, " ".join(logs.output))
-        detector.phase2.detect.side_effect = RuntimeError("primary failed")
+        detector.phase2.prepare.side_effect = RuntimeError("primary failed")
         with self.assertRaisesRegex(RuntimeError, "primary failed"):
             detector.detect(frame)
+
+    def test_video_interval_keeps_current_primary_and_raw_without_stale_boxes(self):
+        from roadeye.detection.night_motorcycle import NightMotorcycleDetector
+
+        engine = NightMotorcycleDetector.__new__(NightMotorcycleDetector)
+        engine.base = Mock()
+        engine.base.rules = [
+            {mode: {"threshold": 0.5} for mode in ("night", "day")}
+        ] * 4
+        engine.threshold = 0.4
+        engine.layers = [{"source": "extra", "weight": 1.0}]
+        engine.models = {"extra": Mock()}
+        engine.models["extra"].detect.return_value = []
+        detector = NightRecallDetector.__new__(NightRecallDetector)
+        detector.phase2 = engine
+        detector.aux = {"coco": Mock(), "quality": Mock()}
+        detector.aux["coco"].detect.return_value = [box(3, 0.7, 22)]
+        detector.aux["quality"].detect.return_value = []
+        video = ScheduledRecall(detector, 3)
+        probabilities = [0.9, 0.8, 0.7, 0.8, 0.2, 0.2, 0.05, 0.2, 0.2]
+        with patch(
+            "roadeye.detection.night_recall.frame_probability",
+            side_effect=probabilities,
+        ) as lighting:
+            for i in range(len(probabilities)):
+                frame = np.zeros((32 if i < 8 else 40, 64, 3), np.uint8)
+                engine.base.candidates.return_value = [box(0, 0.8, i), box(1, 0.2, i)]
+                output = video.detect(frame)
+                self.assertIn(box(0, 0.8, i), output)
+                self.assertEqual(box(1, 0.1, i) in output, i != 6)
+                self.assertEqual(
+                    any(b["class_id"] == 3 for b in output), i in (0, 3, 4, 7, 8)
+                )
+        self.assertEqual(lighting.call_count, 9)
+        self.assertEqual(engine.base.candidates.call_count, 9)
+        self.assertEqual(engine.models["extra"].detect.call_count, 4)
+        for model in detector.aux.values():
+            self.assertEqual(model.detect.call_count, 5)
+
+    def test_schedule_resets_after_error_and_for_each_source(self):
+        detector = Mock(spec=NightRecallDetector)
+        first = ScheduledRecall(detector, 2)
+        frame = np.zeros((4, 8, 3), np.uint8)
+        self.assertTrue(first.due(frame.shape, 0.8))
+        self.assertTrue(ScheduledRecall(detector, 2).due(frame.shape, 0.8))
+        detector.detect.side_effect = RuntimeError("frame failed")
+        with self.assertRaises(RuntimeError):
+            first.detect(frame)
+        self.assertTrue(first.due(frame.shape, 0.8))
+        with self.assertRaises(ValueError):
+            ScheduledRecall(detector, 0)
+        with self.assertRaises(TypeError):
+            ScheduledRecall(object(), 2)

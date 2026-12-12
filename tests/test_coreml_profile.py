@@ -100,7 +100,7 @@ class CoreMLRouteTest(unittest.TestCase):
         read_base = self.det._dispatch(MODEL_ORDER[0], Mock(side_effect=AssertionError))
         self.det._component.return_value = ["coreml"]
 
-        def fuse(frame, *, conf, start_aux):
+        def fuse(frame, *, conf, start_aux, **kwargs):
             primary = read_base(frame, conf=0.001)
             if conf == 0.2:
                 start_aux()
@@ -134,10 +134,8 @@ class CoreMLRouteTest(unittest.TestCase):
         for count in (300, 298, 297):
             with self.subTest(count=count):
                 primary = [{"class_id": 0, "confidence": 0.9}] * count
-                recall.phase2.detect.side_effect = (
-                    lambda frame, conf=None, primary=primary: (
-                        primary if conf is None else []
-                    )
+                recall.phase2.prepare.return_value.side_effect = (
+                    lambda conf=None, primary=primary: primary if conf is None else []
                 )
                 self.det._component.reset_mock()
                 self.assertEqual(self.det.detect(self.frame), primary)
@@ -148,6 +146,39 @@ class CoreMLRouteTest(unittest.TestCase):
                     [c.args[0] for c in self.det._component.call_args_list], expected
                 )
                 self.assertFalse(self.det.pending)
+
+    @patch("roadeye.detection.coreml.frame_probability", return_value=0.9)
+    def test_interval_skips_auxiliary_preprocessing_and_fallback(self, lighting):
+        from roadeye.detection.night_recall import NightRecallDetector, ScheduledRecall
+
+        recall = NightRecallDetector.__new__(NightRecallDetector)
+        self.det.recall = recall
+        recall.phase2 = self.det.engine
+        recall.phase2.base.rules = [{"night": {"threshold": 0.1}}] * 4
+        recall.phase2.threshold = 0.38
+        recall.phase2.prepare.return_value.return_value = []
+        recall.aux = {}
+        self.det.pads[16] = Mock(
+            side_effect=lambda *, image: np.zeros((8, 16, 3), np.uint8)
+        )
+        fallback = Mock(return_value=[])
+        for name in ("quality", "coco"):
+            model = Mock(_imgsz=16)
+            model.detect = self.det._dispatch(name, fallback, expected_conf=None)
+            recall.aux[name] = self.det.components[name] = model
+            self.det.models[name, 8, 16] = Mock()
+        video = ScheduledRecall(self.det, 3)
+        with patch(
+            "roadeye.detection.night_recall.frame_probability",
+            side_effect=AssertionError,
+        ):
+            for _ in range(4):
+                video.detect(self.frame)
+        self.assertEqual(lighting.call_count, 4)
+        self.assertEqual(self.det.pads[16].call_count, 2)
+        self.assertEqual(self.det._component.call_count, 4 * len(MODEL_ORDER) + 4)
+        fallback.assert_not_called()
+        self.assertFalse(self.det.pending)
 
     def test_recall_manifest_requires_independent_trust_anchor(self):
         from hashlib import sha256

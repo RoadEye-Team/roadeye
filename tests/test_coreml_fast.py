@@ -1,0 +1,175 @@
+import hashlib
+import json
+import os
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Lock
+from unittest.mock import Mock, patch
+
+import numpy as np
+
+from roadeye.detection.candidate import load_detector
+from roadeye.detection.coreml import MODEL_ORDER, CoreMLDetector
+
+CONFIGS = Path(__file__).resolve().parents[1] / "configs"
+
+
+class FastProfileTest(unittest.TestCase):
+    @patch("roadeye.detection.coreml.CoreMLDetector")
+    def test_only_explicit_fast_config_selects_mixed_precision(self, factory):
+        for suffix in ("coreml", "fast"):
+            config = CONFIGS / f"detection-night-recall-1280-{suffix}.json"
+            load_detector(config, device="mps")
+            factory.assert_called_once_with(
+                CONFIGS / "detection-candidate-night-v2.json",
+                night_recall=True,
+                fast_recall=suffix == "fast",
+            )
+            factory.reset_mock()
+            with self.assertRaises(ValueError):
+                load_detector(config, device="cpu")
+
+    def test_invalid_combinations_rejected_before_loading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "profile.json"
+            settings = json.loads(
+                (CONFIGS / "detection-night-recall-1280-fast.json").read_bytes()
+            )
+            for change in (
+                {"base": "detection-candidate-night-v2.json"},
+                {"profile": "typo"},
+                {"extra": True},
+            ):
+                path.write_text(json.dumps(settings | change))
+                with self.assertRaisesRegex(ValueError, "unknown Core ML profile"):
+                    load_detector(path)
+
+    def test_fast_assets_require_separate_verification(self):
+        detector = CoreMLDetector.__new__(CoreMLDetector)
+        detector.fast_recall = True
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(FileNotFoundError, "--fast"):
+                detector._load_night_recall(CONFIGS, root)
+            (root / "files.json").write_bytes(b"{}")
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "ROADEYE_RECALL_MANIFEST_SHA256": hashlib.sha256(
+                            b"{}"
+                        ).hexdigest()
+                    },
+                    clear=True,
+                ),
+                self.assertRaisesRegex(ValueError, "manifest"),
+            ):
+                detector._load_night_recall(CONFIGS, root)
+
+    @patch("roadeye.detection.coreml.CoreMLModel")
+    def test_576_base_package_is_verified_before_loading(self, factory):
+        detector = CoreMLDetector.__new__(CoreMLDetector)
+        detector.models = {}
+        detector.bridge = Mock()
+        detector._base_960_units = 2
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root / "coco26m_960-576.mlpackage"
+            hashes = {}
+            for member in (
+                "Manifest.json",
+                "Data/com.apple.CoreML/model.mlmodel",
+                "Data/com.apple.CoreML/weights/weight.bin",
+            ):
+                path = package / member
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"test")
+                hashes[str(path.relative_to(root))] = hashlib.sha256(
+                    b"test"
+                ).hexdigest()
+            detector._load_base_576(root, hashes)
+            self.assertIs(
+                detector.models["coco26m_960", 576, 960], factory.return_value
+            )
+            self.assertEqual(factory.call_args.args[2:], ((1, 84, 11340), 2))
+            (package / "Manifest.json").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                detector._load_base_576(root, hashes)
+            factory.assert_called_once()
+
+
+class FastDispatchTest(unittest.TestCase):
+    def setUp(self):
+        self.frame = np.arange(4 * 8 * 3, dtype=np.uint8).reshape(4, 8, 3)
+        det = self.det = CoreMLDetector.__new__(CoreMLDetector)
+        det.fast_recall = True
+        det.closed = False
+        det.lock = Lock()
+        det.pool = ThreadPoolExecutor(max_workers=2)
+        self.addCleanup(det.pool.shutdown)
+        det.pending = {}
+        det.engine = Mock()
+        det.day_models = MODEL_ORDER[-2:]
+        det.recall = Mock()
+        det.recall.aux = {"quality": Mock(), "coco": Mock()}
+        det.components = {
+            name: Mock(_imgsz=8) for name in (*MODEL_ORDER, *det.recall.aux)
+        }
+        det.models = {(name, 4, 8): Mock() for name in det.components}
+        det.pads = {8: lambda *, image: image}
+        det._component = Mock(return_value=[])
+
+    @patch("roadeye.detection.coreml.frame_probability", return_value=0.9)
+    def test_auxiliary_dispatched_once_before_fusion_and_drained_on_failure(
+        self, _light
+    ):
+        def fuse(frame, *, start_aux, **kwargs):
+            self.assertIsNone(start_aux)
+            self.assertCountEqual(self.det.pending, self.det.components)
+            raise RuntimeError("fusion failed")
+
+        self.det.recall.detect.side_effect = fuse
+        with self.assertRaisesRegex(RuntimeError, "fusion failed"):
+            self.det.detect(self.frame)
+        self.assertFalse(self.det.pending)
+        calls = self.det._component.call_args_list
+        self.assertCountEqual([c.args[0] for c in calls], self.det.components)
+        self.assertEqual(len({id(c.args[1]) for c in calls}), 1)
+        expected = (
+            self.frame[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32) / 255.0
+        )
+        np.testing.assert_array_equal(calls[0].args[1], expected)
+
+    @patch("roadeye.detection.coreml.frame_probability")
+    def test_day_and_scheduled_skips_do_not_launch_auxiliary_models(self, light):
+        for probability, schedule, expected in (
+            (0.09, None, self.det.day_models),
+            (0.9, Mock(), MODEL_ORDER),
+        ):
+            light.return_value = probability
+            self.det._component.reset_mock()
+            self.det.detect(self.frame, schedule=schedule)
+            args = self.det.recall.detect.call_args.kwargs
+            self.assertIs(args["schedule"], schedule)
+            self.assertEqual(callable(args["start_aux"]), schedule is not None)
+            self.assertCountEqual(
+                [c.args[0] for c in self.det._component.call_args_list], expected
+            )
+
+    @patch("roadeye.detection.coreml.frame_probability", return_value=0.9)
+    def test_speculative_results_do_not_displace_crowded_primary(self, _light):
+        from roadeye.detection.night_recall import NightRecallDetector
+
+        primary = [{"class_id": 0, "confidence": 0.8}] * 298
+        recall = NightRecallDetector.__new__(NightRecallDetector)
+        recall.phase2 = self.det.engine
+        recall.phase2.prepare.return_value.return_value = primary
+        recall.aux = self.det.recall.aux
+        self.det.recall = recall
+        self.assertIs(self.det.detect(self.frame), primary)
+        self.assertFalse(self.det.pending)
+        self.assertEqual(self.det._component.call_count, len(MODEL_ORDER) + 2)
+        for detector in recall.aux.values():
+            detector.detect.assert_not_called()

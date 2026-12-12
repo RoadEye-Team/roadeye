@@ -1,4 +1,4 @@
-"""Build the fixed-shape FP32 auxiliary packages from the installed RoadEye weights."""
+"""Build the fixed-shape Core ML auxiliary packages from the installed RoadEye weights."""
 
 import argparse
 import hashlib
@@ -25,7 +25,7 @@ class Predictions(torch.nn.Module):
         return result[0] if isinstance(result, (list, tuple)) else result
 
 
-def build(configs, destination):
+def build(configs, destination, *, fast=False):
     if destination.exists():
         raise FileExistsError(f"Output directory already exists: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -38,17 +38,26 @@ def build(configs, destination):
             ("quality", "candidate-quality1_768.toml"),
         ):
             config = load_config(configs / config_name, device="cpu")
-            for height in RECALL_HEIGHTS:
+            shapes = [(height, 1280) for height in RECALL_HEIGHTS]
+            if fast and name == "coco":
+                # A 1000x580 frame also needs the 960 base model at height 576.
+                shapes.append((576, 960))
+            for height, width in shapes:
+                precision = (
+                    ct.precision.FLOAT16
+                    if fast and name == "coco" and width == 1280
+                    else ct.precision.FLOAT32
+                )
                 model = load_model(config).model.eval().float().fuse(verbose=False)
                 network = Predictions(model).eval()
-                images = torch.zeros(1, 3, height, 1280)
+                images = torch.zeros(1, 3, height, width)
                 with torch.no_grad():
                     network(images)
                     traced = torch.jit.trace(network, images, check_trace=False)
                 package = ct.convert(
                     traced,
                     convert_to="mlprogram",
-                    compute_precision=ct.precision.FLOAT32,
+                    compute_precision=precision,
                     inputs=[
                         ct.TensorType(
                             name="images", shape=images.shape, dtype=np.float32
@@ -58,7 +67,8 @@ def build(configs, destination):
                     minimum_deployment_target=ct.target.macOS15,
                     skip_model_load=True,
                 )
-                path = staging / f"{name}-{height}.mlpackage"
+                prefix = name if width == 1280 else "coco26m_960"
+                path = staging / f"{prefix}-{height}.mlpackage"
                 package.save(str(path))
                 for item in sorted(path.rglob("*")):
                     if item.is_file():
@@ -68,19 +78,25 @@ def build(configs, destination):
         manifest = (json.dumps(digests, indent=2) + "\n").encode()
         (staging / "files.json").write_bytes(manifest)
         staging.rename(destination)
-    print(
-        "export ROADEYE_RECALL_MANIFEST_SHA256=" + hashlib.sha256(manifest).hexdigest()
+    key = (
+        "ROADEYE_FAST_RECALL_MANIFEST_SHA256"
+        if fast
+        else "ROADEYE_RECALL_MANIFEST_SHA256"
     )
+    print(f"export {key}={hashlib.sha256(manifest).hexdigest()}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--configs", type=Path, default=Path("configs"))
+    parser.add_argument("--out", type=Path)
     parser.add_argument(
-        "--out",
-        type=Path,
-        default=Path("weights/coreml/compiled_models/night-recall-1280-v2"),
+        "--fast",
+        action="store_true",
+        help="Use FP16 compute only for YOLO26m 1280, keeping FP32 inputs and outputs.",
     )
     args = parser.parse_args()
     torch.set_num_threads(3)
-    build(args.configs, args.out)
+    folder = "night-recall-1280-fast" if args.fast else "night-recall-1280-v2"
+    destination = args.out or Path("weights/coreml/compiled_models") / folder
+    build(args.configs, destination, fast=args.fast)

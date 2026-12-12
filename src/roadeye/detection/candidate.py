@@ -75,7 +75,7 @@ class ProfileDetector:
 
     def candidates(self, frame, mode_name, conf):
         """Sorted fused proposals before the final detector's capacity limit."""
-        from .fusion import combine, scaled
+        from .fusion import combine, scaled_pairs
 
         rules = [class_rule[mode_name] for class_rule in self.rules]
         active = {source for rule in rules for source in rule["sources"]}
@@ -87,6 +87,15 @@ class ProfileDetector:
                 [*obj["bbox_xyxy"], obj["confidence"], obj["class_id"]]
                 for obj in objects
             ]
+        # Size-based and direct rules can request the very same source pair.
+        pairs = {}
+
+        def merged(left, right, weights):
+            key = (left, right, tuple(weights))
+            if key not in pairs:
+                pairs[key] = combine(raw[left], raw[right], weights)
+            return pairs[key]
+
         computed = {}
         output = []
         for class_id, rule in enumerate(rules):
@@ -97,16 +106,14 @@ class ProfileDetector:
             if key not in computed:
                 boxes = raw[sources[0]]
                 if mode == "size":
-                    boxes = scaled(
-                        boxes,
-                        raw[sources[1]],
-                        raw[sources[2]],
-                        weights,
+                    boxes = scaled_pairs(
+                        merged(sources[0], sources[1], weights),
+                        merged(sources[0], sources[2], weights),
                         frame.shape[1],
                         frame.shape[0],
                     )
                 elif mode in ("merge", "cascade"):
-                    boxes = combine(boxes, raw[sources[1]], weights)
+                    boxes = merged(sources[0], sources[1], weights)
                     if mode == "cascade":
                         boxes = combine(boxes, raw[sources[2]], [0.55] * 4)
                 computed[key] = boxes
@@ -140,9 +147,18 @@ def load_detector(path: Path, *, device: str | None = None):
             phase2 = load_detector(path.parent / settings["base"], device=device)
             return NightRecallDetector(phase2, path.parent, device=device)
         if settings.get("schema") == 3:
-            if set(settings) != {"schema", "base"} or settings["base"] not in (
-                "detection-candidate-night-v2.json",
-                "detection-night-recall-1280.json",
+            fast = settings == {
+                "schema": 3,
+                "base": "detection-night-recall-1280.json",
+                "profile": "fast",
+            }
+            if not fast and (
+                set(settings) != {"schema", "base"}
+                or settings["base"]
+                not in (
+                    "detection-candidate-night-v2.json",
+                    "detection-night-recall-1280.json",
+                )
             ):
                 raise ValueError("unknown Core ML profile")
             if device not in (None, "mps"):
@@ -159,7 +175,9 @@ def load_detector(path: Path, *, device: str | None = None):
                 }:
                     raise ValueError("unknown night recall profile")
                 return CoreMLDetector(
-                    path.parent / recall_settings["base"], night_recall=True
+                    path.parent / recall_settings["base"],
+                    night_recall=True,
+                    fast_recall=fast,
                 )
             return CoreMLDetector(path.parent / settings["base"])
         if settings.get("schema") == 2:

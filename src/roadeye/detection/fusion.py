@@ -57,11 +57,17 @@ def combine(first, second, mix):
 
 
 def scaled(first, detail, large, mix, width, height, boundary=48):
+    return scaled_pairs(
+        combine(first, detail, mix), combine(first, large, mix), width, height, boundary
+    )
+
+
+def scaled_pairs(detail_boxes, large_boxes, width, height, boundary=48):
+    """Select by size after merging each source pair once."""
+
     def small(boxes):
         return (boxes[:, 3] - boxes[:, 1]) * (640 / max(width, height)) < boundary
 
-    detail_boxes = combine(first, detail, mix)
-    large_boxes = combine(first, large, mix)
     use_detail, use_large = small(detail_boxes), ~small(large_boxes)
     data = np.concatenate([detail_boxes[use_detail], large_boxes[use_large]])
     if (~use_detail).any() and (~use_large).any():

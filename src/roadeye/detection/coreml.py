@@ -1,14 +1,16 @@
-"""FP32 Core ML components for the two validated phase-2 letterbox shapes."""
+"""Core ML components for verified phase-2 letterbox shapes."""
 
 import hashlib
 import json
 import os
 import platform
 from concurrent.futures import Future, ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 
+import cv2
 import numpy as np
 import torch
 from ultralytics.data.augment import LetterBox
@@ -27,6 +29,9 @@ from roadeye.detection.coreml_native import (
 from roadeye.detection.detector import INFERENCE_MAX_DET
 from roadeye.detection.lighting import frame_probability
 
+FAST_RECALL_MANIFEST_SHA256 = (
+    "d037ebb10f1a47cb8c58beab6f603b96ca04de26ffbbcd840526c4f1d8a2b1d6"
+)
 LEGACY_RECALL_MANIFEST_SHA256 = (
     "b0fe61bfdfbc88f318b256f7bba5061f7e75152a7f080327a5af5bf899e3441d"
 )
@@ -34,6 +39,12 @@ LEGACY_RECALL_MANIFEST_SHA256 = (
 TEAM_RECALL_MANIFEST_SHA256 = (
     "64c0cde5b20741dd5109b3faaa109ca371b9e6499c1f3c8c95470f45b30b0d58"
 )
+
+COCO_576_HASHES = {
+    "coco26m_960-576.mlpackage/Data/com.apple.CoreML/model.mlmodel": "bdd6a4c7bbd20bf830cb9aa9a6d5f7a0682da0525c2ad93be1daf24653bc771d",
+    "coco26m_960-576.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "ade4162681a379db72d8781660dc6fec1907f2d7a57a88d49ce2c8d67cb2c55a",
+    "coco26m_960-576.mlpackage/Manifest.json": "1b866191b3647340174da1d3893ca7bf44ccc3bdcf0f6c70732a8d2540e9acc8",
+}
 
 MODEL_ORDER = (
     "coco26m_960",
@@ -45,10 +56,35 @@ MODEL_ORDER = (
 )
 
 
+@contextmanager
+def _verified_package(package, hashes):
+    # Core ML sees only the verified bytes, even if installed files change.
+    with TemporaryDirectory() as tmp:
+        snapshot = Path(tmp) / package.name
+        for rel, limit in (
+            ("Manifest.json", 64 * 1024),
+            ("Data/com.apple.CoreML/model.mlmodel", 16 * 1024**2),
+            ("Data/com.apple.CoreML/weights/weight.bin", 128 * 1024**2),
+        ):
+            data = read_regular_asset(package / rel, limit)
+            key = f"{package.name}/{rel}"
+            if hashlib.sha256(data).hexdigest() != hashes.get(key):
+                raise ValueError(f"Core ML asset checksum mismatch: {key}")
+            member = snapshot / rel
+            member.parent.mkdir(parents=True, exist_ok=True)
+            member.write_bytes(data)
+        yield snapshot
+
+
 class CoreMLDetector:
     """Preserves the six-model profile. Uncovered input shapes use its original implementation."""
 
-    def __init__(self, config, assets=None, *, night_recall=False):
+    fast_recall = False
+
+    def __init__(self, config, assets=None, *, night_recall=False, fast_recall=False):
+        if fast_recall and not night_recall:
+            raise ValueError("Fast Core ML requires the 1280 night recall profile")
+        self.fast_recall = fast_recall
         config = Path(config).resolve()
         if platform.system() != "Darwin" or platform.machine() != "arm64":
             raise RuntimeError("This profile requires Apple Silicon macOS")
@@ -108,62 +144,68 @@ class CoreMLDetector:
                         variant["units"],
                     )
                 detector.detect = self._dispatch(name, detector.detect)
+            self._base_960_units = manifest["models"]["coco26m_960"]["units"]
+            # Older installs may already have the separately verified FP32 package.
+            if (assets / "coco26m_960-576.mlpackage").exists():
+                self._load_base_576(assets, COCO_576_HASHES)
             if night_recall:
                 expanded = assets / "night-recall-1280-v2"
                 recall_assets = (
                     expanded if expanded.exists() else assets / "night-recall-1280"
                 )
+                if fast_recall:
+                    recall_assets = assets / "night-recall-1280-fast"
                 self._load_night_recall(config.parent, recall_assets)
             self._warm_models()
         except BaseException:
             self.close()
             raise
 
+    def _load_base_576(self, assets, hashes):
+        # 1000x580 maps to 576x960 for the primary YOLO26m model.
+        with _verified_package(
+            assets / "coco26m_960-576.mlpackage", hashes
+        ) as snapshot:
+            self.models["coco26m_960", 576, 960] = CoreMLModel(
+                self.bridge, snapshot, (1, 84, 11340), self._base_960_units
+            )
+
     def _load_night_recall(self, configs, assets):
         from .night_recall import NightRecallDetector
 
+        fast = self.fast_recall
         try:
             manifest_data = read_regular_asset(assets / "files.json", 64 * 1024)
         except FileNotFoundError as error:
             raise FileNotFoundError(
                 "Build the 1280 Core ML assets with scripts/build_night_recall_coreml.py"
+                + (" --fast" if fast else "")
             ) from error
         expanded = assets.name == "night-recall-1280-v2"
         expected = os.environ.get(
             "ROADEYE_RECALL_MANIFEST_SHA256",
             TEAM_RECALL_MANIFEST_SHA256 if expanded else LEGACY_RECALL_MANIFEST_SHA256,
         )
+        if fast:
+            expected = os.environ.get(
+                "ROADEYE_FAST_RECALL_MANIFEST_SHA256", FAST_RECALL_MANIFEST_SHA256
+            )
         if hashlib.sha256(manifest_data).hexdigest() != expected:
             raise ValueError("Unexpected night recall Core ML model manifest")
         hashes = json.loads(manifest_data)
+        if fast and ("coco26m_960", 576, 960) not in self.models:
+            self._load_base_576(assets, hashes)
         self.recall = NightRecallDetector(self.engine, configs, device="mps")
         self.components.update(self.recall.aux)
         self.pads[1280] = LetterBox((1280, 1280), auto=True, stride=32)
         for name, detector in self.recall.aux.items():
-            for height in RECALL_HEIGHTS if expanded else (736, 992):
+            for height in RECALL_HEIGHTS if expanded or fast else (736, 992):
                 package = assets / f"{name}-{height}.mlpackage"
                 anchors = sum(
                     (height // stride) * (1280 // stride) for stride in (8, 16, 32)
                 )
                 shape = (1, 4 + len(detector._model.names), anchors)
-                # Compile the verified bytes, including only the expected package members.
-                with TemporaryDirectory() as tmp:
-                    snapshot = Path(tmp) / package.name
-                    for rel, limit in (
-                        ("Manifest.json", 64 * 1024),
-                        ("Data/com.apple.CoreML/model.mlmodel", 16 * 1024**2),
-                        ("Data/com.apple.CoreML/weights/weight.bin", 128 * 1024**2),
-                    ):
-                        data = read_regular_asset(package / rel, limit)
-                        if hashlib.sha256(data).hexdigest() != hashes.get(
-                            f"{package.name}/{rel}"
-                        ):
-                            raise ValueError(
-                                f"Core ML asset checksum mismatch: {package.name}/{rel}"
-                            )
-                        member = snapshot / rel
-                        member.parent.mkdir(parents=True, exist_ok=True)
-                        member.write_bytes(data)
+                with _verified_package(package, hashes) as snapshot:
                     self.models[name, height, 1280] = IsolatedCoreMLModel(
                         assets.parent.parent / "coreml_bridge.dylib",
                         snapshot,
@@ -237,7 +279,7 @@ class CoreMLDetector:
         return records if motorcycle_only else detector._suppress_merged(records)
 
     @torch.inference_mode()
-    def detect(self, frame, *, conf=None):
+    def detect(self, frame, *, conf=None, schedule=None):
         validate_frame(frame)
         with self.lock:
             if self.closed:
@@ -248,7 +290,6 @@ class CoreMLDetector:
                 self._drain_pending()
             probability = frame_probability(frame, self.engine.base.lighting)
             active = MODEL_ORDER if probability >= 0.5 else self.day_models
-            pipeline = self.recall or self.engine
             auxiliary = (
                 tuple(self.recall.aux) if self.recall and probability >= 0.10 else ()
             )
@@ -260,9 +301,9 @@ class CoreMLDetector:
                     padded = self.pads[size](image=frame)
                     if (name, *padded.shape[:2]) not in self.models:
                         return None
-                    array = np.ascontiguousarray(
-                        padded[:, :, ::-1].transpose(2, 0, 1)[None], dtype=np.float32
-                    )
+                    # Convert BGR to planar RGB directly. Keep FP32 division
+                    # to avoid the rounding change from a reciprocal multiply.
+                    array = cv2.dnn.blobFromImage(padded, swapRB=True)
                     np.divide(array, 255.0, out=array)
                     tensors[size] = array
                 tensor = tensors[size]
@@ -274,7 +315,7 @@ class CoreMLDetector:
                 )
 
             def start_aux():
-                # Called only after fusion has confirmed room for supplements.
+                # Standard mode waits for fusion to confirm available slots.
                 # An uncovered auxiliary shape uses its original MPS dispatch.
                 for name in auxiliary:
                     try:
@@ -287,14 +328,27 @@ class CoreMLDetector:
                         failure.set_exception(error)
                         self.pending[name] = failure
 
-            if any(tensor_for(name) is None for name in active):
-                return pipeline.detect(frame, conf=conf)
+            supported = all(tensor_for(name) is not None for name in active)
             try:
-                for name in active:
-                    submit(name, tensors[self.components[name]._imgsz])
-                if auxiliary:
-                    return pipeline.detect(frame, conf=conf, start_aux=start_aux)
-                return pipeline.detect(frame, conf=conf)
+                if supported:
+                    for name in active:
+                        submit(name, tensors[self.components[name]._imgsz])
+                if self.recall is not None:
+                    launch = start_aux if supported and auxiliary else None
+                    # Fast mode overlaps the full-rate 1280 passes with base
+                    # work. Fusion still decides whether to use the results.
+                    # An explicit cadence must never submit a skipped frame.
+                    if self.fast_recall and launch is not None and schedule is None:
+                        launch()
+                        launch = None
+                    return self.recall.detect(
+                        frame,
+                        conf=conf,
+                        probability=probability,
+                        schedule=schedule,
+                        start_aux=launch,
+                    )
+                return self.engine.detect(frame, conf=conf)
             finally:
                 self._drain_pending()
 
