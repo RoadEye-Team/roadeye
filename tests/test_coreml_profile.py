@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -153,7 +155,23 @@ class CoreMLRouteTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "verified"):
                     self.det._load_night_recall(assets, assets)
 
-    def test_verified_manifest_rejects_a_package_with_a_different_digest(self):
+    def test_recall_checks_open_descriptor_before_accepting_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp)
+            (assets / "files.json").write_bytes(b"{}")
+            with (
+                patch("roadeye.detection.coreml.os.open", wraps=os.open) as opened,
+                patch(
+                    "roadeye.detection.coreml.os.fstat",
+                    return_value=Mock(st_mode=stat.S_IFCHR),
+                ),
+                self.assertRaisesRegex(ValueError, "Expected a regular Core ML asset"),
+            ):
+                self.det._load_night_recall(assets, assets)
+            if hasattr(os, "O_NONBLOCK"):
+                self.assertTrue(opened.call_args.args[1] & os.O_NONBLOCK)
+
+    def test_verified_manifest_checks_member_type_and_digest_before_loading(self):
         from hashlib import sha256
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -180,6 +198,20 @@ class CoreMLRouteTest(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(
                     ValueError, "Core ML asset checksum mismatch"
+                ):
+                    self.det._load_night_recall(assets, assets)
+                with (
+                    patch(
+                        "roadeye.detection.coreml.os.fstat",
+                        side_effect=[
+                            (assets / "files.json").stat(),
+                            Mock(st_mode=stat.S_IFCHR),
+                        ],
+                    ),
+                    self.assertRaisesRegex(
+                        ValueError,
+                        "regular Core ML asset: .*coco-736.mlpackage/Manifest.json",
+                    ),
                 ):
                     self.det._load_night_recall(assets, assets)
                 loader.assert_not_called()

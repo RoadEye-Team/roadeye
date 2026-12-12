@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import platform
+import stat
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -34,6 +35,18 @@ MODEL_ORDER = (
     "F1_640",
     "v15_640",
 )
+
+
+def _read_regular_asset(path):
+    def open_asset(name, flags):
+        # On macOS a special file can block during open, before fstat runs.
+        return os.open(name, flags | getattr(os, "O_NONBLOCK", 0))
+
+    with open(path, "rb", opener=open_asset) as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"Expected a regular Core ML asset: {path}")
+        return stream.read(info.st_size)
 
 
 class CoreMLModel:
@@ -173,11 +186,12 @@ class CoreMLDetector:
     def _load_night_recall(self, configs, assets):
         from .night_recall import NightRecallDetector
 
-        if not (assets / "files.json").is_file():
+        try:
+            manifest_data = _read_regular_asset(assets / "files.json")
+        except FileNotFoundError as error:
             raise FileNotFoundError(
                 "Build the 1280 Core ML assets with scripts/build_night_recall_coreml.py"
-            )
-        manifest_data = (assets / "files.json").read_bytes()
+            ) from error
         expected = os.environ.get(
             "ROADEYE_RECALL_MANIFEST_SHA256", TEAM_RECALL_MANIFEST_SHA256
         )
@@ -202,7 +216,7 @@ class CoreMLDetector:
                         "Data/com.apple.CoreML/model.mlmodel",
                         "Data/com.apple.CoreML/weights/weight.bin",
                     ):
-                        data = (package / rel).read_bytes()
+                        data = _read_regular_asset(package / rel)
                         if hashlib.sha256(data).hexdigest() != hashes.get(
                             f"{package.name}/{rel}"
                         ):
