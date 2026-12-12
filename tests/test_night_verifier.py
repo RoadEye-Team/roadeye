@@ -93,6 +93,23 @@ class NightVerifierTest(unittest.TestCase):
         self.assertFalse(self.keep(self.bike, ts=132))
         self.assertEqual(self.keep(self.bike, ts=165), [self.bike])
 
+    def test_interrupt_after_bicycle_update_breaks_streak(self):
+        self.assertFalse(self.keep(self.bike, ts=0))
+        update = self.check._bicycles
+
+        def interrupt_after_update(*args):
+            update(*args)
+            raise KeyboardInterrupt
+
+        with (
+            patch.object(self.check, "_bicycles", interrupt_after_update),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.keep(self.bike, ts=33)
+        self.assertFalse(self.keep(self.bike, ts=66))
+        self.assertFalse(self.keep(self.bike, ts=99))
+        self.assertEqual(self.keep(self.bike, ts=132), [self.bike])
+
     def test_stills_are_independent(self):
         self.assertEqual(self.keep(self.bike), [self.bike])
         self.assertFalse(self.keep(self.bike, ts=10))

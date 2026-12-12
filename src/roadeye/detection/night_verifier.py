@@ -229,8 +229,8 @@ class NightVerifier:
         """Return accepted detections and a separate rejection audit. Keep original scores."""
         try:
             return self._apply(frame, boxes, timestamp_ms)
-        except Exception:
-            # A failed frame breaks consecutive evidence, even within 250 ms.
+        except BaseException:
+            # A failed or interrupted frame breaks consecutive evidence, even within 250 ms.
             self.reset()
             raise
 
