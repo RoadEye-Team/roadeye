@@ -68,7 +68,7 @@ python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive-lane --pat
 
 ### TTC 위험 단계
 
-기본 추적(`--tracker role2`)은 2번 추적·상대접근속도 모듈(`roadeye.tracking.FrameDelivery`)이 발급한 `track_id`를 쓰고, 1번 거리와 2번 접근속도로 TTC = 거리 ÷ 접근속도를 계산합니다. 경로 안(대신 판정한 사다리꼴 안 포함) 객체만 TTC 1.3초 미만은 빨강(`risk: "high"`), 1.3초 이상 2초 미만은 주황(`"caution"`)으로 덮어씁니다. 거리·속도가 없거나 만료됐거나 멀어지는 객체는 녹색을 유지하고 `ttc_s`·`risk`를 `null`, 사유를 `ttc_reason`에 남기며 화면에 `TTC?`로 표시합니다. 위험 장면은 문제 사례(`risk_warning`)로 모입니다.
+기본 추적(`--tracker role2`)은 2번 추적·상대접근속도 모듈(`roadeye.tracking.FrameDelivery`)이 발급한 `track_id`를 쓰고, 1번 거리와 2번 접근속도로 TTC = 거리 ÷ 접근속도를 계산합니다. 경로 안(대신 판정한 사다리꼴 안 포함) 객체만 TTC 1.3초 미만은 빨강(`risk: "high"`), 1.3초 이상 2초 미만은 주황(`"caution"`)으로 덮어씁니다. 거리·속도가 없거나 만료됐거나 멀어지는 객체는 녹색을 유지하고 `ttc_s`·`risk`를 `null`, 사유를 `ttc_reason`에 남깁니다. 화면에는 추적 시작 직후(`warming_up`)면 `TTC...`, 측정했지만 쓸 수 없으면(만료·거리 불일치 등) `TTC?`로 표시하고, 가까워지지 않거나(`not_closing`) 거리·경고용 속도 입력이 원래 없는 경우(`no_distance`, `missing_range`, `estimate_only`)는 표시하지 않습니다. 위험 장면은 문제 사례(`risk_warning`)로 모입니다.
 
 거리는 1번 담당입니다. 1번 실행기가 연결되기 전에는 `--distance none`(기본, 거리 없음) 또는 `--distance replay --distance-replay <1번 거리 응답 JSONL> --distance-replay-requests <그 응답의 탐지 요청 JSONL>`로 저장된 응답을 같은 프레임에 다시 넣습니다. 재생은 저장된 탐지와 지금 탐지가 인덱스마다 같은 클래스이고 박스가 겹칠(IoU 0.5 이상) 때만 하며, 탐지 순서나 개수가 다른 프레임은 거리 없음으로 처리합니다. 2번 코어는 검증된 범퍼 거리 프로필이 있을 때만 경고용 속도(`closing_speed_mps`)를 주고 카메라 광축 거리에는 진단용 속도만 줍니다. `--ttc-diagnostic`을 붙이면 진단용 속도로 TTC를 계산하고 화면에 `TTC~1.1s`처럼 추정값으로 표시합니다. 앱 자체 추적만 쓰려면 `--tracker bytetrack`(TTC 없음)을 지정합니다. 2번은 촬영시각으로 ID와 속도를 잇기 때문에, 영상 중간에 디코더 시각을 얻지 못한 프레임(`timestamp_ms: null`, `tracking_status: "clock_unavailable"`)이 있으면 그때까지의 ID가 끝나고 다음 프레임부터 새 ID가 붙습니다. 시각을 쓰지 않는 `bytetrack` 모드에는 이 단절이 없으므로, ID 연속성으로 평가할 때는 이 차이를 고려합니다.
 
