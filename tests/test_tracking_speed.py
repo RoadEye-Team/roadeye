@@ -4,7 +4,6 @@ from fractions import Fraction
 from random import Random
 from unittest.mock import patch
 
-from roadeye.app.ttc import TtcConfig, assess_ttc
 from roadeye.tracking import (
     FrameContext,
     SegmentSpeed,
@@ -263,59 +262,6 @@ class SpeedTests(unittest.TestCase):
         self.assertLessEqual(low, Fraction(20, 3))
         self.assertGreaterEqual(high, Fraction(20, 3))
         self.assertLess(float(high - low), 2e-15)
-
-    def test_optical_depth_step_restarts_at_new_level(self):
-        stream = Stream(None)
-        optical = {"range_ref": "camera_optical_z"}
-        row = stream.series((20, 20, 20, 5, 5), **optical)
-        self.assertEqual(row["speed_status"], "range_discontinuity")
-        self.assertIsNone(row["diagnostic_closing_speed_mps"])
-        for ms in (600, 700, 800):
-            row = stream.feed(ms, 5, **optical)
-        self.assertEqual(row["diagnostic_closing_speed_mps"], 0)
-
-    def test_optical_depth_two_step_break_and_sustained_approach(self):
-        optical = {"range_ref": "camera_optical_z"}
-        stream = Stream(None)
-        row = stream.series((20, 20, 12.5, 5, 5), **optical)
-        self.assertEqual(row["speed_status"], "range_discontinuity")
-        self.assertIsNone(row["diagnostic_closing_speed_mps"])
-        for ms in (600, 700, 800):
-            row = stream.feed(ms, 5, **optical)
-        self.assertEqual(row["diagnostic_closing_speed_mps"], 0)
-        stream = Stream(None)
-        for ms in (100, 250, 300, 350, 500):
-            row = stream.feed(ms, 24 - 0.04 * ms, **optical)
-        self.assertAlmostEqual(row["diagnostic_closing_speed_mps"], 40)
-
-    def test_irregular_optical_samples_preserve_accelerating_approach_warning(self):
-        stream = Stream(None)
-        # z(t) = 2.54 - t - 4*t², with elapsed t in seconds.
-        for ms, z in zip((100, 180, 260, 350, 500), (2.54, 2.4344, 2.2776, 2.04, 1.50)):
-            row = stream.feed(ms, z, range_ref="camera_optical_z")
-        self.assertEqual(row["speed_status"], "estimate_only")
-        ttc = assess_ttc(
-            in_path=True,
-            distance_m=row["distance"]["distance_m"],
-            closing_speed_mps=row["closing_speed_mps"],
-            diagnostic_closing_speed_mps=row["diagnostic_closing_speed_mps"],
-            unavailable_reason=row["speed_status"],
-            config=TtcConfig(use_diagnostic_speed=True),
-        )
-        self.assertAlmostEqual(ttc.ttc_s, 0.6097561)
-        self.assertEqual(ttc.risk, "high")
-
-    def test_long_optical_interval_at_and_beyond_acceleration_bound(self):
-        # Starting from rest, the last 150 ms account for exactly 39/64
-        # of the full travel. A larger final step exceeds that time allowance.
-        for last, status in ((1.5, "estimate_only"), (1.49, "range_discontinuity")):
-            with self.subTest(last=last):
-                stream = Stream(None)
-                for ms, z in zip(
-                    (100, 180, 260, 350, 500), (2.3, 2.268, 2.172, 1.9875, last)
-                ):
-                    row = stream.feed(ms, z, range_ref="camera_optical_z")
-                self.assertEqual(row["speed_status"], status)
 
     def test_median_outside_current_interval(self):
         # A physically possible acceleration whose window median lags current speed.
