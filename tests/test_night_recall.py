@@ -16,10 +16,23 @@ class NightRecallTests(unittest.TestCase):
     def test_supplement_respects_primary_source_rules_thresholds_and_ties(self):
         primary = [box(1, 0.4, 0)]
         raw = [box(1, 0.9, 1), box(1, 0.037, 20), box(1, 0.1, 40), box(3, 0.9, 80)]
-        coco = [box(1, 0.1, 41), box(2, 0.9, 100), box(3, 0.0031, 80)]
-        quality = [box(2, 0.034, 100), box(2, 0.033, 120), box(3, 0.003, 60)]
+        coco = [
+            box(1, 0.1, 41),
+            box(2, 0.9, 100),
+            box(3, 0.004, 80),
+            box(3, 0.005, 100),
+            box(3, 0.006, 120),
+        ]
+        quality = [
+            box(2, 0.034, 100),
+            box(2, 0.033, 120),
+            box(3, 0.003, 60),
+            box(3, 0.0031, 80),
+        ]
         result = supplement(
-            primary, dict(raw=raw, coco=coco, quality=quality), [1, 0.24, 0.38, 0.1]
+            primary,
+            {"raw": raw, "coco": coco, "quality": quality},
+            [1, 0.24, 0.38, 0.1],
         )
         self.assertEqual(
             result,
@@ -27,6 +40,7 @@ class NightRecallTests(unittest.TestCase):
                 *primary,
                 box(1, 0.1 * 0.24, 40),
                 box(2, 0.034 * 0.38, 100),
+                box(3, 0.006 * 0.1, 120),
                 box(3, 0.0031 * 0.1, 80),
             ],
         )
@@ -35,7 +49,7 @@ class NightRecallTests(unittest.TestCase):
         primary = [box(0, 0.9, 0)] * 296
         candidates = [box(category, 0.8, x) for category in (1, 2, 3) for x in (0, 30)]
         result = supplement(
-            primary, dict(raw=[], coco=candidates, quality=candidates), [1] * 4
+            primary, {"raw": [], "coco": candidates, "quality": candidates}, [1] * 4
         )
         self.assertEqual([b["class_id"] for b in result[296:]], [1, 2, 3])
 
@@ -46,8 +60,8 @@ class NightRecallTests(unittest.TestCase):
         self, phase2_factory, aux_factory, probability
     ):
         phase2 = phase2_factory.return_value
-        phase2.detect.side_effect = (
-            lambda frame, conf=None: [box(0, 0.7, 0)] if conf is None else []
+        phase2.detect.side_effect = lambda frame, conf=None: (
+            [box(0, 0.7, 0)] if conf is None else []
         )
         phase2.base.rules = [
             {"day": {"threshold": 0.3}, "night": {"threshold": 0.1}}
@@ -97,15 +111,13 @@ class NightRecallTests(unittest.TestCase):
         for failed in ({"raw"}, {"coco"}, {"quality"}, set(supplemental)):
             with self.subTest(failed=failed):
 
-                def optional(name):
+                def optional(name, failed=failed):
                     if name in failed:
                         raise RuntimeError(f"{name} inference failed")
                     return [supplemental[name]]
 
-                detector.phase2.detect.side_effect = (
-                    lambda frame, conf=None: [primary]
-                    if conf is None
-                    else optional("raw")
+                detector.phase2.detect.side_effect = lambda frame, conf=None: (
+                    [primary] if conf is None else optional("raw")
                 )
                 for name, model in detector.aux.items():
                     model.detect.side_effect = lambda frame, name=name: optional(name)

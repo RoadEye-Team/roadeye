@@ -67,7 +67,7 @@ class CoreMLRouteTest(unittest.TestCase):
         read_aux = self.det._dispatch("coco", fallback, expected_conf=None)
         for probability in (0.099, 0.10, 0.50):
 
-            def fuse(frame, **kwargs):
+            def fuse(frame, probability=probability, **kwargs):
                 first = read_base(frame, conf=0.001)
                 self.assertIs(first, read_base(frame, conf=0.001))
                 if probability >= 0.10:
@@ -121,7 +121,9 @@ class CoreMLRouteTest(unittest.TestCase):
             with self.subTest(count=count):
                 primary = [{"class_id": 0, "confidence": 0.9}] * count
                 recall.phase2.detect.side_effect = (
-                    lambda frame, conf=None: primary if conf is None else []
+                    lambda frame, conf=None, primary=primary: (
+                        primary if conf is None else []
+                    )
                 )
                 self.det._component.reset_mock()
                 self.assertEqual(self.det.detect(self.frame), primary)
@@ -151,9 +153,9 @@ class CoreMLRouteTest(unittest.TestCase):
                     "roadeye.detection.night_recall.NightRecallDetector",
                     side_effect=RuntimeError("verified"),
                 ),
+                self.assertRaisesRegex(RuntimeError, "verified"),
             ):
-                with self.assertRaisesRegex(RuntimeError, "verified"):
-                    self.det._load_night_recall(assets, assets)
+                self.det._load_night_recall(assets, assets)
 
     def test_recall_checks_open_descriptor_before_accepting_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -194,7 +196,7 @@ class CoreMLRouteTest(unittest.TestCase):
                     "roadeye.detection.night_recall.NightRecallDetector",
                     return_value=recall,
                 ),
-                patch("roadeye.detection.coreml.CoreMLModel") as loader,
+                patch("roadeye.detection.coreml.IsolatedCoreMLModel") as loader,
             ):
                 with self.assertRaisesRegex(
                     ValueError, "Core ML asset checksum mismatch"

@@ -13,11 +13,12 @@ from .lighting import frame_probability
 
 log = logging.getLogger(__name__)
 
-# (project class, permitted proposal streams in tie order, strict score floor)
+# Effective, calibrated strict floors by class and proposal source (tie order).
+COCO_BICYCLE_FLOOR = 0.005
 RULES = (
-    (1, ("raw", "coco"), 0.037),
-    (2, ("quality",), 0.033),
-    (3, ("coco", "quality"), 0.003),
+    (1, (("raw", 0.037), ("coco", 0.037))),
+    (2, (("quality", 0.033),)),
+    (3, (("coco", COCO_BICYCLE_FLOOR), ("quality", 0.003))),
 )
 
 
@@ -34,11 +35,11 @@ def overlaps(box, other):
 def supplement(primary, streams, scales):
     output = list(primary)
     quota = (INFERENCE_MAX_DET - len(primary)) // len(RULES)
-    for category, sources, floor in RULES:
+    for category, sources in RULES:
         boxes = [obj["bbox_xyxy"] for obj in primary if obj["class_id"] == category]
         candidates = (
             obj
-            for name in sources
+            for name, floor in sources
             for obj in streams[name]
             if obj["class_id"] == category and obj["confidence"] > floor
         )
@@ -62,7 +63,7 @@ class NightRecallDetector:
         aux_device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
         self.aux = {}
         for name, filename, floor in (
-            ("coco", "candidate-coco26m_960.toml", 0.005),
+            ("coco", "candidate-coco26m_960.toml", COCO_BICYCLE_FLOOR),
             ("quality", "candidate-quality1_768.toml", 0.001),
         ):
             config = load_config(directory / filename, device=aux_device)
@@ -75,7 +76,7 @@ class NightRecallDetector:
     def _optional_stream(name, detector, frame, **kwargs):
         try:
             return detector.detect(frame, **kwargs)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 — isolate optional detectors
             # The primary detections and other streams remain usable for this frame.
             log.warning(
                 "Skipping night recall stream %s for this frame: %r", name, error

@@ -1,16 +1,13 @@
 """FP32 Core ML components for the two validated phase-2 letterbox shapes."""
 
-import ctypes
 import hashlib
 import json
 import os
 import platform
-import stat
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
-from weakref import finalize
 
 import numpy as np
 import torch
@@ -20,6 +17,12 @@ from ultralytics.utils.ops import scale_boxes
 
 from roadeye.detection.candidate import load_detector
 from roadeye.detection.contract import validate_frame
+from roadeye.detection.coreml_native import (
+    CoreMLModel,
+    IsolatedCoreMLModel,
+    load_bridge,
+    read_regular_asset,
+)
 from roadeye.detection.detector import INFERENCE_MAX_DET
 from roadeye.detection.lighting import frame_probability
 
@@ -35,82 +38,6 @@ MODEL_ORDER = (
     "F1_640",
     "v15_640",
 )
-
-
-def _read_regular_asset(path):
-    def open_asset(name, flags):
-        # On macOS a special file can block during open, before fstat runs.
-        return os.open(name, flags | getattr(os, "O_NONBLOCK", 0))
-
-    with open(path, "rb", opener=open_asset) as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            raise ValueError(f"Expected a regular Core ML asset: {path}")
-        return stream.read(info.st_size)
-
-
-class CoreMLModel:
-    def __init__(self, bridge, path, shape, compute_units):
-        self.bridge = bridge
-        self.shape = shape
-        error = ctypes.create_string_buffer(1024)
-        self.handle = bridge.roadeye_open(bytes(path), compute_units, error, len(error))
-        if not self.handle:
-            raise RuntimeError(error.value.decode())
-        self._release = finalize(self, bridge.roadeye_close, self.handle)
-
-    def predict(self, array):
-        output = np.empty(self.shape, dtype=np.float32)
-        error = ctypes.create_string_buffer(1024)
-        ok = self.bridge.roadeye_predict(
-            self.handle,
-            array.ctypes.data,
-            array.size,
-            output.ctypes.data,
-            output.size,
-            error,
-            len(error),
-        )
-        if not ok:
-            raise RuntimeError(error.value.decode())
-        return torch.from_numpy(output)
-
-    def close(self):
-        self._release()
-
-
-def load_bridge(path):
-    # Load the exact verified bytes into dyld even if the installation is replaced.
-    binary = path.read_bytes()
-    if (
-        hashlib.sha256(binary).hexdigest()
-        != "8df628a9d66cd1e263c646d1597b25c2e91f9cc323acf7bc1bf01416c9094a66"
-    ):
-        raise ValueError("Core ML bridge checksum mismatch")
-    with TemporaryDirectory() as directory:
-        snapshot = Path(directory) / "coreml_bridge.dylib"
-        snapshot.write_bytes(binary)
-        lib = ctypes.CDLL(str(snapshot))
-    lib.roadeye_open.argtypes = [
-        ctypes.c_char_p,
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_size_t,
-    ]
-    lib.roadeye_open.restype = ctypes.c_void_p
-    lib.roadeye_predict.argtypes = [
-        ctypes.c_void_p,
-        ctypes.c_void_p,
-        ctypes.c_size_t,
-        ctypes.c_void_p,
-        ctypes.c_size_t,
-        ctypes.c_char_p,
-        ctypes.c_size_t,
-    ]
-    lib.roadeye_predict.restype = ctypes.c_int
-    lib.roadeye_close.argtypes = [ctypes.c_void_p]
-    lib.roadeye_close.restype = None
-    return lib
 
 
 class CoreMLDetector:
@@ -187,7 +114,7 @@ class CoreMLDetector:
         from .night_recall import NightRecallDetector
 
         try:
-            manifest_data = _read_regular_asset(assets / "files.json")
+            manifest_data = read_regular_asset(assets / "files.json", 64 * 1024)
         except FileNotFoundError as error:
             raise FileNotFoundError(
                 "Build the 1280 Core ML assets with scripts/build_night_recall_coreml.py"
@@ -211,12 +138,12 @@ class CoreMLDetector:
                 # Compile the verified bytes, including only the expected package members.
                 with TemporaryDirectory() as tmp:
                     snapshot = Path(tmp) / package.name
-                    for rel in (
-                        "Manifest.json",
-                        "Data/com.apple.CoreML/model.mlmodel",
-                        "Data/com.apple.CoreML/weights/weight.bin",
+                    for rel, limit in (
+                        ("Manifest.json", 64 * 1024),
+                        ("Data/com.apple.CoreML/model.mlmodel", 16 * 1024**2),
+                        ("Data/com.apple.CoreML/weights/weight.bin", 128 * 1024**2),
                     ):
-                        data = _read_regular_asset(package / rel)
+                        data = read_regular_asset(package / rel, limit)
                         if hashlib.sha256(data).hexdigest() != hashes.get(
                             f"{package.name}/{rel}"
                         ):
@@ -226,8 +153,12 @@ class CoreMLDetector:
                         member = snapshot / rel
                         member.parent.mkdir(parents=True, exist_ok=True)
                         member.write_bytes(data)
-                    self.models[name, height, 1280] = CoreMLModel(
-                        self.bridge, snapshot, shape, 2
+                    self.models[name, height, 1280] = IsolatedCoreMLModel(
+                        assets.parent.parent / "coreml_bridge.dylib",
+                        snapshot,
+                        height,
+                        shape,
+                        2,
                     )
             detector.detect = self._dispatch(name, detector.detect, expected_conf=None)
 
@@ -250,7 +181,7 @@ class CoreMLDetector:
     @torch.inference_mode()
     def _component(self, name, tensor, frame_shape):
         detector = self.components[name]
-        scores = self.models[name, *tensor.shape[2:]].predict(tensor)
+        scores = torch.from_numpy(self.models[name, *tensor.shape[2:]].predict(tensor))
         boxes = non_max_suppression(
             scores,
             detector._conf if self.recall and name in self.recall.aux else 0.001,
