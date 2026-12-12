@@ -34,10 +34,13 @@ python -m roadeye.detection.example --config configs/detection-coreml.json --dev
 기존 2차 Core ML 패키지를 먼저 설치한다. 추가 패키지는 YOLO26m과 quality1을 FP32로 변환한 입력 높이 4종에 대응하는 모델 8개를 담고 있다. 저장소 루트에서 팀 전달본을 설치하거나 기존 2차 가중치에서 직접 생성할 수 있다.
 
 ```sh
+unset ROADEYE_RECALL_MANIFEST_SHA256
 archive="$HOME/Downloads/RoadEye_1280_CoreML_4개입력.zip"
 printf '%s  %s\n' 2218f20d0b5820ece996773413d7098d1c21dd21c38aba0da887f406248a5e83 "$archive" | shasum -a 256 -c - &&
-  unzip -n "$archive" -d .
+  unzip -o "$archive" -d .
 ```
+
+팀 ZIP 설치가 중단되면 같은 명령을 다시 실행한다. 검증한 ZIP의 파일로 불완전한 사본을 덮어쓴다. 자체 빌드와 팀 ZIP을 서로 다른 터미널에서 실행한다면 팀 ZIP을 실행할 터미널에서도 위의 `unset`을 적용한다.
 
 직접 생성할 때는 프로젝트 가상 환경에서 다음을 실행한다. 변환 도구는 설치된 보조 모델을 실행할 때는 필요하지 않다.
 

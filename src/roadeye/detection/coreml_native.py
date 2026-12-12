@@ -152,6 +152,7 @@ class IsolatedCoreMLModel:
         self.shared = shared
         try:
             parent.settimeout(90)
+            parent.sendall(b"S")  # Ownership and the startup deadline are now in place.
             if parent.recv(1) != b"R":
                 raise RuntimeError("Core ML auxiliary model failed to initialize")
             parent.settimeout(AUX_PREDICT_TIMEOUT)
@@ -197,6 +198,10 @@ def _serve(bridge_path, package, height, shape, units, channel_fd, store_fd):
         mmap.mmap(int(store_fd), 0) as shared,
     ):
         os.close(int(store_fd))
+        # If construction was interrupted before ownership transferred, the peer
+        # closes without releasing this gate. Never enter native startup then.
+        if channel.recv(1) != b"S":
+            return
         model = CoreMLModel(
             load_bridge(Path(bridge_path)), Path(package), output_shape, int(units)
         )

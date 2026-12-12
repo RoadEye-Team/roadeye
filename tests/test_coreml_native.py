@@ -1,4 +1,6 @@
 import socket
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +19,34 @@ class AuxiliaryModelTest(unittest.TestCase):
             self.assertEqual(read_regular_asset(asset, 4), b"1234")
             with self.assertRaisesRegex(ValueError, "exceeds 3 bytes"):
                 read_regular_asset(asset, 3)
+
+    def test_worker_exits_before_opening_model_if_parent_abandons_startup(self):
+        from roadeye.detection import coreml_native
+
+        parent, child = socket.socketpair()
+        with parent, child, tempfile.TemporaryFile() as store:
+            store.truncate(4)
+            with subprocess.Popen(
+                [
+                    sys.executable,
+                    "-I",
+                    coreml_native.__file__,
+                    "absent-bridge",
+                    "absent-model",
+                    "1",
+                    "1",
+                    "2",
+                    str(child.fileno()),
+                    str(store.fileno()),
+                ],
+                pass_fds=(child.fileno(), store.fileno()),
+            ) as worker:
+                parent.close()
+                try:
+                    self.assertEqual(worker.wait(timeout=5), 0)
+                finally:
+                    if worker.poll() is None:
+                        worker.kill()
 
     def test_close_can_reap_worker_after_interrupted_shutdown(self):
         from weakref import finalize
