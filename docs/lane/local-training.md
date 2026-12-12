@@ -1,0 +1,28 @@
+# macOS에서 RoadEye 차선 추가학습
+
+`scripts/train_lane_local.py`는 `datasets/training/*/manifest.jsonl`과 `datasets/validation/*/manifest.jsonl`에 기록된 원본 PNG와 JSON을 사용합니다. 기존 V3 변환기로 앵커를 계산하고, 각 배치에서 이미지 파일을 직접 열어 학습합니다. TAR 생성이나 중간 이미지 변환은 필요하지 않습니다.
+
+저장소 루트에서 소량으로 먼저 실행합니다.
+
+```sh
+.venv/bin/python scripts/train_lane_local.py \
+  --device auto --limit 4 --run-dir runs/lane-local-smoke
+```
+
+`--limit`은 분할별로 검사하는 원본 후보 수입니다. `--device auto`는 PyTorch에서 MPS를 사용할 수 있으면 Apple GPU를, 그 외에는 CPU를 선택합니다. 실행 로그 첫 줄에 선택한 장치가 나옵니다. `--device mps`로 GPU 사용을 필수로 지정할 수 있습니다.
+
+전체 데이터에서 실행하려면 후보 제한을 빼고 실행 폴더와 epoch 수를 지정합니다. 시작 가중치 기본값은 `weights/lane_original/culane_res18.pth`입니다.
+
+```sh
+.venv/bin/python scripts/train_lane_local.py \
+  --device mps --epochs 3 --run-dir runs/lane-local-v3
+```
+
+배치 크기 기본값은 1이며 FP32로 학습합니다. `--freeze-backbone`을 처음부터 사용하면 ResNet 백본을 고정하고 나머지 층을 학습할 수 있습니다. 재개 시에는 처음 정한 배치 크기, 학습률, 시드, 백본 고정 여부, 데이터 후보 제한을 그대로 사용합니다. `--epochs`에는 남은 횟수 대신 총 목표 횟수를 지정합니다.
+
+```sh
+.venv/bin/python scripts/train_lane_local.py \
+  --device mps --epochs 3 --run-dir runs/lane-local-v3 --resume
+```
+
+실행 폴더의 `latest.pt`에는 모델, 옵티마이저와 재개 위치가 들어갑니다. 기본 체크포인트 간격은 1,000스텝과 각 epoch 종료 시점입니다. `best.pt`에는 검증 손실이 가장 낮은 모델 가중치가, `history.json`에는 초기 및 epoch별 손실이 기록됩니다. `dataset-report.json`에는 분할별 선택·제외 통계가 있습니다. `--save-every`로 중간 저장 간격을 바꿀 수 있습니다.

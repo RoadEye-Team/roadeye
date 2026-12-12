@@ -454,6 +454,87 @@ def write_shard(
     return record
 
 
+def select_samples(
+    source: Path, pool: ThreadPoolExecutor, limit: int | None = None,
+    *, compact: bool = False,
+) -> tuple[dict, dict, list]:
+    """Convert and select the same training and validation frames for both loaders."""
+    report, selected, exclusions = {}, {}, []
+    for split in ("training", "validation"):
+        entries = []
+        source_skips = Counter()
+        manifests = sorted((source / split).glob("*/manifest.jsonl"))
+        if not manifests:
+            raise ValueError(f"No manifests in {source / split}")
+        for manifest in manifests:
+            with manifest.open() as stream:
+                for line in stream:
+                    row = json.loads(line)
+                    if isinstance(row.get("image"), dict) and row.get("label"):
+                        entries.append((manifest.parent, row))
+                    elif row.get("reason"):
+                        source_skips[row["reason"]] += 1
+        candidates = len(entries)
+        if limit:
+            entries = sorted(entries, key=lambda e: stable_key(e[1]["image"]["sha256"]))[:limit]
+        seen, conflicts, skipped = {}, set(), Counter()
+        for start in range(0, len(entries), 256):
+            if compact and start % 8192 == 0:
+                print(f"{split}: checking labels {start:,}/{len(entries):,}", flush=True)
+            for item, error in pool.map(checked, entries[start:start+256]):
+                if error:
+                    skipped[error["reason"]] += 1
+                    exclusions.append(error | {"split": split})
+                    continue
+                if compact:
+                    for axis in ("row", "col"):
+                        item[axis] = np.asarray(item[axis], dtype=np.int16)
+                        item.pop(f"{axis}_presence")
+                    item.pop("lanes")
+                key = item["id"]
+                if key in seen:
+                    prior = seen[key]
+                    reason = "duplicate_image"
+                    if any(not np.array_equal(item[axis], prior[axis]) for axis in ("row", "col")):
+                        if key not in conflicts:
+                            exclusions.append({"source": prior["source"], "split": split,
+                                               "reason": "conflicting_duplicate"})
+                            skipped["conflicting_duplicate"] += 1
+                        conflicts.add(key)
+                        reason = "conflicting_duplicate"
+                    skipped[reason] += 1
+                    exclusions.append({"source": item["source"], "split": split, "reason": reason})
+                else:
+                    seen[key] = item
+        for key in conflicts:
+            seen.pop(key)
+        if split == "validation":
+            train_ids = {sample["id"] for sample in selected["training"]}
+            for key in sorted(train_ids & seen.keys()):
+                item = seen.pop(key)
+                skipped["split_duplicate"] += 1
+                exclusions.append({"source": item["source"], "split": split,
+                                   "reason": "split_duplicate"})
+            target = len(entries) // 2
+            if len(seen) < target:
+                raise ValueError(
+                    f"The validation set needs {target} eligible frames. "
+                    f"Only {len(seen)} passed the checks."
+                )
+            kept = stratified(list(seen.values()), target)
+        else:
+            kept = list(seen.values())
+        if not kept:
+            raise ValueError(f"No eligible images in {split}")
+        selected[split] = sorted(kept, key=lambda item: stable_key(item["id"]))
+        report[split] = {"matched_candidates": candidates, "inspected": len(entries),
+                         "eligible": len(seen), "selected": len(kept), "excluded": dict(skipped),
+                         "source_manifest_exclusions": dict(source_skips),
+                         "groups": dict(Counter("/".join(row["group"]) for row in kept))}
+        print(f"{split}: {len(seen)} eligible, {len(kept)} selected, exclusions {dict(skipped)}", flush=True)
+    return selected, report, exclusions
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
@@ -468,73 +549,11 @@ def main() -> None:
         parser.error("Workers must be positive and --limit must be at least 2.")
     output.mkdir(parents=True, exist_ok=True)
     cv2.setNumThreads(1)
-    report, selected, exclusions = {}, {}, []
     with ThreadPoolExecutor(args.workers) as pool:
-        for split in ("training", "validation"):
-            entries = []
-            source_skips = Counter()
-            manifests = sorted((source / split).glob("*/manifest.jsonl"))
-            if not manifests:
-                parser.error(f"No manifests in {source / split}")
-            for manifest in manifests:
-                with manifest.open() as stream:
-                    for line in stream:
-                        row = json.loads(line)
-                        if isinstance(row.get("image"), dict) and row.get("label"):
-                            entries.append((manifest.parent, row))
-                        elif row.get("reason"):
-                            source_skips[row["reason"]] += 1
-            candidates = len(entries)
-            if args.limit:
-                entries = sorted(entries, key=lambda e: stable_key(e[1]["image"]["sha256"]))[:args.limit]
-            seen, conflicts, skipped = {}, set(), Counter()
-            for start in range(0, len(entries), 256):
-                for item, error in pool.map(checked, entries[start:start+256]):
-                    if error:
-                        skipped[error["reason"]] += 1
-                        exclusions.append(error | {"split": split})
-                        continue
-                    key = item["id"]
-                    if key in seen:
-                        prior = seen[key]
-                        reason = "duplicate_image"
-                        if (item["row"], item["col"]) != (prior["row"], prior["col"]):
-                            if key not in conflicts:
-                                exclusions.append({"source": prior["source"], "split": split,
-                                                   "reason": "conflicting_duplicate"})
-                                skipped["conflicting_duplicate"] += 1
-                            conflicts.add(key)
-                            reason = "conflicting_duplicate"
-                        skipped[reason] += 1
-                        exclusions.append({"source": item["source"], "split": split, "reason": reason})
-                    else:
-                        seen[key] = item
-            for key in conflicts:
-                seen.pop(key)
-            if split == "validation":
-                train_ids = {sample["id"] for sample in selected["training"]}
-                for key in sorted(train_ids & seen.keys()):
-                    item = seen.pop(key)
-                    skipped["split_duplicate"] += 1
-                    exclusions.append({"source": item["source"], "split": split,
-                                       "reason": "split_duplicate"})
-                target = len(entries) // 2
-                if len(seen) < target:
-                    parser.error(
-                        f"The validation set needs {target} eligible frames. "
-                        f"Only {len(seen)} passed the checks."
-                    )
-                kept = stratified(list(seen.values()), target)
-            else:
-                kept = list(seen.values())
-            if not kept:
-                parser.error(f"No eligible images in {split}")
-            selected[split] = sorted(kept, key=lambda item: stable_key(item["id"]))
-            report[split] = {"matched_candidates": candidates, "inspected": len(entries),
-                             "eligible": len(seen), "selected": len(kept), "excluded": dict(skipped),
-                             "source_manifest_exclusions": dict(source_skips),
-                             "groups": dict(Counter("/".join(row["group"]) for row in kept))}
-            print(f"{split}: {len(seen)} eligible, {len(kept)} selected, exclusions {dict(skipped)}", flush=True)
+        try:
+            selected, report, exclusions = select_samples(source, pool, args.limit)
+        except ValueError as error:
+            parser.error(str(error))
         index = {
             "version": FORMAT_VERSION, "label_conversion_version": LABEL_CONVERSION_VERSION,
             "anchor_presence_version": ANCHOR_PRESENCE_VERSION,
