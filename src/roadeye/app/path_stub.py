@@ -21,10 +21,23 @@ class EgoLane(TypedDict):
     right: Polyline
 
 
+class LaneChangeEvent(TypedDict):
+    direction: Literal["left", "right"]
+    transition_ms: int
+    confirmed_ms: int
+
+
 class LaneChange(TypedDict):
     state: Literal["keep", "approaching", "changing", "settling", "unknown"]
     direction: Literal["left", "right"] | None
     source: Literal["video"]
+    event: NotRequired[LaneChangeEvent]
+    recent_event: NotRequired[LaneChangeEvent]
+
+
+class PathTransition(TypedDict):
+    direction: Literal["left", "right", "reacquire"]
+    progress: float
 
 
 class PathResult(TypedDict):
@@ -34,6 +47,9 @@ class PathResult(TypedDict):
     ego_lane: EgoLane | None
     path_polygon: Polyline | None
     lane_change: NotRequired[LaneChange]
+    path_transition: NotRequired[PathTransition]
+    observation: NotRequired[Literal["observed", "held", "unavailable"]]
+    observation_age_ms: NotRequired[int | None]
     # 통합이 붙이는 필드. 경로 모듈이 unavailable일 때 대신 판정에 쓴 기본 사다리꼴
     fallback_polygon: NotRequired[Polyline | None]
 

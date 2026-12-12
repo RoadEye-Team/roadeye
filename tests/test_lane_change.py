@@ -15,6 +15,7 @@ from roadeye.lane.contract import Direction, PathResult
 from roadeye.lane.estimator import PathEstimator, VideoPathEstimator
 from roadeye.lane.example import associate_detections, render_path
 from roadeye.lane.geometry import build_lane_change_polygon, select_target_lane
+from roadeye.lane.optical import Boundary
 from roadeye.lane.smoothing import smooth_path_outline
 from roadeye.lane.temporal import TemporalLaneTracker
 from roadeye.lane.tracker import LaneChangeDecision, LaneChangeTracker
@@ -37,6 +38,33 @@ def lanes_at(shift, *, reverse=False):
 
 
 class LaneChangeTest(unittest.TestCase):
+    def test_optical_shared_edge_requires_model_pair_to_confirm(self):
+        recovery = _GapRecovery(CONFIG)
+        decision = LaneChangeDecision("unknown", None)
+        for index, shift in enumerate((0, 30, 60, 90, 120, 145)):
+            recovery.update(lanes_at(shift), [], SHAPE, index * 33, decision)
+        outer_left, shared, old_outer = lanes_at(170)[:3]
+
+        for stamp in range(198, 727, 33):
+            paint = Boundary(
+                1, np.array(shared), 165, stamp, "paint", paint_hits=24, flow_hits=12
+            )
+            result = recovery.update(
+                [outer_left, old_outer], [], SHAPE, stamp, decision, optical=[paint]
+            )
+            self.assertIsNone(result)
+
+        events = [
+            result.decision.event
+            for stamp in range(759, 1288, 33)
+            if (result := recovery.update(
+                [outer_left, shared, old_outer], [], SHAPE, stamp, decision
+            )) is not None
+        ]
+        self.assertEqual(events, [
+            {"direction": "left", "transition_ms": 198, "confirmed_ms": 1287},
+        ])
+
     def test_temporal_path_acquires_at_supported_frame_intervals(self):
         lanes = [[[x, y] for y in range(400, 721, 20)] for x in (490, 790)]
         for interval in (33, 100, 200, 201):

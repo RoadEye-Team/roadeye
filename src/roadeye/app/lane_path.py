@@ -1,6 +1,6 @@
 """3번 경로 인식 모듈(`roadeye.lane`)을 통합의 `PathProvider`로 감싼다.
 
-영상은 프레임 순서대로 `VideoPathEstimator.update`를 호출해 차로 변경까지 추적하고,
+영상은 `IntegratedVideoPathEstimator`로 경로를 안정화하고 차로 변경까지 추적하고,
 이미지는 `PathEstimator.estimate_path`로 한 장씩 계산한다. 반환값 `PathResult`는
 원본 픽셀 좌표이며 0.5차로 여유도 경로 모듈이 넣으므로 그대로 판정에 쓴다.
 
@@ -42,6 +42,7 @@ class LanePath:
     def __init__(self, config_path: Path, *, device: str | None = None):
         config_module = _import_lane("config")
         estimator_module = _import_lane("estimator")
+        integrated_module = _import_lane("integrated")
         config = config_module.load_config(config_path)
         if device is not None:
             if device not in LANE_DEVICES:
@@ -49,7 +50,7 @@ class LanePath:
             config = dataclasses.replace(config, device=device)
         self.config = config
         self._estimators = estimator_module
-        self._video = estimator_module.VideoPathEstimator(config)
+        self._video = integrated_module.IntegratedVideoPathEstimator(config)
         self._image = None
         self._is_video = True
 

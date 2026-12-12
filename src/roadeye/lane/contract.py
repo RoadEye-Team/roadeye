@@ -5,6 +5,7 @@ from typing import Literal, NotRequired, TypedDict
 Polyline = list[list[float]]
 Direction = Literal["left", "right"]
 LaneChangeState = Literal["keep", "approaching", "changing", "settling", "unknown"]
+PathObservation = Literal["observed", "held", "unavailable"]
 PathFailure = Literal[
     "no_lane_detected",
     "no_valid_boundary_pair",
@@ -31,6 +32,12 @@ class LaneChange(TypedDict):
     direction: Direction | None
     source: Literal["video"]
     event: NotRequired[LaneChangeEvent]
+    recent_event: NotRequired[LaneChangeEvent]
+
+
+class PathTransition(TypedDict):
+    direction: Literal["left", "right", "reacquire"]
+    progress: float
 
 
 class PathResult(TypedDict):
@@ -40,5 +47,6 @@ class PathResult(TypedDict):
     ego_lane: EgoLane | None
     path_polygon: Polyline | None
     lane_change: NotRequired[LaneChange]
-    observation: NotRequired[Literal["observed", "held", "unavailable"]]
+    observation: NotRequired[PathObservation]
     observation_age_ms: NotRequired[int | None]
+    path_transition: NotRequired[PathTransition]

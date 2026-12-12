@@ -19,6 +19,8 @@ PATH_FILL = (0, 160, 0)
 # 차선을 못 찾아 대신 쓴 기본 사다리꼴. 실제 경로와 구분되게 채우지 않고 선만 그린다.
 FALLBACK_LINE = (0, 220, 220)
 LANE_COLOR = (255, 160, 0)  # 검출 차선, 파랑 계열 (경로 모듈 미리보기와 같은 계열)
+LANE_CHANGE_LINE = (0, 150, 255)
+LANE_CHANGE_BANNER = (0, 85, 175)
 PATH_ALPHA = 0.25
 
 
@@ -38,6 +40,13 @@ def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
         cv2.fillPoly(overlay, [points], PATH_FILL)
         cv2.addWeighted(overlay, PATH_ALPHA, canvas, 1 - PATH_ALPHA, 0, dst=canvas)
         cv2.polylines(canvas, [points], True, PATH_FILL, 2, cv2.LINE_AA)
+        transition = path.get("path_transition")
+        if (
+            transition
+            and transition["direction"] in ("left", "right")
+            and path.get("ego_lane")
+        ):
+            _draw_transition_center(canvas, path["ego_lane"])
     fallback = path.get("fallback_polygon")
     if fallback:
         points = np.round(np.asarray(fallback, dtype=np.float64)).astype(np.int32)
@@ -59,7 +68,41 @@ def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
 
     status = _status_text(record)
     _label(canvas, status, (8, int(32 * scale) + 8), (40, 40, 40), scale)
+    change_text = _lane_change_text(path)
+    if change_text is not None:
+        _label(canvas, change_text, (8, int(64 * scale) + 8), LANE_CHANGE_BANNER, scale)
     return canvas
+
+
+def _draw_transition_center(canvas, lane):
+    # The two interpolated boundaries share the same sample heights.
+    center = (np.asarray(lane["left"]) + np.asarray(lane["right"])) / 2
+    first, last = center[0, 1], center[-1, 1]
+    pixels = max(12, round(canvas.shape[0] * 0.022))
+    rows = np.arange(first, last, pixels)
+    for start in rows[::2]:
+        segment = np.linspace(start, min(start + pixels, last), 4)
+        columns = np.interp(segment, center[:, 1], center[:, 0])
+        points = np.rint(np.column_stack((columns, segment))).astype(np.int32)
+        cv2.polylines(canvas, [points], False, LANE_CHANGE_LINE, 2, cv2.LINE_AA)
+
+
+def _lane_change_text(path: dict) -> str | None:
+    change = path.get("lane_change") or {}
+    state, direction = change.get("state"), change.get("direction")
+    event = change.get("event")
+    if event is None and direction in ("left", "right"):
+        if state == "approaching":
+            return f"APPROACHING {direction.upper()} BOUNDARY"
+        if state in ("changing", "settling"):
+            return f"LANE CHANGE {direction.upper()} IN PROGRESS"
+    event = event or change.get("recent_event")
+    if event:
+        return f"LANE CHANGE {event['direction'].upper()} CONFIRMED"
+    transition = path.get("path_transition")
+    if transition and transition["direction"] in ("left", "right"):
+        return f"PATH SHIFTING {transition['direction'].upper()}"
+    return None
 
 
 # TTC가 없어도 화면에 표시하지 않는 사유. 측정이 실패한 것이 아니라 계산할 대상이나

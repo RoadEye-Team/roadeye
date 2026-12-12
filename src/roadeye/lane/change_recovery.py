@@ -1,7 +1,9 @@
 """Use weak detections and reconnect observed boundaries across a lane change."""
 
 from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -10,6 +12,9 @@ from .contract import Direction, EgoLane, LaneChangeEvent, Polyline
 from .geometry import align_lane, reference_lane_offset, select_ego_lane
 from .temporal import TrackingResult, fit_observations
 from .tracker import LaneChangeDecision, LaneChangeTracker
+
+if TYPE_CHECKING:
+    from .optical import Boundary
 
 WEAK_MAX_AGE_MS = 240
 RELINK_GAP_MS = 650
@@ -100,6 +105,7 @@ class _Crossing:
     first_post_ms: int | None = None
     last_target_ms: int | None = None
     measured_settle_ms: int = 0
+    optical_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -144,9 +150,29 @@ class _GapRecovery:
         elapsed = stamp - sample.ms
         if elapsed > RELINK_GAP_MS:
             return None
+        return _closest(sample.curve, curves, shape, self._relink_gate(elapsed, shape[1]))
+
+    def _relink_gate(self, elapsed: int, width: int) -> float:
         # The gate grows with the time since the last actual image measurement.
-        gate = min(self.source_width * 0.38, shape[1] * (0.026 + 0.00011 * elapsed))
-        return _closest(sample.curve, curves, shape, gate)
+        return min(self.source_width * 0.38, width * (0.026 + 0.00011 * elapsed))
+
+    def _optical_edge(
+        self, candidate: _Crossing, combined: list[Polyline],
+        optical: Sequence["Boundary"], shape: tuple[int, int], stamp: int,
+    ) -> Polyline | None:
+        gate = self._relink_gate(stamp - candidate.shared.ms, shape[1])
+        if any(_curve_distance(candidate.shared.curve, line, shape[0]) <= gate for line in combined):
+            return None
+        candidates = [
+            (track, track.curve.tolist()) for track in optical
+            if track.source == "paint" and track.observed_ms == stamp
+            and track.flow_hits > 0 and stamp - track.model_ms <= RELINK_GAP_MS
+            and (candidate.optical_id is None or track.identity == candidate.optical_id)
+        ]
+        edge = _closest(candidate.shared.curve, [line for _, line in candidates], shape, gate)
+        if edge is not None:
+            candidate.optical_id = next(track.identity for track, line in candidates if line is edge)
+        return edge
 
     def _arm(
         self, strong: list[Polyline], combined: list[Polyline],
@@ -202,9 +228,16 @@ class _GapRecovery:
         self, candidate: _Crossing, shared: Polyline, strong: list[Polyline],
         shape: tuple[int, int],
     ) -> EgoLane | None:
-        # Only the shared marking may be a weak candidate. The outer boundary
-        # must be a current standard measurement.
-        target = select_ego_lane([*strong, shared], shape, self.config)
+        if candidate.optical_id is not None:
+            # After an optical gap, both target boundaries must return in the model.
+            measured = _closest(shared, strong, shape, shape[1] * 0.022)
+            if measured is None:
+                return None
+            shared = measured
+            target = select_ego_lane(strong, shape, self.config)
+        else:
+            # The outer boundary must have a current standard measurement.
+            target = select_ego_lane([*strong, shared], shape, self.config)
         if target is None:
             return None
         shared_side = "right" if candidate.direction == "left" else "left"
@@ -221,7 +254,7 @@ class _GapRecovery:
 
     def update(
         self, strong: list[Polyline], weak: list[Polyline], shape: tuple[int, int],
-        stamp: int, decision: LaneChangeDecision,
+        stamp: int, decision: LaneChangeDecision, *, optical: Sequence["Boundary"] = (),
     ) -> _Confirmation | None:
         previous_frame_ms = self._last_frame_ms
         self._last_frame_ms = stamp
@@ -238,6 +271,8 @@ class _GapRecovery:
             self.candidate = None
             return None
         edge = self._relink(candidate.shared, combined, shape, stamp)
+        if edge is None and optical:
+            edge = self._optical_edge(candidate, combined, optical, shape, stamp)
         if edge is None:
             return None
         candidate.shared = _BoundarySample(edge, stamp)
@@ -299,6 +334,10 @@ class TemporalLaneChange:
     def reset(self) -> None:
         self._weak = _WeakMeasurements()
         self._recovery = _GapRecovery(self._config)
+        self._optical: Sequence["Boundary"] = ()
+
+    def set_optical(self, tracks: Sequence["Boundary"]) -> None:
+        self._optical = tracks
 
     def update(
         self, tracked: TrackingResult, candidates: list[Polyline],
@@ -311,7 +350,10 @@ class TemporalLaneChange:
             [*tracked.path["lanes"], *weak], shape, frame_index=frame_index,
             timestamp_ms=timestamp_ms, measured=tuple([*strong, *weak]),
         )
-        recovered = self._recovery.update(strong, weak, shape, timestamp_ms, decision)
+        optical, self._optical = self._optical, ()
+        recovered = self._recovery.update(
+            strong, weak, shape, timestamp_ms, decision, optical=optical,
+        )
         if recovered is not None:
             self._tracker.reset()
             decision = recovered.decision
