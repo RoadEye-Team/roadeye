@@ -5,28 +5,36 @@ import torch
 from torchvision.ops import batched_nms
 
 
+def _class_iou(a, b):
+    lo = np.maximum(a[:, None, :2], b[None, :, :2])
+    hi = np.minimum(a[:, None, 2:4], b[None, :, 2:4])
+    inter = np.maximum(0, hi - lo).prod(axis=2)
+    areas_a = (a[:, 2:4] - a[:, :2]).prod(axis=1)
+    areas_b = (b[:, 2:4] - b[:, :2]).prod(axis=1)
+    iou = inter / np.maximum(areas_a[:, None] + areas_b[None, :] - inter, 1.0e-6)
+    iou *= a[:, None, 5] == b[None, :, 5]
+    return iou
+
+
+def _pairs(a, b):
+    iou = _class_iou(a, b)
+    partner = iou.argmax(axis=1)
+    indices = np.arange(len(a))
+    pairs = indices[
+        (iou[indices, partner] >= 0.5) & (iou.argmax(axis=0)[partner] == indices)
+    ]
+    return pairs, partner[pairs]
+
+
 def combine(first, second, mix):
-    """Inputs and outputs are rows of x1, y1, x2, y2, confidence and project class ID."""
+    """Fuse mutual nearest neighbors. Keep unmatched proposals for class selection."""
     a = np.asarray(first, dtype=np.float32).reshape(-1, 6).copy()
     b = np.asarray(second, dtype=np.float32).reshape(-1, 6).copy()
     weights = np.asarray(mix, dtype=np.float32)
     if len(b):
         b[:, 4] *= weights[b[:, 5].astype(int)]
     if len(a) and len(b):
-        lo = np.maximum(a[:, None, :2], b[None, :, :2])
-        hi = np.minimum(a[:, None, 2:4], b[None, :, 2:4])
-        inter = np.maximum(0, hi - lo).prod(axis=2)
-        areas_a = (a[:, 2:4] - a[:, :2]).prod(axis=1)
-        areas_b = (b[:, 2:4] - b[:, :2]).prod(axis=1)
-        iou = inter / np.maximum(areas_a[:, None] + areas_b[None, :] - inter, 1.0e-6)
-        iou *= a[:, None, 5] == b[None, :, 5]
-        # Fuse mutual nearest neighbors only. Unmatched boxes remain available.
-        partner = iou.argmax(axis=1)
-        indices = np.arange(len(a))
-        pairs = indices[
-            (iou[indices, partner] >= 0.5) & (iou.argmax(axis=0)[partner] == indices)
-        ]
-        j = partner[pairs]
+        pairs, j = _pairs(a, b)
         left = a[pairs, 4].copy()
         right = b[j, 4].copy()
         a[pairs, :4] = (a[pairs, :4] * left[:, None] + b[j, :4] * right[:, None]) / (
@@ -49,19 +57,23 @@ def combine(first, second, mix):
 
 
 def scaled(first, detail, large, mix, width, height, boundary=48):
-    small_predictions = combine(first, detail, mix)
-    large_predictions = combine(first, large, mix)
-    ratio = 640 / max(width, height)
-    data = np.concatenate(
-        [
-            small_predictions[
-                (small_predictions[:, 3] - small_predictions[:, 1]) * ratio < boundary
-            ],
-            large_predictions[
-                (large_predictions[:, 3] - large_predictions[:, 1]) * ratio >= boundary
-            ],
-        ]
-    )
+    def small(boxes):
+        return (boxes[:, 3] - boxes[:, 1]) * (640 / max(width, height)) < boundary
+
+    detail_boxes = combine(first, detail, mix)
+    large_boxes = combine(first, large, mix)
+    use_detail, use_large = small(detail_boxes), ~small(large_boxes)
+    data = np.concatenate([detail_boxes[use_detail], large_boxes[use_large]])
+    if (~use_detail).any() and (~use_large).any():
+        # Both estimates can cross the boundary in the rejected direction.
+        # Recover only corroborated objects absent from the accepted proposals.
+        i, j = _pairs(detail_boxes, large_boxes)
+        missed = ~use_detail[i] & ~use_large[j]
+        d, g = detail_boxes[i[missed]], large_boxes[j[missed]]
+        recovered = np.where(d[:, 4:5] > g[:, 4:5], d, g)
+        if len(data) and len(recovered):
+            recovered = recovered[_class_iou(recovered, data).max(axis=1) < 0.5]
+        data = np.concatenate([data, recovered])
     if not len(data):
         return data
     ix = batched_nms(
