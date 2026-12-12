@@ -135,6 +135,8 @@ def _ttc_text(obj: dict) -> str:
     `TTC_SILENT_REASONS`는 표시하지 않는다.
     """
     if obj.get("ttc_s") is not None:
+        if obj.get("ttc_speed_source") == "image_expansion":
+            return f" TTC(img)~{obj['ttc_s']:.1f}s"
         approx = "~" if obj.get("ttc_speed_source") == "diagnostic" else " "
         return f" TTC{approx}{obj['ttc_s']:.1f}s"
     reason = obj.get("ttc_reason")

@@ -15,14 +15,16 @@
 광축 깊이 같은 실제 영상 입력에는 진단용 `diagnostic_closing_speed_mps`만 준다.
 `use_diagnostic_speed`를 켜면 경고용이 없을 때 진단용으로 계산하고 `speed_source`에
 `diagnostic`을 남겨 추정값임을 구분한다.
+연속성 옵션의 영상 팽창 추정은 image_expansion으로 기록하며 위험 등급은 비워 둔다.
 """
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Literal
 
 from .risk_stub import RiskLevel
 
-SpeedSource = Literal["warning", "diagnostic"]
+SpeedSource = Literal["warning", "diagnostic", "image_expansion"]
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ def assess_ttc(
     distance_m: float | None,
     closing_speed_mps: float | None,
     diagnostic_closing_speed_mps: float | None = None,
+    image_ttc_s: float | None = None,
     unavailable_reason: str | None = None,
     config: TtcConfig = TtcConfig(),
 ) -> TtcResult:
@@ -67,6 +70,16 @@ def assess_ttc(
     speed, source = closing_speed_mps, "warning"
     if speed is None and config.use_diagnostic_speed:
         speed, source = diagnostic_closing_speed_mps, "diagnostic"
+    if (
+        speed is None
+        and config.use_diagnostic_speed
+        and config.diagnostic_continuity
+        and image_ttc_s is not None
+        and isfinite(image_ttc_s)
+        and image_ttc_s > 0
+    ):
+        # Apparent expansion gives no metric distance or validated collision warning.
+        return TtcResult(image_ttc_s, None, None, "image_expansion", distance_m, None)
     if speed is None:
         return TtcResult(
             None, None, unavailable_reason or "no_speed", None, distance_m, None

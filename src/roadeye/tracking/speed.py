@@ -12,7 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .association import decimal_gap
-from .continuity import reuse_reason
+from .continuity import image_expansion, reuse_reason
 from .contract import BUMPER_RANGE, FrameContext, TrackedFrame, number
 from .motion import trajectory_status
 
@@ -205,6 +205,7 @@ class _SpeedState:
     capture: list
     image: NDArray[np.uint8] | None = None
     last_match_ms: dict = field(default_factory=dict)
+    scale_steps: dict = field(default_factory=dict)
 
 
 class SegmentSpeed:
@@ -266,6 +267,7 @@ class SegmentSpeed:
             ):
                 previous = {r["track_id"]: r for r in prior.capture}
             last_matches = {}
+            scale_steps = {}
             windows, capture = {}, []
             for row in joined:
                 tid = row["track_id"]
@@ -294,12 +296,34 @@ class SegmentSpeed:
                         evidence = "speed_rejected"
                 if source_image is not None:
                     result["diagnostic_history"] = evidence
+                    if previous and result["speed_status"] in (
+                        "warming_up",
+                        "missing_range",
+                    ):
+                        steps, estimate = image_expansion(
+                            row,
+                            previous.get(tid),
+                            result["speed_status"],
+                            prior.scale_steps.get(tid, ()),
+                            prior.image,
+                            source_image,
+                        )
+                        if steps:
+                            scale_steps[tid] = steps
+                        if estimate is not None:
+                            result["image_expansion"] = estimate
                 if history:
                     windows[tid] = (row["range_provenance"], history)
                 capture.append({**row, **result})
             result = self._project_rows(capture, context.timestamp_ms)
             self._state = _SpeedState(
-                context, windows, joined, capture, source_image, last_matches
+                context,
+                windows,
+                joined,
+                capture,
+                source_image,
+                last_matches,
+                scale_steps,
             )
             return result
 
@@ -342,4 +366,8 @@ class SegmentSpeed:
             return self._project_rows(self._state.capture, display_ms)
 
     def _project_rows(self, rows, display_ms):
-        return [deepcopy(_project(row, self._profile, display_ms)) for row in rows]
+        result = [deepcopy(_project(row, self._profile, display_ms)) for row in rows]
+        for row in result:
+            if row["timestamp_ms"] != display_ms:
+                row.pop("image_expansion", None)
+        return result

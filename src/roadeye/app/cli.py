@@ -164,7 +164,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument(
         "--ttc-diagnostic-continuity",
         action="store_true",
-        help="광축 거리 이력의 폭 변화를 영상으로 검증 (--ttc-diagnostic과 함께 쓰면 TTC 표시)",
+        help="차량 폭 변화 검증 및 보행자·이륜 객체의 영상 팽창 TTC 추정 (--ttc-diagnostic과 함께 표시)",
     )
     parser.add_argument(
         "--no-cases",

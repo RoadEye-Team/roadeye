@@ -329,6 +329,7 @@ class Role2Tracking:
             distance_m=distance_m,
             closing_speed_mps=row.get("closing_speed_mps"),
             diagnostic_closing_speed_mps=row.get("diagnostic_closing_speed_mps"),
+            image_ttc_s=(row.get("image_expansion") or {}).get("ttc_s"),
             unavailable_reason=reason or row.get("speed_status"),
             config=self.ttc,
         )
@@ -337,6 +338,11 @@ class Role2Tracking:
             **(
                 {
                     "diagnostic_history": row.get("diagnostic_history"),
+                    **(
+                        {"image_expansion": row["image_expansion"]}
+                        if "image_expansion" in row
+                        else {}
+                    ),
                     "association": row["association"],
                     "association_reasons": row["reasons"],
                 }
