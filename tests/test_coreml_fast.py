@@ -116,6 +116,36 @@ class FastProfileTest(unittest.TestCase):
                     detector._load_optional_base_576(root)
                 self.assertFalse(detector.models)
 
+    def test_failed_optional_warmup_releases_only_the_extra_model(self):
+        detector = CoreMLDetector.__new__(CoreMLDetector)
+        detector.pool = ThreadPoolExecutor(max_workers=1)
+        self.addCleanup(detector.pool.shutdown)
+        key = ("coco26m_960", 576, 960)
+        required = ("coco26m_960", 544, 960)
+        base, extra = Mock(), Mock()
+        detector.models = {required: base}
+        detector._component = Mock(side_effect=RuntimeError("warmup failed"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "coco26m_960-576.mlpackage").mkdir()
+            with (
+                patch.object(
+                    detector,
+                    "_load_base_576",
+                    side_effect=lambda *_: detector.models.update({key: extra}),
+                ),
+                self.assertLogs("roadeye.detection.coreml", level="WARNING"),
+            ):
+                detector._load_optional_base_576(root)
+        self.assertEqual(detector.models, {required: base})
+        extra.close.assert_called_once_with()
+        base.close.assert_not_called()
+        self.assertEqual(detector._component.call_args.args[1].shape, (1, 3, 576, 960))
+        # A required model's warmup failure must still stop initialization.
+        detector.models = {key: base}
+        with self.assertRaisesRegex(RuntimeError, "warmup failed"):
+            detector._warm_models()
+
     def test_fast_576_is_required_when_declared_and_takes_precedence(self):
         detector = CoreMLDetector.__new__(CoreMLDetector)
         detector.fast_recall = True

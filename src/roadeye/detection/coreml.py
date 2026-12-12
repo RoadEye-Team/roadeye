@@ -156,8 +156,8 @@ class CoreMLDetector:
                 if fast_recall:
                     recall_assets = assets / "night-recall-1280-fast"
                 self._load_night_recall(config.parent, recall_assets)
-            self._load_optional_base_576(assets)
             self._warm_models()
+            self._load_optional_base_576(assets)
         except BaseException:
             self.close()
             raise
@@ -165,12 +165,17 @@ class CoreMLDetector:
     def _load_optional_base_576(self, assets):
         # The fast bundle owns its 576 model. Only older installs need this
         # separate extension, and the normal shape fallback works without it.
-        if ("coco26m_960", 576, 960) in self.models:
+        key = ("coco26m_960", 576, 960)
+        if key in self.models:
             return
         try:
             if (assets / "coco26m_960-576.mlpackage").exists():
                 self._load_base_576(assets, COCO_576_HASHES)
+                self._warm_model(*key)
         except (OSError, ValueError, RuntimeError) as error:
+            if key in self.models:
+                self.models[key].close()
+                del self.models[key]
             log.warning("Skipping optional 576x960 Core ML package: %s", error)
 
     def _load_base_576(self, assets, hashes):
@@ -229,9 +234,12 @@ class CoreMLDetector:
 
     def _warm_models(self):
         # Run each exact input shape before the camera starts delivering frames.
-        for name, height, width in self.models:
-            tensor = np.zeros((1, 3, height, width), dtype=np.float32)
-            self.pool.submit(self._component, name, tensor, (height, width, 3)).result()
+        for key in self.models:
+            self._warm_model(*key)
+
+    def _warm_model(self, name, height, width):
+        tensor = np.zeros((1, 3, height, width), dtype=np.float32)
+        self.pool.submit(self._component, name, tensor, (height, width, 3)).result()
 
     def _dispatch(self, name, original, *, expected_conf=0.001):
         def detect(frame, *, conf=None):
