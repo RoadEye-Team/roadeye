@@ -7,6 +7,7 @@ import itertools
 import json
 import tarfile
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -456,7 +457,7 @@ def write_shard(
 
 def select_samples(
     source: Path, pool: ThreadPoolExecutor, limit: int | None = None,
-    *, compact: bool = False,
+    *, compact: bool = False, check_stop: Callable[[], None] | None = None,
 ) -> tuple[dict, dict, list]:
     """Convert and select the same training and validation frames for both loaders."""
     report, selected, exclusions = {}, {}, []
@@ -479,6 +480,8 @@ def select_samples(
             entries = sorted(entries, key=lambda e: stable_key(e[1]["image"]["sha256"]))[:limit]
         seen, conflicts, skipped = {}, set(), Counter()
         for start in range(0, len(entries), 256):
+            if check_stop is not None:
+                check_stop()
             if compact and start % 8192 == 0:
                 print(f"{split}: checking labels {start:,}/{len(entries):,}", flush=True)
             for item, error in pool.map(checked, entries[start:start+256]):
