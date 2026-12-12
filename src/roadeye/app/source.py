@@ -1,17 +1,18 @@
-"""이미지·영상·폴더 입력을 원본 BGR 프레임과 프레임 식별 정보로 읽는다.
+"""이미지·영상·폴더·카메라 입력을 BGR 프레임과 프레임 식별 정보로 읽는다.
 
 식별 정보는 contract.md의 통합 프레임 규격을 따른다.
-- `video_id`: 입력 파일명(확장자 포함)
-- `frame_index`: 원본 첫 프레임이 0
-- `timestamp_ms`: OpenCV `CAP_PROP_POS_MSEC`(디코더 시각)에서 첫 프레임 값을 뺀 값.
+- `video_id`: 입력 파일명(확장자 포함) 또는 `camera:<장치번호>`
+- `frame_index`: 첫 프레임이 0
+- `timestamp_ms`: 영상은 OpenCV `CAP_PROP_POS_MSEC`에서 첫 프레임 값을 뺀 값.
   얻지 못했거나 지금까지 기록한 가장 늦은 시각보다 진행하지 않으면 None. 이미지는 None.
-  기록되는 시각은 항상 증가한다(위험도 계산이 시간 역행을 다루지 않도록).
+  카메라는 첫 수신 기준의 단조 시계 상대 시각을 쓴다.
 """
 
 import math
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from time import monotonic_ns
 from typing import Literal, TypedDict
 
 import cv2
@@ -21,6 +22,8 @@ from numpy.typing import NDArray
 VIDEO_SUFFIXES = frozenset({".mp4", ".avi", ".mov", ".mkv"})
 IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".bmp"})
 TIME_SOURCE = "opencv CAP_PROP_POS_MSEC, origin = first decoded frame"
+CAMERA_FPS = 15
+CAMERA_TIME_SOURCE = "monotonic clock at frame receipt, origin = first camera frame"
 
 EndReason = Literal["end_of_stream", "end_unverified", "read_stopped", "open_failed"]
 
@@ -128,6 +131,37 @@ def read_video(
                     video_id=path.name,
                     frame_index=frame_index,
                     timestamp_ms=timestamp_ms,
+                ),
+                frame,
+            )
+            frame_index += 1
+    finally:
+        capture.release()
+
+
+def read_camera(index: int) -> Iterator[tuple[FrameIdentity, NDArray[np.uint8]]]:
+    """AVFoundation 라이브 입력에서 필요한 시점에 새 프레임을 읽는다."""
+    capture = cv2.VideoCapture(index, cv2.CAP_AVFOUNDATION)
+    try:
+        if not capture.isOpened():
+            raise OSError(
+                f"cannot open camera {index} via AVFoundation; "
+                "check the device index, connection and macOS camera permission"
+            )
+        origin_ns = None
+        frame_index = 0
+        while True:
+            ok, frame = capture.read()
+            if not ok or frame is None:
+                raise OSError(f"camera {index} stopped delivering frames")
+            now_ns = monotonic_ns()
+            if origin_ns is None:
+                origin_ns = now_ns
+            yield (
+                FrameIdentity(
+                    video_id=f"camera:{index}",
+                    frame_index=frame_index,
+                    timestamp_ms=(now_ns - origin_ns) / 1_000_000,
                 ),
                 frame,
             )
