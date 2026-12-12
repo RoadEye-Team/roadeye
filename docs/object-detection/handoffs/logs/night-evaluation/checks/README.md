@@ -1,0 +1,76 @@
+# CSV에서 표의 수치 다시 계산하기
+
+[개발 기록](../README.md)
+
+저장소 루트에서 Python 3.11 이상으로 아래 명령을 실행한다. 저장된 CSV만으로 학습 이미지 수와 정오탐 집계를 다시 계산하고, 앞차가 17번 프레임에서 경로에 들어왔는지 확인할 수 있다. 속도 비교에 사용한 두 실행의 입력 박스 수도 프레임별로 대조한다.
+
+```sh
+python3 - <<'PY'
+import csv
+from pathlib import Path
+from statistics import mean
+
+base = Path("docs/object-detection/handoffs/logs/night-evaluation")
+
+def read(name):
+    with (base / name).open(encoding="utf-8-sig", newline="") as stream:
+        return list(csv.DictReader(stream))
+
+def totals(rows, keys):
+    return tuple(sum(int(row[k]) for row in rows) for k in keys.split())
+
+sources = read("training/sources.csv")
+epochs = read("training/epochs.csv")
+for run in read("training/settings.csv"):
+    name = run["stage"]
+    dataset = "v15_full" if name in ("v15", "full") else name
+    selected = [r for r in sources if r["stage"] == dataset]
+    assert totals(selected, "images") == (int(run["images"]),)
+    assert sum(r["stage"] == name for r in epochs) == int(run["epochs"])
+assert totals(read("training/crops.csv"), "predictions gt_crops skipped") == (3537, 674, 323)
+
+scores = read("scores/verification.csv")
+for name, expected in [("최종 모델", (801,509,5005)), ("최종 모델 + 검증기", (801,479,1937))]:
+    rows = [r for r in scores if r["모델"] == name and r["평가셋"] in ("고정 야간","외부 야간")
+            and r["구분"] in ("보행자","이륜차","자전거")]
+    assert len(rows) == 6 and totals(rows, "GT TP FP") == expected
+    gt, tp, fp = expected
+    print(name, "합산 F1", round(200*tp/(gt+tp+fp), 2))
+
+screen = read("cases/approach-screen.csv")
+depth = read("cases/approach-depth.csv")
+assert len(screen) == len(depth) == 86
+for j, (s, d) in enumerate(zip(screen, depth, strict=True)):
+    assert int(s["frame"]) == int(d["frame"]) == j
+    assert s["track_id"] == d["track_id"] == "4"
+    assert min(float(s["iou"]), float(d["iou"])) >= 0.5
+    x, y = float(s["foot_x"]), float(s["foot_y"])
+    half_width = 49.68 + (y-233.12)*198.72/142.88
+    inside = 233.12 <= y <= 376 and abs(x-621) <= half_width
+    assert inside == (s["display"] == "in_path") == (j >= 17)
+    assert not s["risk"] and bool(s["ttc_s"]) == inside
+
+for key in ("m","mps"):
+    errors = [abs(float(r["C_"+key])-float(r["A_"+key])) for r in depth if r["C_"+key]]
+    print(key, len(errors), "MAE", round(mean(errors), 4))
+
+for row in read("cases/videos.csv"):
+    assert sum(int(row[k]) for k in ("observed","held","fallback")) == int(row["frames"])
+assert totals(read("cases/rounding.csv"), "added rounded_zero zero_inside zero_ttc zero_warning") == (2565,1120,277,11,0)
+raw, verified = [read(f"speed/{mode}-frames.csv") for mode in ("raw","verified")]
+assert len(raw) == len(verified) == 691
+for a, b in zip(raw, verified, strict=True):
+    assert all(a[k] == b[k] for k in ("video","frame","input"))
+    assert int(b["input"]) == int(b["kept"]) + int(b["rejected"])
+assert totals(verified, "input kept rejected") == (4676,1947,2729)
+print("OK")
+PY
+```
+
+합산 F1은 16.12와 29.78, C와 A의 평균 절대 오차는 86개 깊이에서 2.4619 m, 81개 속도에서 0.3672 m/s다. 검산은 CSV에 남은 반올림 자릿수를 사용한다.
+
+## 원본 자료가 있을 때
+
+- 학습은 [초기 학습 명령](../../../issue-18.md), [확대 모델 설정](../training/settings.csv), [학습 단계별 설명](../training.md)을 참고한다. settings의 해시는 원본 results.csv 바이트 기준이다. epochs.csv는 단계를 표시해 합친 파일이다. 원본 학습 자료와 저장 특징은 별도로 관리한다.
+- KITTI 0011의 왼쪽 카메라 150~235번을 10 FPS로 사용했다. 화면 실험과 깊이 실험의 설정은 [추적 사례](../tracking.md)에 구분해 기록했다. 화면 좌표는 두 실험에서 약간 다를 수 있다. cases 폴더의 CSV에서 숫자 칸이 비어 있으면 해당 프레임에 계산값이 없었다는 뜻이다.
+- [처리량 재측정](../benchmark.md)은 실제 앱 경로에서 원본과 검증 후의 후보를 대조하는 방법이다. night_4와 night_5의 전체 박스 수를 합치면 검증 전 4,676개, 검증 후 1,947개다. 검증기가 제외한 2,729개를 모두 오탐으로 셀 수는 없다. 두 영상의 모든 물체에 정답 라벨이 달려 있지 않기 때문이다.

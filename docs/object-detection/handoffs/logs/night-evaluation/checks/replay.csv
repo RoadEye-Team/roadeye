@@ -1,0 +1,17 @@
+before,after,input,frames,accepted,rejected,changed
+ad9d5b1,fd7d145,night_1.mp4,1418,21612,15316,0
+ad9d5b1,fd7d145,night_2.mp4,1244,5939,5645,0
+ad9d5b1,fd7d145,night_3.mp4,2588,9342,8205,0
+ad9d5b1,fd7d145,night_4.mp4,398,650,1303,0
+ad9d5b1,fd7d145,night_5.mp4,293,1297,1426,0
+ad9d5b1,fd7d145,night_6.mp4,1300,4376,3618,0
+ad9d5b1,fd7d145,test,160,791,665,0
+ad9d5b1,fd7d145,external,342,3200,2433,0
+fd7d145,89c3d2b,night_1.mp4,1418,21612,15316,0
+fd7d145,89c3d2b,night_2.mp4,1244,5939,5645,0
+fd7d145,89c3d2b,night_3.mp4,2588,9342,8205,0
+fd7d145,89c3d2b,night_4.mp4,398,650,1303,0
+fd7d145,89c3d2b,night_5.mp4,293,1297,1426,0
+fd7d145,89c3d2b,night_6.mp4,1300,4376,3618,0
+fd7d145,89c3d2b,test,160,791,665,0
+fd7d145,89c3d2b,external,342,3200,2433,0

@@ -1,0 +1,11 @@
+in_path,distance_m,closing_mps,expansion_s,method,ttc_s,risk,reason,display
+False,1,1,,,,,not_in_path,out_of_path
+,1,1,,,,,not_in_path,path_unknown
+True,,,,,,,no_speed,in_path
+True,10,0,,,,,not_closing,in_path
+True,10,-1,,,,,not_closing,in_path
+True,10,5,,,2.0,,,in_path
+True,13,10,,,1.3,caution,,caution
+True,12,10,,,1.2,high,,danger
+True,,,0.4,box_expansion,0.4,,,in_path
+True,,,1.0,image_expansion,1.0,,,in_path
