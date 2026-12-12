@@ -9,7 +9,7 @@ from .contract import LaneChangeEvent, PathResult, Polyline
 from .estimator import VideoPathEstimator
 from .geometry import build_path_polygon
 from .optical import OpticalBoundaries
-from .stabilization import EDGE_HOLD_MS
+from .stabilization import MAX_CORRIDOR_GAP_MS
 from .temporal import TemporalLaneTracker
 
 LANE_CHANGE_BANNER_MS = 1800
@@ -84,7 +84,7 @@ class IntegratedVideoPathEstimator(VideoPathEstimator):
 
         elapsed = stamp - self._stamp if self._stamp is not None else 0
         self._stamp = stamp
-        if elapsed > EDGE_HOLD_MS:
+        if elapsed > MAX_CORRIDOR_GAP_MS:
             # Sparse video cannot support a continuous optical/animation path.
             # Keep a currently observed model path usable at those frame rates.
             self._corridor.reset()
@@ -102,7 +102,7 @@ class IntegratedVideoPathEstimator(VideoPathEstimator):
         result.update(
             lanes=stable.lanes, ego_lane=stable.lane, path_polygon=polygon,
             status="ok" if polygon else "unavailable",
-            reason=None if polygon else "no_valid_boundary_pair",
+            reason=None if polygon else (result["reason"] or "no_valid_boundary_pair"),
             observation=stable.observation if polygon else "unavailable",
             observation_age_ms=stable.observation_age_ms if polygon else None,
         )

@@ -54,8 +54,11 @@ class ContinuousCorridor(CorridorStabilizer):
         return super()._expired(stamp) and not self._anchored_extension(stamp)
 
     def _pending_ready(self, target, shape, stamp, minimum):
-        if target is None and self.pending is not None and self._last_candidate_ms is not None:
-            if stamp - self._last_candidate_ms <= PENDING_GAP_MS:
+        if self.pending is not None and self._last_candidate_ms is not None:
+            if stamp - self._last_candidate_ms > PENDING_GAP_MS:
+                self.pending = None
+                self._last_candidate_ms = None
+            elif target is None:
                 return False  # Carry the candidate but count observation frames only.
         if target is not None:
             self._last_candidate_ms = stamp
@@ -167,10 +170,14 @@ class ContinuousCorridor(CorridorStabilizer):
             if history and stamp - history[-1][0] > 100:
                 history.clear()
             return None
-        if (self._sparse_pair is not None and not self._same(self._sparse_pair, pair, shape)):
+        model_hits = sum(t.source == "model" for t in pair)
+        if history and (
+            not self._same(self._sparse_pair, pair, shape)
+            or (history[-1][1] == 2) != (model_hits == 2)
+        ):
             history.clear()
         self._sparse_pair = pair
-        history.append((stamp, sum(t.source == "model" for t in pair)))
+        history.append((stamp, model_hits))
         if len(history) >= 4 and stamp - history[0][0] >= 95 and sum(hits for _, hits in history) >= 2:
             return pair
         return None
@@ -204,21 +211,27 @@ class ContinuousCorridor(CorridorStabilizer):
                 recovered = True
                 candidate = assisted_history.pair
         if not recovered and sparse_pair is not None and self._expired(stamp):
-            lane = self._lane(sparse_pair, shape)
-            if lane is not None:
-                self._adopt(sparse_pair, lane, shape, stamp, "reacquire")
+            if all(t.source == "model" for t in sparse_pair):
+                lane = self._lane(sparse_pair, shape)
+                if lane is not None:
+                    self._adopt(sparse_pair, lane, shape, stamp, "reacquire")
+                    candidate = sparse_pair
+            elif self._resume_pair(sparse_pair, shape, stamp):
                 candidate = sparse_pair
 
         augmented = list(tracks)
+        recovered_paint = []
         if candidate is not None:
             for item in candidate:
-                matches = [t for t in augmented if eligible(t, stamp)
-                           and curve_distance(t.curve, item.curve, shape[0]) <= shape[1] * 0.028]
                 if item.source == "paint" and not eligible(item, stamp):
-                    # Only the verified same-corridor recovery can use this paint.
-                    # It remains in self.pair for display, outside the switch pool.
+                    # A verified recovery can follow this paint in the current frame.
+                    recovered_paint.append(item)
                     continue
-                if not matches:
+                if not any(
+                    t.source == item.source and eligible(t, stamp)
+                    and curve_distance(t.curve, item.curve, shape[0]) <= shape[1] * 0.028
+                    for t in augmented
+                ):
                     augmented.append(item)
 
-        return super().update(augmented, shape, stamp)
+        return super().update(augmented, shape, stamp, recovered_paint=recovered_paint)

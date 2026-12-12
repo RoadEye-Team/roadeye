@@ -149,21 +149,21 @@ class CorridorStabilizer:
         allowance = SINGLE_EDGE_HOLD_MS if anchored else EDGE_HOLD_MS
         return any(stamp - edge.observed_ms > allowance for edge in self.pair)
 
-    def _target_pair(self, usable, shape, stamp):
-        lane = select_ego_lane([track.curve.tolist() for track in usable], shape, self.config)
+    def _target_pair(self, models, shape, stamp):
+        lane = select_ego_lane([track.curve.tolist() for track in models], shape, self.config)
         if lane is None:
             return None, None
         h, w = shape
         matches = match_curves([np.asarray(lane[side]) for side in ("left", "right")],
-                               [t.curve for t in usable], h, w * 0.026)
+                               [t.curve for t in models], h, w * 0.026)
         if len(matches) != 2:
             return None, None
-        target = tuple(usable[matches[i]] for i in (0, 1))
+        target = tuple(models[matches[i]] for i in (0, 1))
         offset = reference_lane_offset(lane, shape, self.config)
         if offset is None or not 0.07 <= offset <= 0.93:
             return None, None
         if self.pair is None:
-            return (target, "acquire") if all(t.source == "model" for t in target) else (None, None)
+            return target, "acquire"
         if self._same(self.pair, target, shape):
             return None, None
 
@@ -171,17 +171,14 @@ class CorridorStabilizer:
         source = self._sample(source_lane, shape)
         actual = self._sample(lane, shape)
         if source and actual and 0.62 <= actual[1] / source[1] <= 1.50:
-            if (target[0].source == "model"
-                    and curve_distance(self.pair[0].curve, target[1].curve, h) < w * 0.035):
+            if curve_distance(self.pair[0].curve, target[1].curve, h) < w * 0.035:
                 return target, "left"
-            if (target[1].source == "model"
-                    and curve_distance(self.pair[1].curve, target[0].curve, h) < w * 0.035):
+            if curve_distance(self.pair[1].curve, target[0].curve, h) < w * 0.035:
                 return target, "right"
 
         old_pair_expired = self._expired(stamp)
         if (old_pair_expired or (self.outside_since is not None and stamp - self.outside_since >= 420)):
-            if all(t.source == "model" for t in target):
-                return target, "reacquire"
+            return target, "reacquire"
         return None, None
 
     def _adopt(self, target, lane, shape, stamp, direction):
@@ -207,14 +204,14 @@ class CorridorStabilizer:
         speed_limit = allowed / distance if distance else 1.0
         return min(speed_limit, 1.0 - exp(-elapsed / tau))
 
-    def update(self, tracks, shape, stamp) -> StabilizedGeometry:
+    def update(self, tracks, shape, stamp, *, recovered_paint=()) -> StabilizedGeometry:
         elapsed = stamp - self.last_stamp if self.last_stamp is not None else 0
         if self.last_stamp is not None and not 0 < elapsed <= MAX_CORRIDOR_GAP_MS:
             self.reset()
             elapsed = 0
         self.last_stamp = stamp
         usable = tuple(replace(t) for t in tracks if eligible(t, stamp))
-        self.pair = self._follow_pair(usable, shape, stamp)
+        self.pair = self._follow_pair((*recovered_paint, *usable), shape, stamp)
         physical = self._lane(self.pair, shape) if self.pair else None
         offset = reference_lane_offset(physical, shape, self.config) if physical else None
         if offset is None or -0.08 <= offset <= 1.08:
@@ -222,7 +219,8 @@ class CorridorStabilizer:
         elif self.outside_since is None:
             self.outside_since = stamp
 
-        target, direction = self._target_pair(usable, shape, stamp)
+        models = tuple(t for t in usable if t.source == "model" and t.observed_ms == stamp)
+        target, direction = self._target_pair(models, shape, stamp)
         transitioning = (
             self.transition is not None
             and stamp - self.transition.started_ms < self.transition.duration_ms
@@ -283,8 +281,14 @@ class CorridorStabilizer:
         transition = None
         if progress is not None and switch_direction in ("left", "right", "reacquire"):
             transition = {"direction": switch_direction, "progress": progress}
+        lane = None
+        if self.displayed is not None:
+            lane = EgoLane(
+                left=[point.copy() for point in self.displayed["left"]],
+                right=[point.copy() for point in self.displayed["right"]],
+            )
         return StabilizedGeometry(
-            lane=self.displayed,
+            lane=lane,
             lanes=[edge.curve.tolist() for edge in extras + displayed_tracks],
             observation=state,
             observation_age_ms=max(stamp - edge.observed_ms for edge in pair) if pair else None,
