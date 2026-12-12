@@ -1,0 +1,81 @@
+"""Build the fixed-shape FP32 auxiliary packages from the installed RoadEye weights."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import coremltools as ct
+import numpy as np
+import torch
+
+from roadeye.detection.config import load_config
+from roadeye.detection.model import load_model
+
+
+class Predictions(torch.nn.Module):
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    def forward(self, images):
+        result = self.model(images)
+        return result[0] if isinstance(result, (list, tuple)) else result
+
+
+def build(configs, destination):
+    if destination.exists():
+        raise FileExistsError(f"Output directory already exists: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    digests = {}
+    with TemporaryDirectory(dir=destination.parent) as tmp:
+        staging = Path(tmp) / "night-recall-1280"
+        staging.mkdir()
+        for name, config_name in (
+            ("coco", "candidate-coco26m_960.toml"),
+            ("quality", "candidate-quality1_768.toml"),
+        ):
+            config = load_config(configs / config_name, device="cpu")
+            for height in (736, 992):
+                model = load_model(config).model.eval().float().fuse(verbose=False)
+                network = Predictions(model).eval()
+                images = torch.zeros(1, 3, height, 1280)
+                with torch.no_grad():
+                    network(images)
+                    traced = torch.jit.trace(network, images, check_trace=False)
+                package = ct.convert(
+                    traced,
+                    convert_to="mlprogram",
+                    compute_precision=ct.precision.FLOAT32,
+                    inputs=[
+                        ct.TensorType(
+                            name="images", shape=images.shape, dtype=np.float32
+                        )
+                    ],
+                    outputs=[ct.TensorType(name="predictions", dtype=np.float32)],
+                    minimum_deployment_target=ct.target.macOS15,
+                    skip_model_load=True,
+                )
+                path = staging / f"{name}-{height}.mlpackage"
+                package.save(str(path))
+                for item in sorted(path.rglob("*")):
+                    if item.is_file():
+                        digests[str(item.relative_to(staging))] = hashlib.sha256(
+                            item.read_bytes()
+                        ).hexdigest()
+        (staging / "files.json").write_text(json.dumps(digests, indent=2) + "\n")
+        staging.rename(destination)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--configs", type=Path, default=Path("configs"))
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=Path("weights/coreml/compiled_models/night-recall-1280"),
+    )
+    args = parser.parse_args()
+    torch.set_num_threads(3)
+    build(args.configs, args.out)

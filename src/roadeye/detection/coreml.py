@@ -98,7 +98,7 @@ def load_bridge(path):
 class CoreMLDetector:
     """Preserves the six-model profile. Uncovered input shapes use its original implementation."""
 
-    def __init__(self, config, assets=None):
+    def __init__(self, config, assets=None, *, night_recall=False):
         config = Path(config).resolve()
         if platform.system() != "Darwin" or platform.machine() != "arm64":
             raise RuntimeError("This profile requires Apple Silicon macOS")
@@ -122,6 +122,7 @@ class CoreMLDetector:
         if config.name != "detection-candidate-night-v2.json":
             raise ValueError("Expected RoadEye phase 2 configuration")
         self.engine = load_detector(config, device="mps")
+        self.recall = None
         self.bridge = load_bridge(assets.parent / "coreml_bridge.dylib")
         self.components = self.engine.base.detectors | self.engine.models
         day_sources = {
@@ -157,10 +158,47 @@ class CoreMLDetector:
                         variant["units"],
                     )
                 detector.detect = self._dispatch(name, detector.detect)
+            if night_recall:
+                self._load_night_recall(config.parent, assets / "night-recall-1280")
             self._warm_models()
         except BaseException:
             self.close()
             raise
+
+    def _load_night_recall(self, configs, assets):
+        from .night_recall import NightRecallDetector
+
+        if not (assets / "files.json").is_file():
+            raise FileNotFoundError(
+                "Build the 1280 Core ML assets with scripts/build_night_recall_coreml.py"
+            )
+        hashes = json.loads((assets / "files.json").read_bytes())
+        self.recall = NightRecallDetector(self.engine, configs, device="mps")
+        self.components.update(self.recall.aux)
+        self.pads[1280] = LetterBox((1280, 1280), auto=True, stride=32)
+        for name, detector in self.recall.aux.items():
+            for height in (736, 992):
+                package = assets / f"{name}-{height}.mlpackage"
+                for rel in (
+                    "Manifest.json",
+                    "Data/com.apple.CoreML/model.mlmodel",
+                    "Data/com.apple.CoreML/weights/weight.bin",
+                ):
+                    file = package / rel
+                    if hashlib.sha256(file.read_bytes()).hexdigest() != hashes.get(
+                        str(file.relative_to(assets))
+                    ):
+                        raise ValueError(
+                            f"Core ML asset checksum mismatch: {file.name}"
+                        )
+                anchors = sum(
+                    (height // stride) * (1280 // stride) for stride in (8, 16, 32)
+                )
+                shape = (1, 4 + len(detector._model.names), anchors)
+                self.models[name, height, 1280] = CoreMLModel(
+                    self.bridge, package, shape, 2
+                )
+            detector.detect = self._dispatch(name, detector.detect, expected_conf=None)
 
     def _warm_models(self):
         # Run each exact input shape before the camera starts delivering frames.
@@ -168,10 +206,10 @@ class CoreMLDetector:
             tensor = np.zeros((1, 3, height, width), dtype=np.float32)
             self.pool.submit(self._component, name, tensor, (height, width, 3)).result()
 
-    def _dispatch(self, name, original):
+    def _dispatch(self, name, original, *, expected_conf=0.001):
         def detect(frame, *, conf=None):
             if name in self.pending:
-                if conf != 0.001:
+                if conf != expected_conf:
                     raise ValueError("Unexpected component prediction floor")
                 return self.pending[name].result()
             return original(frame, conf=conf)
@@ -184,7 +222,7 @@ class CoreMLDetector:
         scores = self.models[name, *tensor.shape[2:]].predict(tensor)
         boxes = non_max_suppression(
             scores,
-            0.001,
+            detector._conf if self.recall and name in self.recall.aux else 0.001,
             detector._iou,
             list(detector._classes),
             False,
@@ -235,8 +273,11 @@ class CoreMLDetector:
             # dispatch can see the new frame, including on the MPS fallback path.
             if self.pending:
                 self._drain_pending()
-            night = frame_probability(frame, self.engine.base.lighting) >= 0.5
-            active = MODEL_ORDER if night else self.day_models
+            probability = frame_probability(frame, self.engine.base.lighting)
+            active = MODEL_ORDER if probability >= 0.5 else self.day_models
+            pipeline = self.recall or self.engine
+            if self.recall and probability >= 0.10:
+                active += tuple(self.recall.aux)
             tensors = {}
             for name in active:
                 size = self.components[name]._imgsz
@@ -245,7 +286,7 @@ class CoreMLDetector:
                 pad = self.pads[size]
                 padded = pad(image=frame)
                 if (name, *padded.shape[:2]) not in self.models:
-                    return self.engine.detect(frame, conf=conf)
+                    return pipeline.detect(frame, conf=conf)
                 array = np.ascontiguousarray(
                     padded[:, :, ::-1].transpose(2, 0, 1)[None], dtype=np.float32
                 )
@@ -257,7 +298,7 @@ class CoreMLDetector:
                     self.pending[name] = self.pool.submit(
                         self._component, name, tensor, frame.shape
                     )
-                return self.engine.detect(frame, conf=conf)
+                return pipeline.detect(frame, conf=conf)
             finally:
                 self._drain_pending()
 
@@ -280,6 +321,7 @@ class CoreMLDetector:
                 component.__dict__.pop("detect", None)
             self.components.clear()
             self.pending.clear()
+            self.recall = None
             self.engine = None
 
     def __enter__(self):

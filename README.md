@@ -24,6 +24,8 @@
 python -m roadeye.app --input night.mp4 --out runs/night-recall --detection-config configs/detection-night-recall-1280.json
 ```
 
+Apple Silicon에서 **2차와 야간 보조 모델을 모두 Core ML로 실행**하려면 추가 모델을 설치하고 위 명령의 설정을 `configs/detection-night-recall-1280-coreml.json`으로 바꿉니다. [Core ML 보조 모델 설치 및 지원 입력](docs/object-detection/handoffs/coreml.md#1280-야간-보조-탐지-함께-사용)
+
 야간 확률 0.10 이상에서 YOLO26m과 quality1을 1280픽셀로 추가 실행합니다. 보행자·이륜차·자전거 보조 후보의 점수 하한은 각각 0.037, 0.033, 0.003입니다. 장치를 생략하면 2차 모델은 CPU, 보조 모델은 MPS 지원 환경에서 MPS를 사용합니다. `--device cpu`는 두 모델 경로 모두 CPU로 실행합니다. 고정 야간 테스트 160장의 클래스별 재현율은 각각 70.89%, 50.00%(4/8), 53.45%였고 네 클래스 전체에서 프레임당 평균 6.76개의 오탐이 발생했습니다. [야간 클래스별 운영 지표와 AP](docs/object-detection/handoffs/logs/night-recall-1280/metrics.csv)
 
 ```bash

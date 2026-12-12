@@ -28,3 +28,31 @@ python -m roadeye.detection.example --config configs/detection-coreml.json --dev
 ## 측정 범위
 
 팀 패키지에서 872×672 국내 원본 40장을 순서대로 재생했을 때 첫 프레임은 559.2 → 28.1ms였다. 독립 프로세스의 모델 준비 중앙값은 2.49 → 4.47초였다. 두 수치는 각각 탐지 호출 시간과 모델 생성 시간이다. 기존과 동일한 letterbox 결과가 640·768·960 입력에서 각각 384×640·448×768·544×960 또는 512×640·608×768·768×960에 맞으면 해당 모델을 사용한다. 이외 형상은 기존 MPS 실행 경로를 사용하며 첫 호출이 더 오래 걸릴 수 있다. 추적, 거리 추정과 경고 표시까지의 지연은 별도 측정한다.
+
+## 1280 야간 보조 탐지 함께 사용
+
+기존 2차 Core ML 패키지를 먼저 설치한다. 추가 패키지는 YOLO26m과 quality1을 FP32로 변환한 모델 4개를 담고 있다. 저장소 루트에서 팀 전달본을 설치하거나 기존 2차 가중치에서 직접 생성할 수 있다.
+
+```sh
+archive="$HOME/Downloads/RoadEye_1280_야간보조_CoreML.zip"
+printf '%s  %s\n' 6254f8cc0fc85ae42b0f1646e3996d6e11fe1ff8658ad272a3fabf4eefae2eb8 "$archive" | shasum -a 256 -c - &&
+  unzip -n "$archive" -d .
+```
+
+직접 생성할 때는 프로젝트 가상 환경에서 다음을 실행한다. 변환 도구는 설치된 보조 모델을 실행할 때는 필요하지 않다.
+
+```sh
+python -m pip install 'coremltools==9.0'
+python scripts/build_night_recall_coreml.py
+```
+
+두 설치 방법 모두 모델을 `weights/coreml/compiled_models/night-recall-1280/`에 둔다. 통합 앱에서는 아래 명령을 사용한다. 명령 생성 화면에서도 객체 탐지를 **RoadEye 2차 + 1280 야간 보조**로 선택할 수 있다.
+
+```sh
+python -m roadeye.app --input night.mp4 --out runs/night-recall-coreml \
+  --detection-config configs/detection-night-recall-1280-coreml.json
+```
+
+주간·야간 판별과 후보 선택 규칙은 PyTorch 야간 보조 설정과 같다. 지원 입력에서는 2차 모델 출력을 한 번 계산해 운영 탐지와 저점수 후보 생성에 재사용한다. 야간 확률이 0.10 이상이면 두 보조 모델도 Core ML로 실행한다. 보조 입력은 letterbox 후 높이×너비 736×1280, 992×1280을 지원하며 각각 1920×1080, 872×672 원본에 대응한다. 필요한 모델의 입력 형상이 준비된 패키지에 없으면 같은 프레임의 2차·보조 탐지를 PyTorch MPS로 실행한다.
+
+M4 Pro에서 고정 야간 테스트 160장 모두에 두 보조 모델을 호출했다. 보행자·이륜차·자전거 재현율은 70.89%, 50.00%(4/8), 53.45%였고 외부 야간 342장에서는 63.66%, 68.13%, 63.95%였다. 고정 야간의 프레임당 탐지 호출 시간은 예열 후 중앙값 91.9ms, 95백분위 98.7ms였다. 디코딩·추적·렌더링은 측정 구간에서 제외했다. [분할별 Core ML 호출 횟수와 클래스별 지표](logs/night-recall-1280/coreml-metrics.csv)

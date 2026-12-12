@@ -140,12 +140,27 @@ def load_detector(path: Path, *, device: str | None = None):
             phase2 = load_detector(path.parent / settings["base"], device=device)
             return NightRecallDetector(phase2, path.parent, device=device)
         if settings.get("schema") == 3:
-            if settings != {"schema": 3, "base": "detection-candidate-night-v2.json"}:
+            if set(settings) != {"schema", "base"} or settings["base"] not in (
+                "detection-candidate-night-v2.json",
+                "detection-night-recall-1280.json",
+            ):
                 raise ValueError("unknown Core ML profile")
             if device not in (None, "mps"):
                 raise ValueError("Core ML phase 2 requires MPS for unsupported shapes")
             from .coreml import CoreMLDetector
 
+            if settings["base"] == "detection-night-recall-1280.json":
+                recall_settings = json.loads(
+                    (path.parent / settings["base"]).read_bytes()
+                )
+                if recall_settings != {
+                    "schema": 4,
+                    "base": "detection-candidate-night-v2.json",
+                }:
+                    raise ValueError("unknown night recall profile")
+                return CoreMLDetector(
+                    path.parent / recall_settings["base"], night_recall=True
+                )
             return CoreMLDetector(path.parent / settings["base"])
         if settings.get("schema") == 2:
             from .night_motorcycle import NightMotorcycleDetector

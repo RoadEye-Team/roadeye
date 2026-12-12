@@ -22,6 +22,7 @@ class CoreMLRouteTest(unittest.TestCase):
         self.addCleanup(self.det.pool.shutdown)
         self.det.pending = {}
         self.det.engine = Mock()
+        self.det.recall = None
         self.det.day_models = MODEL_ORDER[-2:]
         self.det.components = {name: Mock(_imgsz=8) for name in MODEL_ORDER}
         self.det.models = {(name, 4, 8): Mock() for name in MODEL_ORDER}
@@ -49,6 +50,48 @@ class CoreMLRouteTest(unittest.TestCase):
         result = self.det.detect(frame, conf=0.4)
         self.assertIs(result, self.det.engine.detect.return_value)
         self.det.engine.detect.assert_called_once_with(frame, conf=0.4)
+        self.det._component.assert_not_called()
+
+    def test_recall_gate_selects_auxiliary_coreml_models_and_reuses_pending_results(
+        self,
+    ):
+        self.det.recall = Mock()
+        self.det.recall.aux = {"coco": Mock(), "quality": Mock()}
+        for name in self.det.recall.aux:
+            self.det.components[name] = Mock(_imgsz=8)
+            self.det.models[name, 4, 8] = Mock()
+        fallback = Mock(side_effect=AssertionError)
+        read_base = self.det._dispatch(self.det.day_models[0], fallback)
+        read_aux = self.det._dispatch("coco", fallback, expected_conf=None)
+        for probability in (0.099, 0.10, 0.50):
+
+            def fuse(frame, **kwargs):
+                first = read_base(frame, conf=0.001)
+                self.assertIs(first, read_base(frame, conf=0.001))
+                return read_aux(frame) if probability >= 0.10 else first
+
+            self.det.recall.detect.side_effect = fuse
+            self.det._component.reset_mock()
+            with patch(
+                "roadeye.detection.coreml.frame_probability", return_value=probability
+            ):
+                self.det.detect(self.frame)
+            active = list(MODEL_ORDER if probability >= 0.5 else self.det.day_models)
+            if probability >= 0.10:
+                active.extend(self.det.recall.aux)
+            self.assertCountEqual(
+                [call.args[0] for call in self.det._component.call_args_list], active
+            )
+        self.det.engine.detect.assert_not_called()
+
+    @patch("roadeye.detection.coreml.frame_probability", return_value=0.8)
+    def test_recall_shape_fallback_keeps_supplement(self, _):
+        self.det.recall = Mock()
+        self.det.recall.aux = {"quality": Mock()}
+        self.det.components["quality"] = Mock(_imgsz=16)
+        self.det.pads[16] = lambda *, image: image
+        self.det.detect(self.frame, conf=0.2)
+        self.det.recall.detect.assert_called_once_with(self.frame, conf=0.2)
         self.det._component.assert_not_called()
 
     def test_cpu_profile_fails_before_loading_assets(self):
