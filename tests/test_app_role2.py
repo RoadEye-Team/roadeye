@@ -326,14 +326,27 @@ class Role1DistanceTests(unittest.TestCase):
         self.assertEqual(last["display"], "in_path")
 
     def test_frame_size_mismatch_is_reported(self):
+        # 크기가 다르면 거리를 붙이지 않고 사유를 남긴다. 추적 ID는 그대로 준다.
+        with self.assertLogs("roadeye.app.role2", "WARNING") as logs:
+            records = run_frames(
+                Role2Tracking(Role1Distance(self.config(width=300))), APPROACH[:2]
+            )
+        self.assertIn("300x100", logs.output[0])
+        self.assertEqual(len(logs.output), 1)  # 영상마다 한 번
+        record = records[-1]
+        obj = record["detections"][0]
+        self.assertEqual(record["tracking_status"], "ok")
+        self.assertIsNotNone(obj["track_id"])
+        self.assertIsNone(obj["distance_m"])
+        self.assertEqual(obj["ttc_reason"], "distance_size_mismatch")
+        self.assertEqual(obj["display"], "in_path")
+
+    def test_one_pixel_encoding_padding_is_allowed(self):
+        # KITTI 원본 1242x375가 MP4에서 1242x376이 된 것처럼, 설정보다 1 px 큰 영상은 허용
         records = run_frames(
-            Role2Tracking(Role1Distance(self.config(width=300))), APPROACH[:2]
+            Role2Tracking(Role1Distance(self.config(height=99))), APPROACH[:2]
         )
-        record = records[0]
-        self.assertEqual(record["tracking_status"], "error")
-        self.assertIn("300x100", record["tracking_error"])
-        self.assertIn("200x100", record["tracking_error"])
-        self.assertEqual(record["detections"][0]["display"], "in_path")
+        self.assertEqual(records[0]["tracking_status"], "ok")
 
     def test_repository_configs_load(self):
         root = Path(__file__).resolve().parents[1] / "configs"
