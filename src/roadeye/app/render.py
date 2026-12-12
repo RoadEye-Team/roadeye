@@ -61,14 +61,14 @@ def render_frame(
         x1, y1, x2, y2 = (round(v) for v in obj["bbox_xyxy"])
         cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness)
         class_initial = obj["class_name"][:1].upper()
-        label = f"{class_initial} {obj['confidence']:.0%}"
+        label = f"{class_initial}: {obj['confidence']:.0%}"
         if show_track_id and obj.get("track_id") is not None:
             label = f"#{obj['track_id']} {label}"
         if obj.get("display") == "path_unknown":
             label += " path?"
-        ttc = _ttc_text(obj).strip()
+        ttc = _ttc_text(obj)
         if ttc:
-            label = f"{label}\n{ttc}"
+            label = f"{ttc}\n{label}"
         _label(canvas, label, (x1, y1), color, scale)
 
     status = _status_text(record)
@@ -111,30 +111,28 @@ def _lane_change_text(path: dict) -> str | None:
 
 
 def _ttc_text(obj: dict) -> str:
-    """Show the current measurement or the reason a finite value is unavailable."""
+    """경로 안 객체의 TTC를 숫자, 관측 대기, 계산 불가로 표시한다."""
     if obj.get("ttc_s") is not None:
-        method = {
-            "diagnostic": "~",
-            "image_expansion": "(img)~",
-            "box_expansion": "(box)~",
-        }.get(obj.get("ttc_speed_source"), " ")
-        return f" TTC{method}{obj['ttc_s']:.1f}s"
-    if obj.get("in_path") is not True or obj.get("ttc_reason") == "tracker_without_ttc":
+        return f"TTC: {obj['ttc_s']:.1f}s"
+    reason = obj.get("ttc_reason")
+    if obj.get("in_path") is not True or reason == "tracker_without_ttc":
         return ""
-    reason = obj.get("image_ttc_status") or obj.get("ttc_reason")
-    if reason in ("not_closing", "receding"):
-        return " TTC inf (no closure)"
-    if reason == "no_measurable_closure":
-        return " TTC: no measurable closure"
-    if reason == "no_image_pair":
-        return " TTC: no image pair"
-    if reason == "no_previous_observation":
-        return " TTC: first sample"
-    if reason in ("clock_unknown", "tracking_clock_unavailable", "stale"):
-        return " TTC: no valid time"
-    if reason in ("unverified_match", "ambiguous_identity"):
-        return " TTC: no visual match"
-    return " TTC: insufficient motion data"
+    image_status = obj.get("image_ttc_status")
+    if reason in (
+        "stale",
+        "inconsistent_range",
+        "distance_size_mismatch",
+        "not_closing",
+    ):
+        return "TTC: N/A"
+    if image_status in ("receding", "no_measurable_closure"):
+        return "TTC: N/A"
+    if (
+        reason in ("warming_up", "no_previous_observation")
+        or image_status == "no_previous_observation"
+    ):
+        return "TTC: ..."
+    return "TTC: N/A"
 
 
 def _status_text(record: dict) -> str:

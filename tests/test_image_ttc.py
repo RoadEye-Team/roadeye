@@ -65,7 +65,7 @@ class ImageTtcTests(unittest.TestCase):
                 "observed",
             )
             self.assertEqual(app["ttc_speed_source"], "image_expansion")
-            self.assertTrue(_ttc_text(app).startswith(" TTC(img)~"))
+            self.assertEqual(_ttc_text(app), f"TTC: {estimate['ttc_s']:.1f}s")
             self.assertEqual(
                 (
                     app["risk"],
@@ -116,11 +116,12 @@ class ImageTtcTests(unittest.TestCase):
         self,
     ):
         svc = Role2Tracking(NoDistance())
-        kinds = ("vehicle", "pedestrian", "motorcycle", "bicycle")
-        flags = [True, True, True, False]
+        kinds = ("vehicle", "pedestrian", "motorcycle", "bicycle", "vehicle")
+        rates = (0.35, 0.45, 0.55, 0.65, 0.5)
+        flags = [True, True, True, True, False]
         observations = [
             dict(
-                class_id=j,
+                class_id=j % 4,
                 class_name=kind,
                 confidence=0.8,
                 bbox_xyxy=[35 + SIZE * j, 32, 155 + SIZE * j, 160],
@@ -129,7 +130,7 @@ class ImageTtcTests(unittest.TestCase):
         ]
         times = (0, 40, 95, 150, 220)
         for index, ms in enumerate(times):
-            image = np.concatenate([frame(ms / 50, 0.5, 1) for _ in kinds], axis=1)
+            image = np.concatenate([frame(ms / 50, rate, 1) for rate in rates], axis=1)
             results, status = svc.process(
                 dict(video_id="mixed", frame_index=index, timestamp_ms=ms),
                 observations,
@@ -139,12 +140,15 @@ class ImageTtcTests(unittest.TestCase):
             )
             self.assertEqual(status, "ok")
             self.assertIsNone(results[-1]["ttc_s"])
-            for obj in results[:3]:
+            self.assertEqual(len(results), len(observations))
+            for obj, rate in zip(results[:-1], rates[:-1], strict=True):
                 if ms == 0:
                     self.assertIsNone(obj["ttc_s"])
                 else:
                     self.assertEqual(obj["ttc_speed_source"], "image_expansion")
-                    self.assertAlmostEqual(obj["ttc_s"], 2 - ms / 1000, delta=0.28)
+                    self.assertAlmostEqual(
+                        obj["ttc_s"], 1 / rate - ms / 1000, delta=0.28
+                    )
                     self.assertIsNone(obj["risk"])
         # Same-sized first frame from another file must start with a new clock and no prior pixels.
         result, _ = svc.process(

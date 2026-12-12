@@ -160,7 +160,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         "--ttc-diagnostic",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="경고용 속도가 없으면 2번 진단용 속도로 TTC를 계산 (화면에 ~ 표시)",
+        help="경고용 속도가 없으면 2번 진단용 속도로 TTC를 계산",
     )
     parser.add_argument(
         "--ttc-diagnostic-continuity",
