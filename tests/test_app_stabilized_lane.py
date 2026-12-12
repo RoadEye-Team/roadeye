@@ -77,6 +77,17 @@ class StabilizedLaneTests(unittest.TestCase):
         self.assertIsNotNone(rows[-1]["path"]["fallback_polygon"])
         self.assertEqual([obj["in_path"] for obj in rows[-1]["detections"]], [True, False])
 
+    def test_ten_fps_preserves_the_path_as_soon_as_the_model_has_one(self):
+        self.lane_model.return_value.detect.return_value = [line(230), line(380)]
+        self.path.estimate(self.frame, 0, 0)
+        for index in range(1, 7):
+            with self.subTest(stamp=index * 100):
+                result = self.path.estimate(self.frame, index, index * 100)
+                self.assertEqual(result["status"], "ok")
+                self.assertEqual(result["observation"], "observed")
+                self.assertIsNotNone(result["ego_lane"])
+                self.assertIsNotNone(result["path_polygon"])
+
     def test_unavailable_path_preserves_the_model_failure_reason(self):
         cases = (([], "no_lane_detected"), ([line(230)], "no_valid_boundary_pair"))
         for lanes, reason in cases:
@@ -207,6 +218,26 @@ class StabilizedLaneTests(unittest.TestCase):
 
 
 class CorridorEvidenceTests(unittest.TestCase):
+    def test_continuous_candidates_accumulate_at_ten_fps(self):
+        unavailable = {"ego_lane": None, "observation": "unavailable"}
+        observed = {
+            "ego_lane": {"left": line(230), "right": line(380)},
+            "observation": "observed",
+        }
+        for adoption_ms in (100, 300):
+            with self.subTest(adoption_ms=adoption_ms):
+                corridor = ContinuousCorridor(CONFIG)
+                baseline = observed if adoption_ms == 100 else unavailable
+                measurements = [line(230), line(380)] if baseline is observed else []
+                for stamp in (0, 100, 200, 300):
+                    tracks = [boundary(230, stamp), boundary(380, stamp)]
+                    row = corridor.update_with_evidence(
+                        tracks, baseline, SHAPE, stamp, measurements=measurements,
+                        assisted=unavailable, assisted_mode="unavailable",
+                    )
+                    expected = "observed" if stamp >= adoption_ms else "unavailable"
+                    self.assertEqual(row.observation, expected)
+
     def test_candidate_gap_expires_before_counting_the_returning_observation(self):
         for returning, expected_count in ((141, 4), (142, 1), (165, 1)):
             with self.subTest(gap=returning - 66):
@@ -218,6 +249,22 @@ class CorridorEvidenceTests(unittest.TestCase):
                     ready = corridor._pending_ready(target, SHAPE, stamp, SWITCH_FRAMES)
                 self.assertEqual(corridor.pending.frames, expected_count)
                 self.assertEqual(ready, expected_count == 4)
+
+    def test_only_eligible_paint_blocks_a_model_pair_with_an_inner_boundary(self):
+        for flow_hits in (0, 12):
+            with self.subTest(flow_hits=flow_hits):
+                corridor = CorridorStabilizer(CONFIG)
+                for stamp in (0, 33, 66, 99):
+                    tracks = [
+                        boundary(120, stamp),
+                        boundary(270, stamp, painted=True, flow_hits=flow_hits),
+                        boundary(420, stamp),
+                    ]
+                    row = corridor.update(tracks, SHAPE, stamp)
+                if flow_hits:
+                    self.assertIsNone(row.lane)
+                else:
+                    self.assertEqual(tuple(t.identity for t in corridor.pair), (120, 420))
 
     def test_switch_waits_for_both_model_edges(self):
         cases = (("right", (120, 270, 420)), ("left", (520, 370, 220)))

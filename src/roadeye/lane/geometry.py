@@ -1,5 +1,6 @@
 """픽셀 좌표로 표현한 차선에서 현재 차로를 찾고 좌우 여유 폭을 계산한다."""
 
+from collections.abc import Iterable
 from itertools import combinations
 
 import numpy as np
@@ -156,12 +157,22 @@ def _has_inner_boundary(
 
 
 def select_ego_lane(
-    lanes: list[Polyline], frame_shape: tuple[int, int], config: LaneConfig
+    lanes: list[Polyline],
+    frame_shape: tuple[int, int],
+    config: LaneConfig,
+    *,
+    inner_boundaries: Iterable[Polyline] = (),
 ) -> EgoLane | None:
-    """차량 기준점을 감싸는 유효한 경계 쌍을 공통 관측 구간에서 반환한다."""
+    """차량 기준점을 감싸는 경계 쌍을 반환한다.
+
+    inner_boundaries는 경계 쌍 내부에 다른 차선이 있는지 검사할 때만 사용한다.
+    """
     height, width = frame_shape
     ego_x = width * config.ego_x_ratio
     candidates = [_ordered_points(lane) for lane in lanes if len(lane) >= 2]
+    inner_candidates = candidates + [
+        _ordered_points(lane) for lane in inner_boundaries if len(lane) >= 2
+    ]
     best = None
     best_width = float("inf")
 
@@ -191,7 +202,7 @@ def select_ego_lane(
             continue
         mean_width = float(near_width.mean())
         if mean_width < best_width and not _has_inner_boundary(
-            left_boundary, right_boundary, candidates, frame_shape, config
+            left_boundary, right_boundary, inner_candidates, frame_shape, config
         ):
             best_width = mean_width
             best = {

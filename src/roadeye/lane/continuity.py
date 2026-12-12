@@ -17,8 +17,8 @@ from .stabilization import (
 )
 
 ANCHORED_HOLD_MS = 1100
-PENDING_GAP_MS = 75
-MAX_MODEL_LATCH_GAP_MS = 90
+MISSED_CANDIDATE_GAP_MS = 75
+CONTINUOUS_OBSERVATION_GAP_MS = 100
 
 
 @dataclass(frozen=True)
@@ -34,6 +34,7 @@ class ContinuousCorridor(CorridorStabilizer):
     def reset(self):
         super().reset()
         self._last_candidate_ms = None
+        self._candidate_missing = False
         self._model_evidence: PairEvidence | None = None
         self._assisted_evidence: PairEvidence | None = None
         self._sparse_pair = None
@@ -54,8 +55,14 @@ class ContinuousCorridor(CorridorStabilizer):
         return super()._expired(stamp) and not self._anchored_extension(stamp)
 
     def _pending_ready(self, target, shape, stamp, minimum):
+        gap_limit = (
+            MISSED_CANDIDATE_GAP_MS
+            if target is None or self._candidate_missing
+            else CONTINUOUS_OBSERVATION_GAP_MS
+        )
+        self._candidate_missing = target is None
         if self.pending is not None and self._last_candidate_ms is not None:
-            if stamp - self._last_candidate_ms > PENDING_GAP_MS:
+            if stamp - self._last_candidate_ms > gap_limit:
                 self.pending = None
                 self._last_candidate_ms = None
             elif target is None:
@@ -78,7 +85,7 @@ class ContinuousCorridor(CorridorStabilizer):
         hits = 1
         if (
             prior is not None
-            and stamp - prior.stamp <= MAX_MODEL_LATCH_GAP_MS
+            and stamp - prior.stamp <= CONTINUOUS_OBSERVATION_GAP_MS
             and self._same(prior.pair, pair, shape)
         ):
             hits += prior.hits

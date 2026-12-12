@@ -149,8 +149,13 @@ class CorridorStabilizer:
         allowance = SINGLE_EDGE_HOLD_MS if anchored else EDGE_HOLD_MS
         return any(stamp - edge.observed_ms > allowance for edge in self.pair)
 
-    def _target_pair(self, models, shape, stamp):
-        lane = select_ego_lane([track.curve.tolist() for track in models], shape, self.config)
+    def _target_pair(self, models, paint, shape, stamp):
+        lane = select_ego_lane(
+            [track.curve.tolist() for track in models],
+            shape,
+            self.config,
+            inner_boundaries=(track.curve.tolist() for track in paint),
+        )
         if lane is None:
             return None, None
         h, w = shape
@@ -220,7 +225,8 @@ class CorridorStabilizer:
             self.outside_since = stamp
 
         models = tuple(t for t in usable if t.source == "model" and t.observed_ms == stamp)
-        target, direction = self._target_pair(models, shape, stamp)
+        paint = (t for t in usable if t.source == "paint")
+        target, direction = self._target_pair(models, paint, shape, stamp)
         transitioning = (
             self.transition is not None
             and stamp - self.transition.started_ms < self.transition.duration_ms

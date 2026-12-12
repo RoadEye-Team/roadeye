@@ -4,7 +4,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .config import LaneConfig
-from .continuity import ContinuousCorridor
+from .continuity import CONTINUOUS_OBSERVATION_GAP_MS, ContinuousCorridor
 from .contract import LaneChangeEvent, PathResult, Polyline
 from .estimator import VideoPathEstimator
 from .geometry import build_path_polygon
@@ -99,6 +99,13 @@ class IntegratedVideoPathEstimator(VideoPathEstimator):
         polygon = (
             build_path_polygon(stable.lane, shape, self._config) if stable.lane else None
         )
+        if (
+            polygon is None
+            and elapsed >= CONTINUOUS_OBSERVATION_GAP_MS
+            and result["observation"] == "observed"
+        ):
+            # Keep the observed model path while stabilization gathers evidence.
+            return result
         result.update(
             lanes=stable.lanes, ego_lane=stable.lane, path_polygon=polygon,
             status="ok" if polygon else "unavailable",
