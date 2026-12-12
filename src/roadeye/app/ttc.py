@@ -30,6 +30,7 @@ class TtcConfig:
     high_s: float = 1.3
     caution_s: float = 2.0
     use_diagnostic_speed: bool = False
+    diagnostic_continuity: bool = False
 
     def __post_init__(self) -> None:
         if not 0 < self.high_s < self.caution_s:

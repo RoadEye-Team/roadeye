@@ -162,6 +162,11 @@ def parse_args(argv=None) -> argparse.Namespace:
         help="경고용 속도가 없으면 2번 진단용 속도로 TTC를 계산 (화면에 ~ 표시)",
     )
     parser.add_argument(
+        "--ttc-diagnostic-continuity",
+        action="store_true",
+        help="광축 거리 이력의 폭 변화를 영상으로 검증 (--ttc-diagnostic과 함께 쓰면 TTC 표시)",
+    )
+    parser.add_argument(
         "--no-cases",
         action="store_true",
         help="문제 사례(경로 실패·탐지 오류·탐지 끊김) 캡처와 cases.jsonl을 만들지 않음",
@@ -312,7 +317,10 @@ def _make_role2(args: argparse.Namespace) -> Role2Tracking:
         )
     else:
         distance = NoDistance()
-    ttc = TtcConfig(use_diagnostic_speed=getattr(args, "ttc_diagnostic", False))
+    ttc = TtcConfig(
+        use_diagnostic_speed=getattr(args, "ttc_diagnostic", False),
+        diagnostic_continuity=getattr(args, "ttc_diagnostic_continuity", False),
+    )
     return Role2Tracking(distance, ttc)
 
 

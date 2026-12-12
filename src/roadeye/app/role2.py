@@ -203,6 +203,8 @@ class Role2Tracking:
         detections: list[dict],
         in_path: Sequence[bool | None],
         image_hw: tuple[int, int],
+        *,
+        source_image=None,
     ) -> tuple[list[dict], str]:
         """탐지마다 2번 결과(`track_id`, 거리, 속도)와 TTC 판정 필드, 프레임 추적 상태를 준다.
 
@@ -261,7 +263,13 @@ class Role2Tracking:
                 calibration_id=self.distance.calibration_id,
             )
         )
-        self._delivery.accept(context, requests, batch, routes)
+        self._delivery.accept(
+            context,
+            requests,
+            batch,
+            routes,
+            source_image=source_image if self.ttc.diagnostic_continuity else None,
+        )
         view = (
             self._delivery.view(context, context.timestamp_ms)
             if context.timestamp_ms is not None
@@ -326,6 +334,15 @@ class Role2Tracking:
         )
         return {
             "track_id": row["track_id"],
+            **(
+                {
+                    "diagnostic_history": row.get("diagnostic_history"),
+                    "association": row["association"],
+                    "association_reasons": row["reasons"],
+                }
+                if self.ttc.diagnostic_continuity
+                else {}
+            ),
             "distance_m": distance_m,
             "speed_status": row.get("speed_status"),
             "closing_speed_mps": row.get("closing_speed_mps"),
