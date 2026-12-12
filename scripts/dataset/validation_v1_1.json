@@ -1,0 +1,58 @@
+{
+  "images_verified": 3000,
+  "boxes_verified": 12617,
+  "max_inverse_coordinate_error_pixels": 9.600012162991334e-08,
+  "image_counts": {
+    "test": 520,
+    "train": 1960,
+    "val": 520
+  },
+  "class_box_counts": {
+    "test": {
+      "0": 1499,
+      "3": 196,
+      "1": 204,
+      "2": 168
+    },
+    "train": {
+      "0": 6057,
+      "2": 681,
+      "1": 1277,
+      "3": 524
+    },
+    "val": {
+      "0": 1372,
+      "3": 169,
+      "2": 160,
+      "1": 310
+    }
+  },
+  "class_scene_support": {
+    "test": {
+      "0": 13,
+      "3": 4,
+      "1": 10,
+      "2": 5
+    },
+    "train": {
+      "0": 49,
+      "2": 17,
+      "1": 41,
+      "3": 14
+    },
+    "val": {
+      "0": 13,
+      "3": 5,
+      "2": 4,
+      "1": 9
+    }
+  },
+  "overlapping_scene_groups": 0,
+  "overlapping_video_ids": 0,
+  "overlapping_exact_image_hashes": 0,
+  "all_pngs_match_source_hash": true,
+  "all_yolo_labels_match_source_geometry": true,
+  "ultralytics_loader_executed": false,
+  "model_trained": false,
+  "limitation": "No claim that all visually similar scenes were found or that every original semantic label is correct."
+}

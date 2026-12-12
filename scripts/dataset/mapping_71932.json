@@ -1,0 +1,26 @@
+{
+  "names": {
+    "0": "vehicle",
+    "1": "pedestrian",
+    "2": "motorcycle",
+    "3": "bicycle"
+  },
+  "source_mapping": {
+    "vehicle": 0,
+    "bus": 0,
+    "truck": 0,
+    "policeCar": 0,
+    "ambulance": 0,
+    "schoolBus": 0,
+    "otherCar": 0,
+    "pedestrian": 1,
+    "motorcycle": 2,
+    "bicycle": 3
+  },
+  "ignored_rider": true,
+  "reject_ambiguous_twoWheeler": true,
+  "geometry": "axis-aligned min/max of each individual target polygon, no clipping, no rider union",
+  "class_counts": "project-compatible names in manifest; original target names in review_tags_v1_4.csv",
+  "source_video_id": "source folder prefix, not evidence of MP4",
+  "group": "camera prefix + date, conservative train-only grouping"
+}
