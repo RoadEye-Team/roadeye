@@ -55,18 +55,24 @@ class NightMotorcycleDetector:
             return self.base.detect(frame, conf=conf)
 
         initial = self.base.candidates(frame, "night", 0.0)
-        other = [obj for obj in initial if obj["class_id"] != 2]
         result = []
-        for obj in other:
+        overflow = []
+        for rank, obj in enumerate(initial):
+            if obj["class_id"] == 2:
+                continue
             cut = (
                 self.base.rules[obj["class_id"]]["night"]["threshold"]
                 if conf is None
                 else conf
             )
             if obj["confidence"] > cut:
-                result.append(obj)
-                if len(result) == INFERENCE_MAX_DET:
-                    return result
+                if rank < INFERENCE_MAX_DET:
+                    result.append(obj)
+                else:
+                    overflow.append(obj)
+
+        if len(result) == INFERENCE_MAX_DET:
+            return result
 
         merged = None
         for layer in self.layers:
@@ -87,9 +93,14 @@ class NightMotorcycleDetector:
                 else combine(merged, boxes, [layer["weight"]] * 4)
             )
         cut = self.threshold if conf is None else conf
-        for x, y, right, bottom, score, _ in merged[: INFERENCE_MAX_DET - len(result)]:
+        # Refined motorcycles have first claim on every slot left by the base
+        # top 300. Lower-ranked non-motorcycles can fill any unused slots.
+        for x, y, right, bottom, score, _ in merged:
             if score > cut:
                 result.append(
                     make_detection(2, "motorcycle", float(score), [x, y, right, bottom])
                 )
+                if len(result) == INFERENCE_MAX_DET:
+                    break
+        result.extend(overflow[: INFERENCE_MAX_DET - len(result)])
         return sorted(result, key=lambda obj: -obj["confidence"])

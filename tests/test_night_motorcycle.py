@@ -70,6 +70,38 @@ class MotorcycleRefinementTests(unittest.TestCase):
         self.assertEqual(self.detector.detect(self.frame), [box(1, 0.26)])
         self.assertEqual(len(self.detector.detect(self.frame, conf=0.2)), 300)
 
+    @patch("roadeye.detection.night_motorcycle.frame_probability", return_value=0.9)
+    def test_overflow_cannot_displace_a_refined_motorcycle(self, _):
+        vehicles = [box(0, 0.9)] * 299
+        pedestrian = box(1, 0.7)
+        self.detector.base.candidates.return_value = vehicles + [
+            box(2, 0.8),
+            pedestrian,
+        ]
+        specialist = self.detector.models["extra"].detect
+        specialist.return_value = [box(2, 0.6), box(2, 0.5)]
+        self.assertEqual(self.detector.detect(self.frame), vehicles + [box(2, 0.6)])
+        specialist.assert_called_once()
+
+        # The caller's threshold rejects both motorcycles, freeing the slot.
+        self.assertEqual(
+            self.detector.detect(self.frame, conf=0.65), vehicles + [pedestrian]
+        )
+
+    @patch("roadeye.detection.night_motorcycle.frame_probability", return_value=0.9)
+    def test_refinement_can_use_multiple_slots_left_by_base_top_300(self, _):
+        vehicles = [box(0, 0.9)] * 298
+        self.detector.base.candidates.return_value = vehicles + [
+            box(2, 0.8),
+            box(2, 0.79),
+            box(1, 0.75),
+            box(3, 0.72),
+        ]
+        self.detector.models["extra"].detect.return_value = [box(2, 0.6), box(2, 0.5)]
+        self.assertEqual(
+            self.detector.detect(self.frame), vehicles + [box(2, 0.6), box(2, 0.5)]
+        )
+
     @patch("roadeye.detection.night_motorcycle.frame_probability", return_value=0.4)
     def test_day_uses_original_profile_and_caller_threshold(self, _):
         self.detector.base.detect.return_value = [box(3, 0.51)]
