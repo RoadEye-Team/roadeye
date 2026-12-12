@@ -1,6 +1,6 @@
 # RoadEye 차선 데이터 변환과 Colab 학습
 
-학습 코드와 실행 설정은 [train-colab.ipynb](../../notebooks/lane/train-colab.ipynb)에 있다. 프로젝트 최상위에서 기존 V1 데이터에 사용한 폴더는 `colab-lane-dataset/`이며, 새 V2 데이터는 `colab-lane-dataset-v2/`에 생성한다. 로컬에서 데이터를 변환하고 생성된 파일을 검증한다. 학습은 Colab에서 실행한다.
+학습 코드와 실행 설정은 [train-colab.ipynb](../../notebooks/lane/train-colab.ipynb)에 있다. 로컬에서 데이터를 변환해 검증한 뒤 Colab에서 학습한다. 아래 표에는 기존 V1 및 V2 생성 기록을 보존했다. 현재 변환기는 `label_conversion_version: 3`인 V3 데이터셋을 생성한다.
 
 ## 1. 생성한 데이터와 변환 기준
 
@@ -18,18 +18,20 @@
 - **중복 제거와 검증 표본 추출.** 학습 후보에서 이미지 해시가 같고 변환 라벨이 서로 다른 항목은 제외한다. 검증 후보에서 학습 이미지와 SHA-256이 같은 항목도 제외한다. 검사를 통과한 검증 후보는 V1 변환에서 16,881장, V2 변환에서 18,346장이며, 각각 9,395장을 뽑았다. 도로 코드·시간대·날씨·교통 흐름 조합별로 비례 할당하고, 고정 시드 `71258`과 이미지 해시를 사용해 선택했다. 동일 주행의 연속 프레임이 학습과 검증에 함께 들어가는지는 주행 시퀀스 ID를 확보한 뒤 확인해야 한다.
 - **구성.** 각 TAR는 `images/`, `masks/`, `labels.jsonl`을 포함한다. `labels.jsonl`에는 원본 출처, 해상도, 차선 폴리라인, 행·열 앵커가 담긴다. 외부의 `dataset.json`은 분할별 TAR의 파일명·크기·SHA-256·표본 수를 지정한다. `report.json`과 `exclusions.jsonl`에서 통계와 개별 제외 사유를 확인할 수 있다. `.receipt.json`은 로컬 재생성 시 완료된 묶음을 확인하는 데 사용한다.
 
-### 압축을 푼 원본으로 V2 데이터 만들기
+V3는 V2 슬롯 배정과 검토한 다섯 프레임의 슬롯 보정을 적용한다. 배정된 네 슬롯에 대해서 원본 하단 구간의 기울기 변화를 적합하고, 그 영향이 거리와 함께 줄도록 연장한다. 연장 구간은 이미지 최하단이나 좌우 화면 경계에서 끝난다. 연장이 슬롯 교차를 만들면 기존 관측 라벨과 교차하지 않는 연장만 사용한다. 채택한 연장 구간은 행·열 앵커, `lanes` 폴리라인과 PNG 마스크에 모두 반영된다.
+
+### 압축을 푼 원본으로 V3 데이터 만들기
 
 기존 데이터셋을 쓸 때는 이 작업을 건너뛴다. `roadeye/`와 압축을 푼 `train-assets/`가 나란히 있는 프로젝트 최상위에서 실행한다. 변환에는 NumPy, Pillow, OpenCV가 필요하며, 이 패키지가 설치된 기존 `roadeye/.venv`를 사용한다.
 
 ```bash
 roadeye/.venv/bin/python roadeye/scripts/prepare_lane_colab.py \
-  --source train-assets --output colab-lane-dataset-v2
+  --source train-assets --output colab-lane-dataset-v3
 ```
 
 동일한 입력으로 중단된 변환을 이어가려면 같은 명령을 다시 실행한다. 코드나 이미지 인코더 버전을 바꿔 비교하려면 새 출력 폴더를 지정한다. 소량 변환 테스트는 새 폴더를 지정하고 `--limit 200`을 붙인다. `--output`에는 `train-assets/`와 다른 폴더를 지정한다.
 
-V2 TAR의 `labels.jsonl`에는 `row_presence`와 `col_presence`가 들어 있다. 자동 변환에서는 관측된 앵커를 `1`, 미확인 앵커를 `-1`로 기록한다. 노트북은 `dataset.json`의 `anchor_presence_version`으로 내장 라벨을 인식한다. 자동 생성한 V2 내장 라벨로 학습할 때는 위치 손실만 사용한다. V1 데이터나 외부 검수 라벨(`REVIEWED_LABELS`)을 사용하면 위치 손실과 존재 여부 손실을 함께 계산한다.
+V2 및 V3 TAR의 `labels.jsonl`에는 `row_presence`와 `col_presence`가 들어 있다. 변환기는 유효한 위치 앵커를 `1`, 미확인 앵커를 `-1`로 기록한다. V3에서 유효한 앵커에는 채택한 연장 좌표도 포함한다. 노트북은 `dataset.json`의 `anchor_presence_version`으로 내장 라벨을 인식한다. 자동 생성한 내장 라벨로 학습할 때는 위치 손실만 사용한다. V1 데이터나 외부 검수 라벨(`REVIEWED_LABELS`)을 사용하면 위치 손실과 존재 여부 손실을 함께 계산한다.
 
 이번 산출물은 Python 3.14.6, NumPy 2.5.5, Pillow 13.0.0, OpenCV 5.1.0.95로 만들었다. 다른 인코더 버전에서 생성한 JPG와 마스크는 같은 좌표와 선택 목록을 사용해도 파일 해시가 달라질 수 있으므로 새로 생성한 TAR와 그 실행의 `dataset.json`을 함께 사용한다.
 
@@ -38,7 +40,7 @@ V2 TAR의 `labels.jsonl`에는 `row_presence`와 `col_presence`가 들어 있다
 먼저 AI Hub 71258의 다운로드 승인 조건에서 Drive 저장 및 Colab 처리가 허용되는지 확인한다. 업로드한 파일은 비공개로 관리한다. [AI Hub 71258](https://aihub.or.kr/aihubdata/data/view.do?currMenu=115&dataSetSn=71258&topMenu=100) · [AI Hub 다운로드 가이드 2쪽](https://aihub.or.kr/static/pdf/aihubshell_%EA%B0%80%EC%9D%B4%EB%93%9C.pdf#page=2)
 
 1. Drive의 **내 드라이브** 아래에 `RoadEyeLane/dataset`과 `RoadEyeLane/weights`를 만든다.
-2. 사용할 데이터셋 폴더에서 `dataset.json`과 그 폴더의 TAR를 가져와 Drive의 같은 `dataset/` 폴더에 올린다. V2를 생성했다면 `colab-lane-dataset-v2/`에서 가져온다. 소량 시험은 `training-001.tar`와 `validation-001.tar` 두 개만 올리면 된다. 전체 학습으로 넘어갈 때 나머지 TAR를 올린다. Colab은 TAR를 직접 읽는다. `report.json`, `exclusions.jsonl`, `.receipt.json`은 로컬에서 검수·재생성할 때 쓰는 파일이다.
+2. 사용할 데이터셋 폴더에서 `dataset.json`과 그 폴더의 TAR를 가져와 Drive의 같은 `dataset/` 폴더에 올린다. 소량 시험은 `training-001.tar`와 `validation-001.tar` 두 개만 올리면 된다. 전체 학습으로 넘어갈 때 나머지 TAR를 올린다. Colab은 TAR를 직접 읽는다. `report.json`, `exclusions.jsonl`, `.receipt.json`은 로컬에서 검수·재생성할 때 쓰는 파일이다.
 3. 공개 UFLDv2 **CULane ResNet18 PyTorch 체크포인트**를 내려받아 `weights/culane_res18.pth`로 올린다. 노트북은 초기 파일의 SHA-256을 실행에 기록하고 백본과 예측층을 모두 로드한다. [공개 culane_res18.pth](https://drive.google.com/file/d/1oEjJraFr-3lxhX_OXduAGFWalWa6Xh3W/view)
 4. Colab에서 **파일 → 노트 업로드**를 선택해 [train-colab.ipynb](../../notebooks/lane/train-colab.ipynb)를 연다. 기본 경로와 다르게 저장했다면 첫 코드 셀의 `PROJECT`, `DATASET`, `INITIAL_WEIGHTS`를 맞춘다.
 

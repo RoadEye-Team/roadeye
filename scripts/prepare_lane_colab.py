@@ -15,8 +15,15 @@ import cv2
 import numpy as np
 from PIL import Image
 
+if __package__:
+    from .lane_curvature import bottom_extension
+    from .lane_slot_repair import REVIEWED_SLOT_REPAIRS, repair_slots
+else:
+    from lane_curvature import bottom_extension
+    from lane_slot_repair import REVIEWED_SLOT_REPAIRS, repair_slots
+
 FORMAT_VERSION = 1
-LABEL_CONVERSION_VERSION = 2
+LABEL_CONVERSION_VERSION = 3
 ANCHOR_PRESENCE_VERSION = 1
 LANE_IDS = set(range(370, 376))
 ROW = np.linspace(0.42, 1, 72)
@@ -53,6 +60,8 @@ def intersections(
             if low == high:
                 continue
             indices = np.flatnonzero((anchors >= low) & (anchors <= high))
+            if not len(indices):
+                continue
             other = 1 - axis
             values = start[other] + (anchors[indices] - start[axis]) * (
                 (end[other] - start[other]) / (end[axis] - start[axis])
@@ -164,7 +173,8 @@ def closest_outer(
 
 
 def assign_lane_slots(
-    lanes: list[list[np.ndarray]], bounds: tuple[int, int]
+    lanes: list[list[np.ndarray]], bounds: tuple[int, int],
+    *, revisit: tuple[int, ...] = (),
 ) -> list[list[np.ndarray]]:
     width, height = bounds
     traces = {}
@@ -188,8 +198,10 @@ def assign_lane_slots(
     outer_left = closest_outer(left, -1, groups, traces, occupied)
     occupied.add(outer_left)
     outer_right = closest_outer(right, 1, groups, traces, occupied)
-    return [lanes[index] if index is not None else []
-            for index in (outer_left, left, right, outer_right)]
+    indices = [outer_left, left, right, outer_right]
+    if revisit:
+        indices = repair_slots(indices, revisit, lanes, traces, ROW, bounds)
+    return [lanes[index] if index is not None else [] for index in indices]
 
 
 def annotated_lanes(
@@ -215,9 +227,44 @@ def annotated_lanes(
 def lane_targets(
     data: dict[str, Any], image: dict[str, Any], width: int, height: int
 ) -> tuple[list, list, list]:
+    """Reproduce the V2 observed-only targets for earlier audits."""
     bounds = (width, height)
     slots = assign_lane_slots(annotated_lanes(data, image), bounds)
     return encode_lane_targets(slots, bounds)
+
+
+def lane_targets_v3(
+    data: dict[str, Any], image: dict[str, Any], width: int, height: int,
+    sample_id: str,
+) -> tuple[list, list, list]:
+    bounds = (width, height)
+    slots = assign_lane_slots(
+        annotated_lanes(data, image), bounds,
+        revisit=REVIEWED_SLOT_REPAIRS.get(sample_id, ()),
+    )
+    extensions = [bottom_extension(slot, bounds) for slot in slots]
+    augmented = [slot if extra is None else [*slot, extra]
+                 for slot, extra in zip(slots, extensions, strict=True)]
+    try:
+        return encode_lane_targets(augmented, bounds)
+    except InvalidSample as error:
+        if str(error) != "crossing_slots":
+            raise
+
+    # Retain the observed targets if extrapolation would make slots cross.
+    accepted = slots.copy()
+    targets = encode_lane_targets(accepted, bounds)
+    for i in (1, 2, 0, 3):
+        if extensions[i] is None:
+            continue
+        accepted[i] = augmented[i]
+        try:
+            targets = encode_lane_targets(accepted, bounds)
+        except InvalidSample as error:
+            if str(error) != "crossing_slots":
+                raise
+            accepted[i] = slots[i]
+    return targets
 
 
 def lane_targets_v1(
@@ -281,7 +328,9 @@ def inspect(entry: ManifestEntry) -> dict[str, Any]:
             int.from_bytes(header[16:20], "big") != width or
             int.from_bytes(header[20:24], "big") != height):
             raise InvalidSample("png_dimensions")
-        row_bins, col_bins, lanes = lane_targets(data, image, width, height)
+        row_bins, col_bins, lanes = lane_targets_v3(
+            data, image, width, height, row["image"]["sha256"]
+        )
     except (OSError, KeyError, TypeError) as error:
         raise InvalidSample("invalid_label_or_image") from error
     return {
@@ -291,7 +340,7 @@ def inspect(entry: ManifestEntry) -> dict[str, Any]:
         "width": width, "height": height,
         "group": [image[k] for k in ("road", "time", "weather", "flow")],
         "row": row_bins, "col": col_bins, "lanes": lanes,
-        # Mark observed anchors as present and all other anchors as unknown.
+        # Mark anchors on observed or accepted extended parts as present.
         "row_presence": np.where(np.asarray(row_bins) >= 0, 1, -1).tolist(),
         "col_presence": np.where(np.asarray(col_bins) >= 0, 1, -1).tolist(),
     }
@@ -369,8 +418,8 @@ def write_shard(
     identity = hashlib.sha256(
         json.dumps([
             FORMAT_VERSION, LABEL_CONVERSION_VERSION, ANCHOR_PRESENCE_VERSION,
-            [(s["id"], s["source"], s["row"], s["col"]) for s in samples],
-        ]).encode()
+            [(s["id"], s["source"], s["row"], s["col"], s["lanes"]) for s in samples],
+        ], separators=(",", ":")).encode()
     ).hexdigest()
     if path.is_file() and receipt.is_file():
         record = json.loads(receipt.read_text())
