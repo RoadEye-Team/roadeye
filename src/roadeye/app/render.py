@@ -62,16 +62,39 @@ def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
     return canvas
 
 
+# TTC가 없어도 화면에 표시하지 않는 사유. 측정이 실패한 것이 아니라 계산할 대상이나
+# 입력이 원래 없는 경우다. 사유는 frames.jsonl의 `ttc_reason`에 그대로 남는다.
+TTC_SILENT_REASONS = frozenset(
+    {
+        "not_in_path",  # 경로 밖
+        "not_closing",  # 가까워지지 않음(같은 속도이거나 멀어짐). 위험이 아니다
+        "tracker_without_ttc",  # TTC를 쓰지 않는 모드(앱 추적·추적 끔)
+        "no_distance",  # 거리 입력 없음(--distance none)
+        "missing_range",  # 2번: 이 객체에 거리 응답이 없음
+        "no_speed",
+        "estimate_only",  # 2번: 검증된 거리 프로필이 없어 경고용 속도를 주지 않음
+    }
+)
+# 추적을 막 시작해 속도를 아직 못 낸 상태. 곧 나올 수 있으므로 대기로 표시한다.
+TTC_PENDING_REASONS = frozenset({"warming_up"})
+
+
 def _ttc_text(obj: dict) -> str:
-    """경로 안 객체의 TTC 표시. 진단용 속도로 계산한 추정값은 `~`, 판정 불가는 `TTC?`."""
+    """경로 안 객체의 TTC 표시.
+
+    값이 있으면 `TTC 1.1s`(진단용 속도는 `TTC~1.1s`), 추적 시작 직후는 `TTC...`(OpenCV 글꼴은 ASCII만 그린다),
+    측정했지만 쓸 수 없는 경우(만료, 거리 불일치, 속도 변화 등)는 `TTC?`다.
+    `TTC_SILENT_REASONS`는 표시하지 않는다.
+    """
     if obj.get("ttc_s") is not None:
         approx = "~" if obj.get("ttc_speed_source") == "diagnostic" else " "
         return f" TTC{approx}{obj['ttc_s']:.1f}s"
-    # TTC를 쓰지 않는 모드(앱 추적·추적 끔)는 판정 대기처럼 보이지 않게 표시하지 않는다.
     reason = obj.get("ttc_reason")
-    if obj.get("in_path") is True and reason and reason != "tracker_without_ttc":
-        return " TTC?"
-    return ""
+    if obj.get("in_path") is not True or not reason or reason in TTC_SILENT_REASONS:
+        return ""
+    if reason in TTC_PENDING_REASONS:
+        return " TTC..."
+    return " TTC?"
 
 
 def _status_text(record: dict) -> str:
