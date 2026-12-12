@@ -79,6 +79,36 @@ def render_frame(
     return canvas
 
 
+def draw_camera_status(
+    canvas: NDArray[np.uint8],
+    *,
+    path_mode: str,
+    path_status: str,
+    target_fps: int,
+    actual_fps: float | None,
+    processing_ms: float,
+) -> None:
+    """카메라 미리보기의 좌측 하단에 상태와 프레임 예산을 표시한다."""
+    if path_mode == "lane":
+        path_text = "LANE OK" if path_status == "ok" else "LANE UNAVAILABLE"
+    else:
+        path_text = "STATIC" if path_mode == "static" else "PATH OFF"
+    budget_ms = 1000 / target_fps
+    headroom = round(100 * (1 - processing_ms / budget_ms))
+    budget_text = (
+        f"HEADROOM {headroom}%" if headroom >= 0 else f"OVER BUDGET {-headroom}%"
+    )
+    actual_text = "--" if actual_fps is None else f"{actual_fps:.1f}"
+    text = (
+        f"{path_text} | {actual_text}/{target_fps} FPS | "
+        f"{processing_ms:.0f}/{budget_ms:.0f} ms | {budget_text}"
+    )
+    height, width = canvas.shape[:2]
+    (text_width, _), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 1, 1)
+    scale = min(max(0.5, min(height, width) / 1080), max(1, width - 20) / text_width)
+    _label(canvas, text, (8, height - 8), (40, 40, 40), scale)
+
+
 def _draw_transition_center(canvas, lane):
     # The two interpolated boundaries share the same sample heights.
     center = (np.asarray(lane["left"]) + np.asarray(lane["right"])) / 2

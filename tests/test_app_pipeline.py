@@ -2,19 +2,22 @@ import json
 import tempfile
 import unittest
 from argparse import Namespace
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import DEFAULT, Mock, patch
 
 import cv2
 import numpy as np
 
+from roadeye.app import cli
 from roadeye.app.cli import parse_args, run
 from roadeye.app.judge import JudgeConfig
 from roadeye.app.path_stub import FallbackPath, NoPath, StaticPath
 from roadeye.app.pipeline import FrameProcessor
-from roadeye.app.render import render_frame
+from roadeye.app.render import draw_camera_status, render_frame
 from roadeye.app.risk_stub import NoRisk
-from roadeye.app.source import SourceStats, read_video
+from roadeye.app.source import SourceStats, read_camera, read_video
 
 CONFIG = Path(__file__).resolve().parents[1] / "configs/app.toml"
 # 200x100 프레임에서 x 60~140 (아래), y 50 위로 좁아지는 사다리꼴
@@ -288,6 +291,140 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(capture.released)
 
 
+class CameraTests(unittest.TestCase):
+    def test_camera_arguments(self):
+        args = parse_args(["--camera"])
+        self.assertEqual(args.camera, 0)
+        self.assertEqual(args.fps, 15)
+        self.assertIsNone(args.input)
+        self.assertIsNone(args.out)
+        self.assertEqual(args.detection_config, Path("configs/detection-final.toml"))
+        file_args = parse_args(["--input", "x.mp4", "--out", "out"])
+        self.assertFalse(hasattr(file_args, "fps"))
+        for argv in (
+            ["--camera", "-1"],
+            ["--camera", "--input", "x.mp4"],
+            ["--camera", "--out", "out"],
+            ["--camera", "--fps", "0"],
+            ["--camera", "--fps", "-1"],
+            ["--input", "x.mp4"],
+            ["--out", "out"],
+            ["--input", "x.mp4", "--out", "out", "--fps", "20"],
+        ):
+            with self.subTest(argv=argv), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    parse_args(argv)
+                self.assertEqual(error.exception.code, 2)
+
+    def test_live_run_uses_requested_fps_and_no_file_outputs(self):
+        args = parse_args(["--camera", "2", "--fps", "20", "--app-config", str(CONFIG)])
+        frame = np.zeros((100, 200, 3), dtype=np.uint8)
+        capture = Mock()
+        capture.isOpened.return_value = True
+        capture.read.return_value = True, frame
+        simulated_time = 1.0
+        inference_times = []
+        inference_durations = iter([0.02, 0.12, 0.02, 0.02])
+
+        def sleep(seconds):
+            nonlocal simulated_time
+            simulated_time += seconds
+
+        def detect(_):
+            inference_times.append(simulated_time)
+            sleep(next(inference_durations))
+            return []
+
+        def draw_frame(*args, **kwargs):
+            sleep(0.005)
+            return render_frame(*args, **kwargs)
+
+        detector = Mock(detect=Mock(side_effect=detect))
+        tracker_factory = Mock(return_value=FakeTracker())
+        clock = Mock(monotonic=lambda: simulated_time, sleep=sleep)
+        with (
+            patch(
+                "roadeye.app.source.cv2.VideoCapture", return_value=capture
+            ) as open_capture,
+            patch.object(cli.cv2, "waitKey", side_effect=[-1, -1, -1, ord("q")]),
+            patch.object(cli, "_show") as show,
+            patch.object(cli, "render_frame", side_effect=draw_frame),
+            patch.object(cli, "draw_camera_status", wraps=draw_camera_status) as status,
+            patch.object(cli, "time", clock),
+            patch.multiple(
+                cli,
+                list_inputs=DEFAULT,
+                JsonlWriter=DEFAULT,
+                VideoOverlayWriter=DEFAULT,
+                CaseCollector=DEFAULT,
+                write_run=DEFAULT,
+                write_image=DEFAULT,
+            ) as file_io,
+        ):
+            result = run(args, detector=detector, tracker_factory=tracker_factory)
+
+        open_capture.assert_called_once_with(2, cv2.CAP_AVFOUNDATION)
+        capture.release.assert_called_once()
+        tracker_factory.assert_called_once_with(20)
+        for operation in file_io.values():
+            operation.assert_not_called()
+        self.assertEqual(show.call_count, 4)
+        self.assertEqual(result["status"], "stopped_by_user")
+        self.assertEqual(result["inputs"][0]["fps"], 20)
+        self.assertEqual(result["inputs"][0]["frames_read"], 4)
+        np.testing.assert_allclose(np.diff(inference_times), [0.05, 0.125, 0.05])
+        metrics = status.call_args.kwargs
+        self.assertEqual(metrics["path_mode"], "static")
+        self.assertEqual(metrics["target_fps"], 20)
+        self.assertAlmostEqual(metrics["actual_fps"], 3 / 0.225)
+        self.assertAlmostEqual(metrics["processing_ms"], 50)
+
+    def test_camera_status_formats_frame_budget_at_bottom_left(self):
+        canvas = np.zeros((480, 640, 3), dtype=np.uint8)
+        cases = ((42, "HEADROOM 37%"), (80, "OVER BUDGET 20%"))
+        for processing_ms, budget_text in cases:
+            with (
+                self.subTest(processing_ms=processing_ms),
+                patch("roadeye.app.render._label") as label,
+            ):
+                draw_camera_status(
+                    canvas,
+                    path_mode="lane",
+                    path_status="ok",
+                    target_fps=15,
+                    actual_fps=14.8,
+                    processing_ms=processing_ms,
+                )
+                _, text, origin, *_ = label.call_args.args
+                expected = f"LANE OK | 14.8/15 FPS | {processing_ms}/67 ms | {budget_text}"
+                self.assertEqual(text, expected)
+                self.assertEqual(origin, (8, 472))
+
+    def test_camera_uses_receipt_timestamps_and_releases_when_read_fails(self):
+        frame = np.zeros((2, 2, 3), dtype=np.uint8)
+        capture = Mock()
+        capture.isOpened.return_value = True
+        capture.read.side_effect = [(True, frame), (True, frame), (False, None)]
+        with (
+            patch("roadeye.app.source.cv2.VideoCapture", return_value=capture),
+            patch(
+                "roadeye.app.source.monotonic_ns",
+                side_effect=[100_000_000, 173_000_000],
+            ),
+        ):
+            frames = read_camera(1)
+            first, second = next(frames)[0], next(frames)[0]
+            self.assertEqual(
+                first,
+                {"video_id": "camera:1", "frame_index": 0, "timestamp_ms": 0.0},
+            )
+            self.assertEqual(second["frame_index"], 1)
+            self.assertEqual(second["timestamp_ms"], 73.0)
+            with self.assertRaisesRegex(OSError, "stopped delivering frames"):
+                next(frames)
+        capture.release.assert_called_once()
+
+
 class RunTests(unittest.TestCase):
     """합성 영상·이미지로 실행 전체(JSONL, 결과 파일, run.json)를 확인한다."""
 
@@ -380,7 +517,11 @@ class RunTests(unittest.TestCase):
         detector = FakeDetector(
             [[vehicle], [], RuntimeError("x"), [vehicle], [vehicle], [vehicle]]
         )
-        record = run(self.args("out"), detector=detector, tracker_factory=FakeTracker)
+        with patch.object(cli, "draw_camera_status") as camera_status:
+            record = run(
+                self.args("out"), detector=detector, tracker_factory=FakeTracker
+            )
+        camera_status.assert_not_called()
         out = self.tmp / "out"
         self.assertEqual(
             [i["video_id"] for i in record["inputs"]], ["clip.mp4", "still.png"]

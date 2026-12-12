@@ -1,6 +1,7 @@
-"""영상·이미지 또는 폴더를 입력받아 탐지·경로 판정 결과를 화면에 표시하고 저장한다.
+"""파일을 분석해 결과를 저장하거나 카메라를 분석해 화면에 표시한다.
 
 python -m roadeye.app --input <파일|폴더> --out runs/app/<이름>
+python -m roadeye.app --camera [장치번호]
 """
 
 import argparse
@@ -8,6 +9,7 @@ import hashlib
 import logging
 import time
 import tomllib
+from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, closing
 from dataclasses import asdict
@@ -21,14 +23,17 @@ from .judge import JudgeConfig
 from .lane_path import LANE_DEVICES, LanePath
 from .path_stub import FallbackPath, NoPath, PathProvider, StaticPath
 from .pipeline import Detector, FrameProcessor
-from .render import render_frame
+from .render import draw_camera_status, render_frame
 from .risk_stub import NoRisk
 from .role2 import NoDistance, ReplayDistance, Role1Distance, Role2Tracking
 from .source import (
+    CAMERA_FPS,
+    CAMERA_TIME_SOURCE,
     TIME_SOURCE,
     SourceStats,
     is_video,
     list_inputs,
+    read_camera,
     read_image,
     read_video,
 )
@@ -47,6 +52,7 @@ WINDOW = "RoadEye"
 # 창이 화면보다 커져 일부만 보인다. 저장 파일은 원본 크기 그대로 둔다.
 SHOW_MAX_WIDTH_PX = 1280
 DEFAULT_DETECTION_CONFIG = Path("configs/detection-candidate-night-v2.json")
+CAMERA_DETECTION_CONFIG = Path("configs/detection-final.toml")
 # 문제 사례 종류마다 저장할 캡처 수의 상한. 목록(cases.jsonl)에는 모두 남는다.
 CASE_CAPTURES = 30
 # 이미 만든 표시 창. 창이 없을 때 getWindowProperty를 부르면 Qt 백엔드에서
@@ -77,18 +83,29 @@ def load_app_config(path: Path) -> tuple[JudgeConfig, list[list[float]]]:
 
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--input", type=Path, required=True, help="영상·이미지 파일 또는 폴더"
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--input", type=Path, help="영상·이미지 파일 또는 폴더")
+    inputs.add_argument(
+        "--camera",
+        type=int,
+        nargs="?",
+        const=0,
+        default=argparse.SUPPRESS,
+        metavar="INDEX",
+        help="macOS 카메라 번호 (생략 시 0). 분석 결과를 화면에만 표시",
     )
-    parser.add_argument("--out", type=Path, required=True, help="결과를 쓸 새 폴더")
+    parser.add_argument(
+        "--fps",
+        type=int,
+        default=argparse.SUPPRESS,
+        help=f"카메라 모드의 목표 처리 FPS (기본 {CAMERA_FPS})",
+    )
+    parser.add_argument("--out", type=Path, help="파일 입력 결과를 쓸 새 폴더")
     parser.add_argument(
         "--detection-config",
         type=Path,
-        # 팀 최신 모델(2차, #37)을 기본으로 쓴다. 시연·평가에서 옵션을 빠뜨려
-        # 기본 YOLO로 돌리는 일을 막는다.
-        default=DEFAULT_DETECTION_CONFIG,
-        help="탐지 설정 (기본: 2차 detection-candidate-night-v2.json). "
-        "B0 detection.toml, F1 detection-final.toml",
+        help="탐지 설정 (파일 기본: 2차 detection-candidate-night-v2.json, "
+        "카메라 기본: F1 detection-final.toml). B0 detection.toml",
     )
     parser.add_argument(
         "--device",
@@ -176,7 +193,26 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument(
         "--show", action="store_true", help="처리 중 화면 표시 (q/Esc 종료)"
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    camera = getattr(args, "camera", None)
+    if camera is None:
+        if hasattr(args, "fps"):
+            parser.error("--fps requires --camera")
+        if args.out is None:
+            parser.error("the following arguments are required: --out")
+    elif camera < 0:
+        parser.error("--camera requires a non-negative device index")
+    elif args.out is not None:
+        parser.error("--out cannot be used with --camera")
+    else:
+        args.fps = getattr(args, "fps", CAMERA_FPS)
+        if args.fps < 1:
+            parser.error("--fps requires a positive integer")
+    if args.detection_config is None:
+        args.detection_config = (
+            DEFAULT_DETECTION_CONFIG if camera is None else CAMERA_DETECTION_CONFIG
+        )
+    return args
 
 
 def run(
@@ -184,10 +220,12 @@ def run(
     detector: Detector | None = None,
     tracker_factory: Callable[[float], object] | None = None,
 ) -> dict:
-    """입력을 모두 처리하고 run.json에 쓸 기록을 반환한다."""
-    inputs = list_inputs(args.input)
-    if args.out.exists() and any(args.out.iterdir()):
-        raise FileExistsError(f"output folder is not empty: {args.out}")
+    """입력을 처리하고 실행 기록을 반환한다. 파일 모드는 run.json에도 쓴다."""
+    camera = getattr(args, "camera", None)
+    if camera is None:
+        inputs = list_inputs(args.input)
+        if args.out.exists() and any(args.out.iterdir()):
+            raise FileExistsError(f"output folder is not empty: {args.out}")
     judge, polygon_ratio = load_app_config(args.app_config)
     path = _make_path(args, polygon_ratio)
     # 호출자가 추적기를 넘기면(테스트) 앱 추적 모드로 동작한다.
@@ -221,7 +259,7 @@ def run(
         "tracker": mode,
         "risk_provider": "ttc" if role2 is not None else "NoRisk",
         "ttc": _ttc_record(role2, args),
-        "timestamp_source": TIME_SOURCE,
+        "timestamp_source": TIME_SOURCE if camera is None else CAMERA_TIME_SOURCE,
         "detector_error_policy": "log, record detector_status=error with detections=[], continue",
         "inputs": [],
     }
@@ -239,22 +277,29 @@ def run(
                 detector = resources.enter_context(
                     open_detector(args.detection_config, device=args.device)
                 )
-            args.out.mkdir(parents=True, exist_ok=True)
-            output_ready = True
-            for source in inputs:
-                if stopped:
-                    break
-                summary, stopped = _process_source(
-                    source, args, detector, path, judge, tracker_factory, role2
+            if camera is not None:
+                summary = _process_camera(
+                    camera, args, detector, path, judge, tracker_factory, role2
                 )
                 run_record["inputs"].append(summary)
+                stopped = True
+            else:
+                args.out.mkdir(parents=True, exist_ok=True)
+                output_ready = True
+                for source in inputs:
+                    if stopped:
+                        break
+                    summary, stopped = _process_source(
+                        source, args, detector, path, judge, tracker_factory, role2
+                    )
+                    run_record["inputs"].append(summary)
         run_record["status"] = "stopped_by_user" if stopped else "completed"
     except BaseException as error:
         run_record["status"] = "failed"
         run_record["error"] = f"{type(error).__name__}: {error}"
         raise
     finally:
-        if args.show:
+        if args.show or (camera is not None and WINDOW in _windows):
             cv2.destroyAllWindows()
             _windows.clear()
         if output_ready:
@@ -347,6 +392,61 @@ def _ttc_record(role2: Role2Tracking | None, args: argparse.Namespace) -> dict |
     }
 
 
+def _process_camera(camera, args, detector, path, judge, tracker_factory, role2):
+    path.reset(video=True)
+    if role2 is not None:
+        role2.reset()
+    fps = getattr(args, "fps", CAMERA_FPS)
+    tracker = tracker_factory(fps) if tracker_factory is not None else None
+    processor = FrameProcessor(detector, path, judge, NoRisk(), tracker, role2=role2)
+    frame_interval = 1 / fps
+    recent_frames: deque[tuple[float, float]] = deque()
+    count = 0
+    errors = 0
+    started = time.monotonic()
+    next_frame_at = started
+    log.info("camera:%d: live preview at %d FPS (q/Esc to quit)", camera, fps)
+    with closing(read_camera(camera)) as frames:
+        for identity, frame in frames:
+            remaining = next_frame_at - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
+            # 밀린 주기를 연속 실행하지 않고 실제 시작 시각에서 다시 센다.
+            frame_started = time.monotonic()
+            next_frame_at = frame_started + frame_interval
+            record = processor.process(identity, frame)
+            count += 1
+            errors += record["detector_status"] == "error"
+            canvas = render_frame(frame, record, show_track_id=not args.no_track)
+            rendered_at = time.monotonic()
+            recent_frames.append((rendered_at, (rendered_at - frame_started) * 1000))
+            # 저속에서도 간격을 계산할 수 있도록 마지막 두 관측은 남긴다.
+            while len(recent_frames) > 2 and rendered_at - recent_frames[0][0] > 1:
+                recent_frames.popleft()
+            span = rendered_at - recent_frames[0][0]
+            draw_camera_status(
+                canvas,
+                path_mode=args.path,
+                path_status=record["path"]["status"],
+                target_fps=fps,
+                actual_fps=(len(recent_frames) - 1) / span if span > 0 else None,
+                processing_ms=sum(ms for _, ms in recent_frames) / len(recent_frames),
+            )
+            _show(canvas)
+            if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
+                break
+
+    elapsed = time.monotonic() - started
+    return {
+        "video_id": f"camera:{camera}",
+        "frames_read": count,
+        "fps": fps,
+        "processing_fps": round(count / elapsed, 2) if elapsed > 0 else None,
+        "detector_errors": errors,
+        "end_reason": "stopped_by_user",
+    }
+
+
 def _process_source(source, args, detector, path, judge, tracker_factory, role2=None):
     video = is_video(source)
     stats = SourceStats(kind="video" if video else "image", path=str(source))
@@ -428,7 +528,18 @@ def main(argv=None) -> None:
         level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )
     args = parse_args(argv)
-    record = run(args)
+    camera_mode = hasattr(args, "camera")
+    try:
+        record = run(args)
+    except KeyboardInterrupt:
+        if not camera_mode:
+            raise
+        return
+    except (OSError, cv2.error) as error:
+        if not camera_mode:
+            raise
+        log.error("%s", error)
+        raise SystemExit(1) from None
     for item in record["inputs"]:
         log.info(
             "%s: %d frames, %s fps, detector errors %d, end %s",
@@ -438,4 +549,5 @@ def main(argv=None) -> None:
             item["detector_errors"],
             item["end_reason"],
         )
-    log.info("run record: %s", args.out / "run.json")
+    if not camera_mode:
+        log.info("run record: %s", args.out / "run.json")

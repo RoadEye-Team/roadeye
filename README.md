@@ -43,6 +43,19 @@ python -m unittest discover -s tests -v
 
 ## 통합 실행 프로그램
 
+### macOS 카메라 실시간 분석
+
+iPhone의 연속성 카메라가 FaceTime의 비디오 메뉴에 나타나는지 확인한 뒤 FaceTime을 종료하고 저장소 루트에서 실행합니다. `--camera`의 기본 장치 번호는 `0`입니다. 내장 카메라가 열리면 `--camera 1`처럼 OpenCV에서 사용할 장치 번호를 지정합니다. 터미널에서 카메라 접근 권한을 요청하면 허용합니다. [Apple 연결 안내](https://support.apple.com/ko-kr/102546)
+
+```bash
+python -m roadeye.app --camera
+python -m roadeye.app --camera 1 --device mps --path lane --lane-device coreml --fps 20
+```
+
+카메라 모드는 F1을 기본 탐지 모델로 사용합니다. `--fps`로 목표 처리율을 정하며 기본값은 15입니다. 화면 좌측 하단에 경로 상태, 실제/목표 FPS, 처리/예산 시간(ms), 연산 여유율을 표시합니다. 최근 약 1초 동안의 분석과 오버레이 합성 시간을 평균하고, 목표 프레임 시간 중 그 평균을 빼고 남은 비율을 여유율로 표시합니다. `--input`과 `--out`은 생략하고, 결과 영상·프레임 로그·캡처는 저장하지 않습니다. `q`, `Esc` 또는 `Ctrl+C`로 종료합니다.
+
+### 파일 및 폴더 분석
+
 위 개발 환경과 가중치를 준비한 뒤 저장소 루트에서 실행합니다. `--input`에는 영상·이미지 파일 또는 이들이 든 폴더를, `--out`에는 비어 있는 새 폴더를 지정합니다. 기본 탐지 모델은 팀 최신 2차 모델(`configs/detection-candidate-night-v2.json`)이며, 가중치는 [2차 모델 안내](docs/object-detection/handoffs/phase2.md)대로 준비합니다. 기본 YOLO11n(B0)은 `--detection-config configs/detection.toml`, F1은 `--detection-config configs/detection-final.toml`로 바꿉니다. 추론 장치는 `--device cpu`처럼 바꿀 수 있습니다.
 
 ```bash
