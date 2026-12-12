@@ -4,8 +4,8 @@
 앱의 ByteTrack은 실행하지 않는다. 같은 프레임의 객체는 프레임 키와 탐지 인덱스·토큰으로,
 여러 프레임에 걸친 객체는 2번 `track_id`로 잇는다.
 
-거리는 1번 담당이다. 1번 실행기가 저장소에 들어오기 전까지는 `DistanceSource`로 임시 거리를
-넣는다. `NoDistance`는 거리를 보내지 않고(2번이 거리 누락으로 확정), `ReplayDistance`는
+거리는 1번 담당이고 `DistanceSource`로 받는다. `Role1Distance`는 1번 거리 실행기로 현재 박스에서
+계산하고, `NoDistance`는 거리를 보내지 않으며(2번이 거리 누락으로 확정), `ReplayDistance`는
 1번이 저장한 거리 응답(JSONL)을 프레임 번호로 다시 넣는다.
 """
 
@@ -45,6 +45,30 @@ class NoDistance:
 
     def measure(self, context: FrameContext, detections: list[dict]) -> dict | None:
         return None
+
+
+class Role1Distance:
+    """1번 거리 실행기(`roadeye.distance.HeightPriorDistance`)로 현재 프레임 박스의 거리를 계산한다.
+
+    카메라 설정 TOML의 `image_width`·`image_height`를 `image_size`로 노출한다. 1번 실행기는
+    원본 좌표 범위를 벗어난 박스를 무효로 처리하므로, 다른 크기의 영상에 쓰면 거리가 모두
+    비게 된다. `Role2Tracking`이 프레임 크기와 대조해 다르면 오류로 알린다.
+    """
+
+    def __init__(self, config: Path):
+        import tomllib
+
+        from roadeye.distance import HeightPriorDistance
+
+        self._runner = HeightPriorDistance.from_config(config)
+        with Path(config).open("rb") as stream:
+            settings = tomllib.load(stream)
+        self.image_size = (settings["image_width"], settings["image_height"])
+        self.method_id = self._runner.method_id
+        self.calibration_id = self._runner.calibration_id
+
+    def measure(self, context: FrameContext, detections: list[dict]) -> dict | None:
+        return self._runner.measure(context, detections)
 
 
 class ReplayDistance:
@@ -161,6 +185,13 @@ class Role2Tracking:
         (`clock_unavailable`: 촬영시각 없음 등)다. 2번은 촬영시각으로 ID와 속도를 이으므로
         시각이 없는 프레임(정지 이미지, 시각을 못 얻은 영상 프레임)은 `track_id`가 null이다.
         """
+        expected = getattr(self.distance, "image_size", None)
+        frame_size = (image_hw[1], image_hw[0])
+        if expected is not None and tuple(expected) != frame_size:
+            raise ValueError(
+                f"distance config is for {expected[0]}x{expected[1]} frames, "
+                f"got {frame_size[0]}x{frame_size[1]}"
+            )
         if self._delivery is None or self._video_id != identity["video_id"]:
             self._video_id = identity["video_id"]
             # 박스 하단 이동률(image_size_px)은 TTC에 쓰지 않으므로 계산하지 않는다.

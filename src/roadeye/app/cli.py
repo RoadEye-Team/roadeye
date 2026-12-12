@@ -23,7 +23,7 @@ from .path_stub import FallbackPath, NoPath, PathProvider, StaticPath
 from .pipeline import Detector, FrameProcessor
 from .render import render_frame
 from .risk_stub import NoRisk
-from .role2 import NoDistance, ReplayDistance, Role2Tracking
+from .role2 import NoDistance, ReplayDistance, Role1Distance, Role2Tracking
 from .source import (
     TIME_SOURCE,
     SourceStats,
@@ -124,10 +124,17 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--no-track", action="store_true", help="추적 ID를 붙이지 않음")
     parser.add_argument(
         "--distance",
-        choices=["none", "replay"],
+        choices=["none", "role1", "replay"],
         default="none",
         help="1번 거리 입력. none: 거리 없음(TTC 판정 불가), "
+        "role1: 1번 거리 실행기로 현재 박스에서 계산 (--distance-config), "
         "replay: 1번이 저장한 거리 응답 JSONL (--distance-replay)",
+    )
+    parser.add_argument(
+        "--distance-config",
+        type=Path,
+        help="1번 거리 실행기의 카메라 설정 TOML. 입력 영상과 같은 크기여야 한다 "
+        "(예: configs/distance-kitti-0011.toml, configs/distance-blackbox-1080p-assumed.toml)",
     )
     parser.add_argument(
         "--distance-replay",
@@ -142,12 +149,12 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument(
         "--distance-method",
         default="role1_bbox_height_v1",
-        help="거리 응답의 방법 ID (2번 기록용)",
+        help="replay 거리 응답의 방법 ID (2번 기록용)",
     )
     parser.add_argument(
         "--distance-calibration",
         default="unknown",
-        help="거리 응답의 카메라 보정 ID (예: kitti_tracking_0011_p2)",
+        help="replay 거리 응답의 카메라 보정 ID (예: kitti_tracking_0011_p2)",
     )
     parser.add_argument(
         "--ttc-diagnostic",
@@ -289,7 +296,12 @@ def _path_record(path: PathProvider, args: argparse.Namespace) -> dict | None:
 
 
 def _make_role2(args: argparse.Namespace) -> Role2Tracking:
-    if getattr(args, "distance", "none") == "replay":
+    kind = getattr(args, "distance", "none")
+    if kind == "role1":
+        if args.distance_config is None:
+            raise ValueError("--distance role1 needs --distance-config")
+        distance = Role1Distance(args.distance_config)
+    elif kind == "replay":
         if args.distance_replay is None or args.distance_replay_requests is None:
             raise ValueError(
                 "--distance replay needs --distance-replay and --distance-replay-requests"
@@ -306,6 +318,12 @@ def _make_role2(args: argparse.Namespace) -> Role2Tracking:
     return Role2Tracking(distance, ttc)
 
 
+def _config_record(path: Path | None) -> dict | None:
+    if path is None:
+        return None
+    return {"path": str(path), "sha256": _sha256(path)}
+
+
 def _ttc_record(role2: Role2Tracking | None, args: argparse.Namespace) -> dict | None:
     if role2 is None:
         return None
@@ -314,6 +332,9 @@ def _ttc_record(role2: Role2Tracking | None, args: argparse.Namespace) -> dict |
         "distance_source": type(role2.distance).__name__,
         "distance_method": role2.distance.method_id,
         "distance_calibration": role2.distance.calibration_id,
+        "distance_config": _config_record(getattr(args, "distance_config", None))
+        if isinstance(role2.distance, Role1Distance)
+        else None,
         "policy": "in_path only; ttc = distance / closing speed; "
         "high < high_s, caution < caution_s; missing or stale -> null (12/9)",
     }

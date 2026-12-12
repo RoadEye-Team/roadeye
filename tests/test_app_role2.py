@@ -11,7 +11,12 @@ from roadeye.app.judge import JudgeConfig
 from roadeye.app.path_stub import StaticPath
 from roadeye.app.pipeline import FrameProcessor
 from roadeye.app.risk_stub import NoRisk
-from roadeye.app.role2 import NoDistance, ReplayDistance, Role2Tracking
+from roadeye.app.role2 import (
+    NoDistance,
+    ReplayDistance,
+    Role1Distance,
+    Role2Tracking,
+)
 from roadeye.app.ttc import TtcConfig
 from roadeye.tracking import FrameContext, optical_distance_batch
 from roadeye.tracking.contract import Observation
@@ -281,6 +286,63 @@ class ReplayDistanceTests(unittest.TestCase):
         self.assertIsNone(
             self.replay.measure(self.context, self.requests(self.saved[:1]))
         )
+
+
+class Role1DistanceTests(unittest.TestCase):
+    """1번 거리 실행기를 현재 프레임 박스로 호출한다."""
+
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._dir.name)
+
+    def tearDown(self):
+        self._dir.cleanup()
+
+    def config(self, width=200, height=100):
+        path = self.tmp / f"camera-{width}x{height}.toml"
+        path.write_text(
+            'calibration_id = "test_camera"\n'
+            f"image_width = {width}\nimage_height = {height}\n"
+            'fy_px = 100.0\n\n[height_priors_m]\n"0" = 1.5\n',
+            encoding="utf-8",
+        )
+        return path
+
+    def test_distance_is_computed_from_current_boxes(self):
+        distance = Role1Distance(self.config())
+        self.assertEqual(distance.image_size, (200, 100))
+        self.assertEqual(distance.method_id, "role1_bbox_height_v1")
+        self.assertEqual(distance.calibration_id, "test_camera")
+        records = run_frames(Role2Tracking(distance), APPROACH)
+        # 거리 = fy × 대표 높이 ÷ 박스 높이: 6번째 프레임 박스 높이 40 px → 3.75 m
+        obj = records[5]["detections"][0]
+        self.assertAlmostEqual(obj["distance_m"], 100 * 1.5 / 40)
+        self.assertEqual(records[5]["tracking_status"], "ok")
+        # 마지막 프레임은 박스가 영상 아래 경계(1 px 허용)에 닿아 1번이 거리를 주지 않는다
+        last = records[-1]["detections"][0]
+        self.assertIsNone(last["distance_m"])
+        # 광축 거리라 경고용 속도는 없다. 진단용 속도를 쓰지 않으면 TTC도 없다.
+        self.assertIsNone(obj["ttc_s"])
+        self.assertEqual(last["display"], "in_path")
+
+    def test_frame_size_mismatch_is_reported(self):
+        records = run_frames(
+            Role2Tracking(Role1Distance(self.config(width=300))), APPROACH[:2]
+        )
+        record = records[0]
+        self.assertEqual(record["tracking_status"], "error")
+        self.assertIn("300x100", record["tracking_error"])
+        self.assertIn("200x100", record["tracking_error"])
+        self.assertEqual(record["detections"][0]["display"], "in_path")
+
+    def test_repository_configs_load(self):
+        root = Path(__file__).resolve().parents[1] / "configs"
+        sizes = {
+            "distance-kitti-0011.toml": (1242, 375),
+            "distance-blackbox-1080p-assumed.toml": (1920, 1080),
+        }
+        for name, size in sizes.items():
+            self.assertEqual(Role1Distance(root / name).image_size, size, name)
 
 
 if __name__ == "__main__":
