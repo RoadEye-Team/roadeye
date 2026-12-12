@@ -18,3 +18,7 @@ runs/
 *.mov
 *.egg-info/
 .ruff_cache/
+compiled_models/
+*.dylib
+coreml_bridge.dylib
+coreml_bridge.m
