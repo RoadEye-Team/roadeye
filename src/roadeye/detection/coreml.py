@@ -254,7 +254,16 @@ class CoreMLDetector:
     @torch.inference_mode()
     def _component(self, name, tensor, frame_shape):
         detector = self.components[name]
-        scores = torch.from_numpy(self.models[name, *tensor.shape[2:]].predict(tensor))
+        model = self.models[name, *tensor.shape[2:]]
+        try:
+            scores = torch.from_numpy(model.predict(tensor))
+        finally:
+            if isinstance(model, IsolatedCoreMLModel) and model.closed:
+                log.warning(
+                    "Core ML worker %s %sx%s closed; later frames use MPS for this stream and shape until the detector is reopened",
+                    name,
+                    *tensor.shape[2:],
+                )
         boxes = non_max_suppression(
             scores,
             detector._conf if self.recall and name in self.recall.aux else 0.001,
@@ -348,12 +357,17 @@ class CoreMLDetector:
 
             def start_aux():
                 # Standard mode waits for fusion to confirm available slots.
-                # An uncovered auxiliary shape uses its original MPS dispatch.
+                # Missing or closed workers use the original MPS dispatch.
+                # Keep closed workers owned so close() can retry cleanup.
                 for name in auxiliary:
                     try:
                         tensor = tensor_for(name)
-                        if tensor is not None:
-                            submit(name, tensor)
+                        if tensor is None:
+                            continue
+                        model = self.models[name, *tensor.shape[2:]]
+                        if isinstance(model, IsolatedCoreMLModel) and model.closed:
+                            continue
+                        submit(name, tensor)
                     except Exception as error:  # noqa: BLE001 — optional stream boundary
                         # Let the stream's regular error handler preserve other detections.
                         failure = Future()

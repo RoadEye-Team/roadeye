@@ -283,3 +283,37 @@ class FastDispatchTest(unittest.TestCase):
             [call.args[0] for call in self.det._component.call_args_list],
             self.det.components,
         )
+
+    @patch("roadeye.detection.coreml.frame_probability", return_value=0.9)
+    def test_closed_worker_falls_back_only_for_its_own_stream_and_shape(self, _light):
+        from roadeye.detection.coreml_native import IsolatedCoreMLModel
+
+        failed = IsolatedCoreMLModel.__new__(IsolatedCoreMLModel)
+        failed.closed = True
+        self.det.models["quality", 4, 8] = failed
+        fallback = Mock(return_value=["mps"])
+        quality = self.det._dispatch("quality", fallback, expected_conf=None)
+        coco = self.det._dispatch(
+            "coco", Mock(side_effect=AssertionError), expected_conf=None
+        )
+        self.det._component.return_value = ["coreml"]
+
+        def fuse(frame, *, start_aux, **kwargs):
+            if start_aux is not None:
+                start_aux()
+            return quality(frame) + coco(frame)
+
+        self.det.recall.detect.side_effect = fuse
+        for fast in (True, False):
+            self.det.fast_recall = fast
+            self.det._component.reset_mock()
+            self.assertEqual(self.det.detect(self.frame), ["mps", "coreml"])
+            self.assertCountEqual(
+                [call.args[0] for call in self.det._component.call_args_list],
+                [*MODEL_ORDER, "coco"],
+            )
+        self.assertEqual(fallback.call_count, 2)
+        for name in self.det.components:
+            self.det.models[name, 3, 8] = Mock()
+        self.assertEqual(self.det.detect(self.frame[:3]), ["coreml", "coreml"])
+        self.assertEqual(fallback.call_count, 2)
