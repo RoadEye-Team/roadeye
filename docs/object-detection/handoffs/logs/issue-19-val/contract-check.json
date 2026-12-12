@@ -1,0 +1,91 @@
+{
+  "sample_id": "aihub597__bb_3_160511_pedestrian_118_008__070",
+  "source_video_id": "bb_3_160511_pedestrian_118_008",
+  "sequence_frame_number": 70,
+  "input_shape": [
+    1080,
+    1920,
+    3
+  ],
+  "input_unchanged": true,
+  "model_names": {
+    "0": "vehicle",
+    "1": "pedestrian",
+    "2": "motorcycle",
+    "3": "bicycle"
+  },
+  "device": "cpu",
+  "fp16": false,
+  "weights_sha256": "ef9ef3f8cfa6105bbad0d02304937b185535402385c396a8566521334189ae60",
+  "detections": [
+    {
+      "class_id": 0,
+      "class_name": "vehicle",
+      "confidence": 0.834622323513031,
+      "bbox_xyxy": [
+        458.5591125488281,
+        556.7599487304688,
+        669.062255859375,
+        660.1137084960938
+      ]
+    },
+    {
+      "class_id": 0,
+      "class_name": "vehicle",
+      "confidence": 0.7612535357475281,
+      "bbox_xyxy": [
+        1268.540771484375,
+        439.5832214355469,
+        1684.5711669921875,
+        884.7147216796875
+      ]
+    },
+    {
+      "class_id": 0,
+      "class_name": "vehicle",
+      "confidence": 0.7547834515571594,
+      "bbox_xyxy": [
+        686.9098510742188,
+        533.97216796875,
+        960.535400390625,
+        723.667236328125
+      ]
+    },
+    {
+      "class_id": 0,
+      "class_name": "vehicle",
+      "confidence": 0.5161813497543335,
+      "bbox_xyxy": [
+        986.7977294921875,
+        542.2769775390625,
+        1060.9034423828125,
+        587.661865234375
+      ]
+    },
+    {
+      "class_id": 0,
+      "class_name": "vehicle",
+      "confidence": 0.3632912337779999,
+      "bbox_xyxy": [
+        241.71429443359375,
+        555.526611328125,
+        335.5229797363281,
+        673.247314453125
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "pedestrian",
+      "confidence": 0.19993749260902405,
+      "bbox_xyxy": [
+        1272.3828125,
+        460.70489501953125,
+        1374.7318115234375,
+        868.154541015625
+      ]
+    }
+  ],
+  "compared_val_images": 520,
+  "exact_prediction_lists": 520,
+  "all_light_group_class_counts_match": true
+}

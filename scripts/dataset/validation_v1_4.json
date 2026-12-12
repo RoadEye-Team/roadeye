@@ -1,0 +1,42 @@
+{
+  "new_source_labels_checked": 3578,
+  "new_source_boxes_checked": 26195,
+  "new_class_boxes": {
+    "0": 22179,
+    "1": 2985,
+    "2": 554,
+    "3": 477
+  },
+  "new_class_images": {
+    "0": 3466,
+    "1": 1235,
+    "2": 442,
+    "3": 342
+  },
+  "max_inverse_error_px": 9.600012162991334e-08,
+  "new_negative": 86,
+  "prior_manifest_and_files_checked": 485,
+  "cumulative_box_counts": {
+    "0": 23536,
+    "1": 3180,
+    "2": 685,
+    "3": 630
+  },
+  "cumulative_images": 4063,
+  "cumulative_boxes": 28031,
+  "exact_split_conflicts": 0,
+  "diagnostic_excluded": 9,
+  "visual_similarity_screen": {
+    "new_images": 3578,
+    "new_video_previews": 78,
+    "reserved_references": 165,
+    "maximum_similarity": 0.842229425907135,
+    "review_threshold": 0.9
+  },
+  "images_597_decoded": 8040,
+  "images_71932_decoded": 6397,
+  "videos_decoded": 219,
+  "source_semantic_accuracy_guaranteed": false,
+  "ultralytics_loader_executed": false,
+  "model_trained": false
+}

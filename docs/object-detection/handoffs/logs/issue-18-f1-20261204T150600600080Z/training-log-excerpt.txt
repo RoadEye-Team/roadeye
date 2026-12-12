@@ -1,0 +1,3 @@
+EarlyStopping: Training stopped early as no improvement observed in last 10 epochs. Best results observed at epoch 17, best model saved as best.pt.
+27 epochs completed in 0.828 hours.
+best.pt SHA-256: ef9ef3f8cfa6105bbad0d02304937b185535402385c396a8566521334189ae60

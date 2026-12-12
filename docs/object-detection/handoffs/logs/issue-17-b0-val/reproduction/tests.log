@@ -1,0 +1,53 @@
+test_base_model_rejects_project_names (test_detection.ConfigTests.test_base_model_rejects_project_names) ... ok
+test_coco_mapping (test_detection.ConfigTests.test_coco_mapping) ... ok
+test_copy_budget_survives_source_change (test_detection.ConfigTests.test_copy_budget_survives_source_change) ... ok
+test_digest_is_required_and_validated (test_detection.ConfigTests.test_digest_is_required_and_validated) ... ok
+test_finalizer_logs_failed_removal_and_next_load_recovers (test_detection.ConfigTests.test_finalizer_logs_failed_removal_and_next_load_recovers) ... ok
+test_finetuned_class_order (test_detection.ConfigTests.test_finetuned_class_order) ... ok
+test_finetuned_load_uses_verified_snapshot (test_detection.ConfigTests.test_finetuned_load_uses_verified_snapshot) ... ok
+test_invalid_configs (test_detection.ConfigTests.test_invalid_configs) ... ok
+test_invalid_mappings (test_detection.ConfigTests.test_invalid_mappings) ... ok
+test_load_error_survives_snapshot_teardown_failures (test_detection.ConfigTests.test_load_error_survives_snapshot_teardown_failures) ... ok
+test_missing_weights (test_detection.ConfigTests.test_missing_weights) ... ok
+test_other_owner_is_rejected_even_in_private_mode (test_detection.ConfigTests.test_other_owner_is_rejected_even_in_private_mode) ... ok
+test_reclaim_interrupted_copy_preserves_live_model (test_detection.ConfigTests.test_reclaim_interrupted_copy_preserves_live_model) ... ok
+test_reclamation_error_is_local_to_one_stale_entry (test_detection.ConfigTests.test_reclamation_error_is_local_to_one_stale_entry) ... ok
+test_registry_lock_error_stops_snapshot_creation (test_detection.ConfigTests.test_registry_lock_error_stops_snapshot_creation) ... ok
+test_release_mapping (test_detection.ConfigTests.test_release_mapping) ... ok
+test_replaced_weights_rejected_before_yolo (test_detection.ConfigTests.test_replaced_weights_rejected_before_yolo) ... ok
+test_symlink_parent_rejected_before_root_creation (test_detection.ConfigTests.test_symlink_parent_rejected_before_root_creation) ... ok
+test_unmapped_config (test_detection.ConfigTests.test_unmapped_config) ... ok
+test_unsafe_snapshot_path_is_rejected_before_cleanup (test_detection.ConfigTests.test_unsafe_snapshot_path_is_rejected_before_cleanup) ... ok
+test_writable_acl_on_snapshot_parent_is_rejected (test_detection.ConfigTests.test_writable_acl_on_snapshot_parent_is_rejected) ... ok
+test_detection_is_json_serializable (test_detection.ContractTests.test_detection_is_json_serializable) ... ok
+test_frame_is_read_only_for_validation (test_detection.ContractTests.test_frame_is_read_only_for_validation) ... ok
+test_invalid_detection (test_detection.ContractTests.test_invalid_detection) ... ok
+test_invalid_frames (test_detection.ContractTests.test_invalid_frames) ... ok
+test_coco_mapping_clipping_and_json (test_detector.DetectorTests.test_coco_mapping_clipping_and_json) ... ok
+test_empty_and_degenerate_boxes (test_detector.DetectorTests.test_empty_and_degenerate_boxes) ... ok
+test_finetuned_direct_ids (test_detector.DetectorTests.test_finetuned_direct_ids) ... ok
+test_invalid_frame_or_conf_never_predicts (test_detector.DetectorTests.test_invalid_frame_or_conf_never_predicts) ... ok
+test_malformed_output_and_backend_failure (test_detector.DetectorTests.test_malformed_output_and_backend_failure) ... ok
+test_missing_mapping (test_detector.DetectorTests.test_missing_mapping) ... ok
+test_vehicle_nms_preserves_other_classes_and_separate_boxes (test_detector.DetectorTests.test_vehicle_nms_preserves_other_classes_and_separate_boxes) ... ok
+test_eof_after_last_frame (test_detector.VideoTests.test_eof_after_last_frame) ... ok
+test_failed_open_and_inference_release_capture (test_detector.VideoTests.test_failed_open_and_inference_release_capture) ... ok
+test_premature_or_unconfirmed_eof (test_detector.VideoTests.test_premature_or_unconfirmed_eof) ... ok
+test_ap_cap_does_not_truncate_operating_predictions (test_evaluation.EvaluationTests.test_ap_cap_does_not_truncate_operating_predictions) ... ok
+test_empty_predictions_and_unsupported_classes (test_evaluation.EvaluationTests.test_empty_predictions_and_unsupported_classes) ... ok
+test_failed_sample_is_recorded_separately_from_empty_success (test_evaluation.EvaluationTests.test_failed_sample_is_recorded_separately_from_empty_success) ... ok
+test_id_map_rejects_missing_duplicate_or_absent_selection (test_evaluation.EvaluationTests.test_id_map_rejects_missing_duplicate_or_absent_selection) ... ok
+test_low_confidence_tp_duplicate_and_background_fp (test_evaluation.EvaluationTests.test_low_confidence_tp_duplicate_and_background_fp) ... ok
+test_off_diagonal_confusion_is_fp_and_fn_in_classwise_metrics (test_evaluation.EvaluationTests.test_off_diagonal_confusion_is_fp_and_fn_in_classwise_metrics) ... ok
+test_perfect_predictions_keep_vehicle_zero_and_original_geometry (test_evaluation.EvaluationTests.test_perfect_predictions_keep_vehicle_zero_and_original_geometry) ... ok
+test_changed_valid_label_is_rejected (test_smoke_train.TrainingInputTests.test_changed_valid_label_is_rejected) ... ok
+test_changed_validation_image_is_rejected (test_smoke_train.TrainingInputTests.test_changed_validation_image_is_rejected) ... ok
+test_report_cannot_approve_another_manifest (test_smoke_train.TrainingInputTests.test_report_cannot_approve_another_manifest) ... ok
+test_report_cannot_redirect_validation_to_test (test_smoke_train.TrainingInputTests.test_report_cannot_redirect_validation_to_test) ... ok
+test_snapshot_contains_only_verified_training_pairs (test_smoke_train.TrainingInputTests.test_snapshot_contains_only_verified_training_pairs) ... ok
+test_trainer_uses_verified_checkpoint_until_training_finishes (test_smoke_train.TrainingInputTests.test_trainer_uses_verified_checkpoint_until_training_finishes) ... ok
+
+----------------------------------------------------------------------
+Ran 48 tests in 1.779s
+
+OK

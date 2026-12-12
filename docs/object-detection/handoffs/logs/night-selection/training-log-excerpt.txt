@@ -1,0 +1,3 @@
+f2-night-v12-20261206 /content/drive/MyDrive/RoadEye-night-results/f2-night-v12-20261206/logs-20261205T174139171009Z/train.log
+optimizer: 'optimizer=auto' found, ignoring 'lr0=0.01' and determining best 'optimizer' and 'lr0' automatically...
+optimizer: AdamW(lr=0.00125, momentum=0.9) with parameter groups 81 weight(decay=0.0), 88 weight(decay=0.0005), 87 bias(decay=0.0)

@@ -1,0 +1,17 @@
+weights = "../weights/quality1.pt"
+weights_sha256 = "2b8be01a10b0eb7e2ab8875ea1fa36584098284920d4a6ba0175066e6dcef649"
+model_kind = "finetuned"
+device = "cpu"
+imgsz = 768
+conf = 0.15
+nms_iou = 0.6
+
+[mapping]
+version = "aihub597-road-objects-v1.1"
+project_names = ["vehicle", "pedestrian", "motorcycle", "bicycle"]
+
+[class_conf]
+vehicle = 0.30
+pedestrian = 0.18
+motorcycle = 0.25
+bicycle = 0.20

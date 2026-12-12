@@ -1,0 +1,25 @@
+# 모델 경로는 이 파일을 기준으로 해석합니다.
+weights = "../weights/ufldv2_culane_res18.onnx"
+device = "auto"
+temporal_path = true
+ego_x_ratio = 0.5
+reference_y_ratio = 0.85
+min_span_ratio = 0.15
+min_lane_width_ratio = 0.08
+max_lane_width_ratio = 0.90
+margin_ratio = 0.5
+
+[lane_change]
+# 경계 접근과 목표 차로 정착에 필요한 관측 시간, 추적 공백의 허용 시간,
+# 차로 변경 판정의 최대 시간 순서입니다.
+approach_ms = 300
+settle_ms = 500
+max_gap_ms = 250
+max_maneuver_ms = 5000
+# 아래 비율은 원본 이미지의 픽셀 폭 대신 기준 차로 폭을 단위로 씁니다.
+# 접근했다고 보는 경계까지의 거리, 최소 횡이동 거리, 공유 경계를 넘어야 하는 최소 거리,
+# 프레임 간 경계 연결의 최대 거리 순서입니다.
+approach_ratio = 0.30
+min_shift_ratio = 0.10
+crossing_margin_ratio = 0.05
+match_distance_ratio = 0.35

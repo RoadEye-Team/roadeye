@@ -1,0 +1,29 @@
+{
+  "release": "aihub597-road-objects-v1.2-night",
+  "base_manifest_sha256": "6763cea94e2e0428131268292c0f08692953f28eebc4f52da5be022babbdf502",
+  "addition_manifest_sha256": "3b1f155cc156e408b1e424b3910755fa3ffce7c81b8b622be37bcaae5241eaab",
+  "images": {
+    "train": 2048,
+    "val": 520
+  },
+  "scenes": {
+    "train": 59,
+    "val": 13
+  },
+  "boxes": {
+    "train": {
+      "0": 6181,
+      "1": 1286,
+      "2": 737,
+      "3": 556
+    },
+    "val": {
+      "0": 1372,
+      "1": 310,
+      "2": 160,
+      "3": 169
+    }
+  },
+  "fixed_val_ground_truth_sha256": "4bb4de0d2b35b746e8204282076d44830f7cb33d6aae1c09111fcab2ad63aecb",
+  "test_images_in_training_snapshot": 0
+}

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roadeye"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["ultralytics==8.4.226", "numpy", "scipy", "torch", "filelock>=4.3.2", "pycocotools==2.0.11", "lap>=0.5.12"]
+
+[project.optional-dependencies]
+dev = ["ruff==0.17.6"]
+lane = ["onnxruntime>=1.20,<2", "opencv-python"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
