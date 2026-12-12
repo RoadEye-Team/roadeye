@@ -240,6 +240,57 @@ class CoreMLRouteTest(unittest.TestCase):
                     self.det._load_night_recall(assets, assets)
                 loader.assert_not_called()
 
+    def test_expanded_and_original_packages_open_their_verified_shapes(self):
+        from hashlib import sha256
+
+        members = (
+            "Manifest.json",
+            "Data/com.apple.CoreML/model.mlmodel",
+            "Data/com.apple.CoreML/weights/weight.bin",
+        )
+        for folder, heights in (
+            ("night-recall-1280", (736, 992)),
+            ("night-recall-1280-v2", (736, 768, 992, 1024)),
+        ):
+            with self.subTest(folder=folder), tempfile.TemporaryDirectory() as tmp:
+                assets = Path(tmp) / folder
+                hashes = {}
+                aux = {"coco": Mock(), "quality": Mock()}
+                for name, detector in aux.items():
+                    detector._model.names = {0: "person"}
+                    for height in heights:
+                        for member in members:
+                            rel = f"{name}-{height}.mlpackage/{member}"
+                            dest = assets / rel
+                            dest.parent.mkdir(parents=True, exist_ok=True)
+                            dest.write_bytes(b"data")
+                            hashes[rel] = sha256(b"data").hexdigest()
+                manifest = json.dumps(hashes).encode()
+                (assets / "files.json").write_bytes(manifest)
+                with (
+                    patch.dict(
+                        "os.environ",
+                        ROADEYE_RECALL_MANIFEST_SHA256=sha256(manifest).hexdigest(),
+                    ),
+                    patch(
+                        "roadeye.detection.night_recall.NightRecallDetector",
+                        return_value=Mock(aux=aux),
+                    ),
+                    patch("roadeye.detection.coreml.IsolatedCoreMLModel") as loader,
+                ):
+                    self.det._load_night_recall(assets, assets)
+                self.assertCountEqual(
+                    [
+                        (call.args[1].stem, call.args[2])
+                        for call in loader.call_args_list
+                    ],
+                    [
+                        (f"{name}-{height}", height)
+                        for name in aux
+                        for height in heights
+                    ],
+                )
+
     def test_cpu_profile_fails_before_loading_assets(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "coreml.json"

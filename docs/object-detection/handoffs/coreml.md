@@ -31,11 +31,11 @@ python -m roadeye.detection.example --config configs/detection-coreml.json --dev
 
 ## 1280 야간 보조 탐지 함께 사용
 
-기존 2차 Core ML 패키지를 먼저 설치한다. 추가 패키지는 YOLO26m과 quality1을 FP32로 변환한 모델 4개를 담고 있다. 저장소 루트에서 팀 전달본을 설치하거나 기존 2차 가중치에서 직접 생성할 수 있다.
+기존 2차 Core ML 패키지를 먼저 설치한다. 추가 패키지는 YOLO26m과 quality1을 FP32로 변환한 입력 높이 4종에 대응하는 모델 8개를 담고 있다. 저장소 루트에서 팀 전달본을 설치하거나 기존 2차 가중치에서 직접 생성할 수 있다.
 
 ```sh
-archive="$HOME/Downloads/RoadEye_1280_야간보조_CoreML.zip"
-printf '%s  %s\n' 6254f8cc0fc85ae42b0f1646e3996d6e11fe1ff8658ad272a3fabf4eefae2eb8 "$archive" | shasum -a 256 -c - &&
+archive="$HOME/Downloads/RoadEye_1280_CoreML_4개입력.zip"
+printf '%s  %s\n' 2218f20d0b5820ece996773413d7098d1c21dd21c38aba0da887f406248a5e83 "$archive" | shasum -a 256 -c - &&
   unzip -n "$archive" -d .
 ```
 
@@ -48,14 +48,14 @@ python scripts/build_night_recall_coreml.py
 
 팀 ZIP은 코드에 고정한 SHA-256으로 모델 파일 목록을 검증한다. 직접 빌드했다면 빌드 직후 출력된 `export ROADEYE_RECALL_MANIFEST_SHA256=...` 명령을 앱을 실행할 터미널에 적용한다. 이 값은 빌드 시점에 보관한다. 로더는 모델을 열 때 파일 목록과 패키지 내용을 검증하고, 검증한 바이트의 사본을 Core ML에 전달한다.
 
-두 설치 방법 모두 모델을 `weights/coreml/compiled_models/night-recall-1280/`에 둔다. 통합 앱에서는 아래 명령을 사용한다. 명령 생성 화면에서도 객체 탐지를 **RoadEye 2차 + 1280 야간 보조**로 선택할 수 있다.
+두 설치 방법 모두 모델을 `weights/coreml/compiled_models/night-recall-1280-v2/`에 둔다. 새 디렉터리가 없으면 기존 2종 입력 패키지(`night-recall-1280/`)를 읽는다. 통합 앱에서는 아래 명령을 사용한다. 명령 생성 화면에서도 객체 탐지를 **RoadEye 2차 + 1280 야간 보조**로 선택할 수 있다.
 
 ```sh
 python -m roadeye.app --input night.mp4 --out runs/night-recall-coreml \
   --detection-config configs/detection-night-recall-1280-coreml.json
 ```
 
-주간·야간 판별과 후보 선택 규칙은 PyTorch 야간 보조 설정과 같다. 지원 입력에서는 2차 모델 출력을 한 번 계산해 운영 탐지와 저점수 후보 생성에 재사용한다. 야간 확률이 0.10 이상이고 2차 모델의 기본 박스가 297개 이하일 때만 두 보조 작업을 시작한다. 298개 이상이면 기본 결과를 바로 반환한다. 보조 입력은 letterbox 후 높이×너비 736×1280, 992×1280을 지원하며 각각 1920×1080, 872×672 원본에 대응한다. 기본 모델의 입력 형상을 지원하면 기본 탐지는 Core ML에서 실행한다. 보조 모델만 입력 형상을 지원하지 않으면 출력 자리가 있을 때 해당 보조 모델을 PyTorch MPS로 실행한다. 기본 형상 자체를 지원하지 않는 프레임은 기존 MPS 경로를 사용한다.
+주간·야간 판별과 후보 선택 규칙은 PyTorch 야간 보조 설정과 같다. 지원 입력에서는 2차 모델 출력을 한 번 계산해 운영 탐지와 저점수 후보 생성에 재사용한다. 야간 확률이 0.10 이상이고 2차 모델의 기본 박스가 297개 이하일 때만 두 보조 작업을 시작한다. 298개 이상이면 기본 결과를 바로 반환한다. 확장 패키지는 letterbox 후 높이×너비 736×1280, 768×1280, 992×1280, 1024×1280을 지원한다. 원본 너비×높이가 1920×1080, 1000×580, 872×672, 1000×790이면 각각 이 형상에 대응한다. 1000×580은 주간 기본 경로가 선택되고 야간 확률이 0.10 이상일 때 두 보조 모델도 Core ML에서 실행할 수 있다. 기본 모델의 입력 형상을 지원하면 기본 탐지는 Core ML에서 실행한다. 보조 모델만 입력 형상을 지원하지 않으면 출력 자리가 있을 때 해당 보조 모델을 PyTorch MPS로 실행한다. 기본 형상 자체를 지원하지 않는 프레임은 기존 MPS 경로를 사용한다.
 
 M4 Pro에서 고정 야간 테스트 160장 모두에 두 보조 모델을 호출했다. 보행자·이륜차·자전거 재현율은 70.89%, 50.00%(4/8), 53.45%였고 외부 야간 342장에서는 63.66%, 68.13%, 63.95%였다. 고정 야간의 프레임당 탐지 호출 시간은 예열 후 중앙값 91.2ms, 95백분위 102.4ms였다. 보조 모델을 별도 프로세스로 옮긴 뒤 같은 M4 Pro에서 다시 측정한 값은 각각 85.5ms와 95.4ms였다. 고정 520장과 외부 342장의 클래스별 TP·FP·FN과 AP는 기존 측정과 일치했다. 디코딩·추적·렌더링은 측정 구간에서 제외했다. [분할별 Core ML 호출 횟수와 클래스별 지표](logs/night-recall-1280/coreml-metrics.csv)
 

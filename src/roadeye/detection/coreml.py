@@ -18,6 +18,7 @@ from ultralytics.utils.ops import scale_boxes
 from roadeye.detection.candidate import load_detector
 from roadeye.detection.contract import validate_frame
 from roadeye.detection.coreml_native import (
+    RECALL_HEIGHTS,
     CoreMLModel,
     IsolatedCoreMLModel,
     load_bridge,
@@ -26,8 +27,12 @@ from roadeye.detection.coreml_native import (
 from roadeye.detection.detector import INFERENCE_MAX_DET
 from roadeye.detection.lighting import frame_probability
 
-TEAM_RECALL_MANIFEST_SHA256 = (
+LEGACY_RECALL_MANIFEST_SHA256 = (
     "b0fe61bfdfbc88f318b256f7bba5061f7e75152a7f080327a5af5bf899e3441d"
+)
+
+TEAM_RECALL_MANIFEST_SHA256 = (
+    "64c0cde5b20741dd5109b3faaa109ca371b9e6499c1f3c8c95470f45b30b0d58"
 )
 
 MODEL_ORDER = (
@@ -104,7 +109,11 @@ class CoreMLDetector:
                     )
                 detector.detect = self._dispatch(name, detector.detect)
             if night_recall:
-                self._load_night_recall(config.parent, assets / "night-recall-1280")
+                expanded = assets / "night-recall-1280-v2"
+                recall_assets = (
+                    expanded if expanded.exists() else assets / "night-recall-1280"
+                )
+                self._load_night_recall(config.parent, recall_assets)
             self._warm_models()
         except BaseException:
             self.close()
@@ -119,8 +128,10 @@ class CoreMLDetector:
             raise FileNotFoundError(
                 "Build the 1280 Core ML assets with scripts/build_night_recall_coreml.py"
             ) from error
+        expanded = assets.name == "night-recall-1280-v2"
         expected = os.environ.get(
-            "ROADEYE_RECALL_MANIFEST_SHA256", TEAM_RECALL_MANIFEST_SHA256
+            "ROADEYE_RECALL_MANIFEST_SHA256",
+            TEAM_RECALL_MANIFEST_SHA256 if expanded else LEGACY_RECALL_MANIFEST_SHA256,
         )
         if hashlib.sha256(manifest_data).hexdigest() != expected:
             raise ValueError("Unexpected night recall Core ML model manifest")
@@ -129,7 +140,7 @@ class CoreMLDetector:
         self.components.update(self.recall.aux)
         self.pads[1280] = LetterBox((1280, 1280), auto=True, stride=32)
         for name, detector in self.recall.aux.items():
-            for height in (736, 992):
+            for height in RECALL_HEIGHTS if expanded else (736, 992):
                 package = assets / f"{name}-{height}.mlpackage"
                 anchors = sum(
                     (height // stride) * (1280 // stride) for stride in (8, 16, 32)

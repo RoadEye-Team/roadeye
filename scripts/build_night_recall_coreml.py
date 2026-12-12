@@ -11,6 +11,7 @@ import numpy as np
 import torch
 
 from roadeye.detection.config import load_config
+from roadeye.detection.coreml_native import RECALL_HEIGHTS
 from roadeye.detection.model import load_model
 
 
@@ -37,7 +38,7 @@ def build(configs, destination):
             ("quality", "candidate-quality1_768.toml"),
         ):
             config = load_config(configs / config_name, device="cpu")
-            for height in (736, 992):
+            for height in RECALL_HEIGHTS:
                 model = load_model(config).model.eval().float().fuse(verbose=False)
                 network = Predictions(model).eval()
                 images = torch.zeros(1, 3, height, 1280)
@@ -78,7 +79,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path("weights/coreml/compiled_models/night-recall-1280"),
+        default=Path("weights/coreml/compiled_models/night-recall-1280-v2"),
     )
     args = parser.parse_args()
     torch.set_num_threads(3)

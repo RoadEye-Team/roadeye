@@ -15,6 +15,8 @@ from weakref import finalize
 
 import numpy as np
 
+RECALL_HEIGHTS = (736, 768, 992, 1024)
+
 
 def read_regular_asset(path, limit):
     def open_asset(name, flags):
