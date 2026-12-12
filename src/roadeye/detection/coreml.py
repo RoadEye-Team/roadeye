@@ -3,6 +3,7 @@
 import ctypes
 import hashlib
 import json
+import os
 import platform
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
@@ -20,6 +21,10 @@ from roadeye.detection.candidate import load_detector
 from roadeye.detection.contract import validate_frame
 from roadeye.detection.detector import INFERENCE_MAX_DET
 from roadeye.detection.lighting import frame_probability
+
+TEAM_RECALL_MANIFEST_SHA256 = (
+    "b0fe61bfdfbc88f318b256f7bba5061f7e75152a7f080327a5af5bf899e3441d"
+)
 
 MODEL_ORDER = (
     "coco26m_960",
@@ -172,32 +177,44 @@ class CoreMLDetector:
             raise FileNotFoundError(
                 "Build the 1280 Core ML assets with scripts/build_night_recall_coreml.py"
             )
-        hashes = json.loads((assets / "files.json").read_bytes())
+        manifest_data = (assets / "files.json").read_bytes()
+        expected = os.environ.get(
+            "ROADEYE_RECALL_MANIFEST_SHA256", TEAM_RECALL_MANIFEST_SHA256
+        )
+        if hashlib.sha256(manifest_data).hexdigest() != expected:
+            raise ValueError("Unexpected night recall Core ML model manifest")
+        hashes = json.loads(manifest_data)
         self.recall = NightRecallDetector(self.engine, configs, device="mps")
         self.components.update(self.recall.aux)
         self.pads[1280] = LetterBox((1280, 1280), auto=True, stride=32)
         for name, detector in self.recall.aux.items():
             for height in (736, 992):
                 package = assets / f"{name}-{height}.mlpackage"
-                for rel in (
-                    "Manifest.json",
-                    "Data/com.apple.CoreML/model.mlmodel",
-                    "Data/com.apple.CoreML/weights/weight.bin",
-                ):
-                    file = package / rel
-                    if hashlib.sha256(file.read_bytes()).hexdigest() != hashes.get(
-                        str(file.relative_to(assets))
-                    ):
-                        raise ValueError(
-                            f"Core ML asset checksum mismatch: {file.name}"
-                        )
                 anchors = sum(
                     (height // stride) * (1280 // stride) for stride in (8, 16, 32)
                 )
                 shape = (1, 4 + len(detector._model.names), anchors)
-                self.models[name, height, 1280] = CoreMLModel(
-                    self.bridge, package, shape, 2
-                )
+                # Compile the verified bytes, including only the expected package members.
+                with TemporaryDirectory() as tmp:
+                    snapshot = Path(tmp) / package.name
+                    for rel in (
+                        "Manifest.json",
+                        "Data/com.apple.CoreML/model.mlmodel",
+                        "Data/com.apple.CoreML/weights/weight.bin",
+                    ):
+                        data = (package / rel).read_bytes()
+                        if hashlib.sha256(data).hexdigest() != hashes.get(
+                            f"{package.name}/{rel}"
+                        ):
+                            raise ValueError(
+                                f"Core ML asset checksum mismatch: {package.name}/{rel}"
+                            )
+                        member = snapshot / rel
+                        member.parent.mkdir(parents=True, exist_ok=True)
+                        member.write_bytes(data)
+                    self.models[name, height, 1280] = CoreMLModel(
+                        self.bridge, snapshot, shape, 2
+                    )
             detector.detect = self._dispatch(name, detector.detect, expected_conf=None)
 
     def _warm_models(self):
@@ -276,10 +293,11 @@ class CoreMLDetector:
             probability = frame_probability(frame, self.engine.base.lighting)
             active = MODEL_ORDER if probability >= 0.5 else self.day_models
             pipeline = self.recall or self.engine
-            if self.recall and probability >= 0.10:
-                active += tuple(self.recall.aux)
+            auxiliary = (
+                tuple(self.recall.aux) if self.recall and probability >= 0.10 else ()
+            )
             tensors = {}
-            for name in active:
+            for name in active + auxiliary:
                 size = self.components[name]._imgsz
                 if size in tensors:
                     continue
@@ -292,11 +310,19 @@ class CoreMLDetector:
                 )
                 np.divide(array, 255.0, out=array)
                 tensors[size] = array
-            try:
-                for name in active:
+
+            def submit(names):
+                for name in names:
                     tensor = tensors[self.components[name]._imgsz]
                     self.pending[name] = self.pool.submit(
                         self._component, name, tensor, frame.shape
+                    )
+
+            try:
+                submit(active)
+                if auxiliary:
+                    return pipeline.detect(
+                        frame, conf=conf, start_aux=lambda: submit(auxiliary)
                     )
                 return pipeline.detect(frame, conf=conf)
             finally:

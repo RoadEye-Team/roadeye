@@ -82,7 +82,7 @@ class NightRecallDetector:
             )
             return []
 
-    def detect(self, frame, *, conf=None):
+    def detect(self, frame, *, conf=None, start_aux=None):
         """With conf, additionally filter the emitted operating scores."""
         validate_frame(frame)
         if conf is not None and (
@@ -92,6 +92,8 @@ class NightRecallDetector:
         primary = self.phase2.detect(frame)
         probability = frame_probability(frame, self.phase2.base.lighting)
         if probability >= 0.10 and len(primary) <= INFERENCE_MAX_DET - len(RULES):
+            if start_aux is not None:
+                start_aux()
             streams = {
                 "raw": self._optional_stream("raw", self.phase2, frame, conf=0.001)
             }

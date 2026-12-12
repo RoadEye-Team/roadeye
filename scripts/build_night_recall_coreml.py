@@ -64,8 +64,12 @@ def build(configs, destination):
                         digests[str(item.relative_to(staging))] = hashlib.sha256(
                             item.read_bytes()
                         ).hexdigest()
-        (staging / "files.json").write_text(json.dumps(digests, indent=2) + "\n")
+        manifest = (json.dumps(digests, indent=2) + "\n").encode()
+        (staging / "files.json").write_bytes(manifest)
         staging.rename(destination)
+    print(
+        "export ROADEYE_RECALL_MANIFEST_SHA256=" + hashlib.sha256(manifest).hexdigest()
+    )
 
 
 if __name__ == "__main__":

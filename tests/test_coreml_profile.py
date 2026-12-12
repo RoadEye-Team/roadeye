@@ -68,7 +68,10 @@ class CoreMLRouteTest(unittest.TestCase):
             def fuse(frame, **kwargs):
                 first = read_base(frame, conf=0.001)
                 self.assertIs(first, read_base(frame, conf=0.001))
-                return read_aux(frame) if probability >= 0.10 else first
+                if probability >= 0.10:
+                    kwargs["start_aux"]()
+                    return read_aux(frame)
+                return first
 
             self.det.recall.detect.side_effect = fuse
             self.det._component.reset_mock()
@@ -93,6 +96,93 @@ class CoreMLRouteTest(unittest.TestCase):
         self.det.detect(self.frame, conf=0.2)
         self.det.recall.detect.assert_called_once_with(self.frame, conf=0.2)
         self.det._component.assert_not_called()
+
+    @patch("roadeye.detection.coreml.frame_probability", return_value=0.9)
+    @patch("roadeye.detection.night_recall.frame_probability", return_value=0.9)
+    def test_aux_jobs_submitted_only_when_primary_leaves_three_slots(self, *_):
+        from roadeye.detection.night_recall import NightRecallDetector
+
+        recall = NightRecallDetector.__new__(NightRecallDetector)
+        self.det.recall = recall
+        recall.phase2 = self.det.engine
+        recall.phase2.base.rules = [{"night": {"threshold": 0.1}}] * 4
+        recall.phase2.threshold = 0.38
+        recall.aux = {}
+        for name in ("coco", "quality"):
+            detector = Mock(_imgsz=8)
+            detector.detect = self.det._dispatch(
+                name, Mock(side_effect=AssertionError), expected_conf=None
+            )
+            recall.aux[name] = self.det.components[name] = detector
+            self.det.models[name, 4, 8] = Mock()
+        for count in (300, 298, 297):
+            with self.subTest(count=count):
+                primary = [{"class_id": 0, "confidence": 0.9}] * count
+                recall.phase2.detect.side_effect = (
+                    lambda frame, conf=None: primary if conf is None else []
+                )
+                self.det._component.reset_mock()
+                self.assertEqual(self.det.detect(self.frame), primary)
+                expected = list(MODEL_ORDER) + (
+                    list(recall.aux) if count == 297 else []
+                )
+                self.assertCountEqual(
+                    [c.args[0] for c in self.det._component.call_args_list], expected
+                )
+                self.assertFalse(self.det.pending)
+
+    def test_recall_manifest_requires_independent_trust_anchor(self):
+        from hashlib import sha256
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", clear=True):
+            assets = Path(tmp)
+            data = b"{}"
+            (assets / "files.json").write_bytes(data)
+            with self.assertRaisesRegex(ValueError, "Unexpected night recall"):
+                self.det._load_night_recall(assets, assets)
+            with (
+                patch.dict(
+                    "os.environ",
+                    ROADEYE_RECALL_MANIFEST_SHA256=sha256(data).hexdigest(),
+                ),
+                patch(
+                    "roadeye.detection.night_recall.NightRecallDetector",
+                    side_effect=RuntimeError("verified"),
+                ),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "verified"):
+                    self.det._load_night_recall(assets, assets)
+
+    def test_verified_manifest_rejects_a_package_with_a_different_digest(self):
+        from hashlib import sha256
+
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp)
+            package = assets / "coco-736.mlpackage"
+            package.mkdir()
+            (package / "Manifest.json").write_bytes(b"unexpected")
+            manifest = json.dumps(
+                {"coco-736.mlpackage/Manifest.json": sha256(b"expected").hexdigest()}
+            ).encode()
+            (assets / "files.json").write_bytes(manifest)
+            recall = Mock(aux={"coco": Mock()})
+            recall.aux["coco"]._model.names = {0: "person"}
+            with (
+                patch.dict(
+                    "os.environ",
+                    ROADEYE_RECALL_MANIFEST_SHA256=sha256(manifest).hexdigest(),
+                ),
+                patch(
+                    "roadeye.detection.night_recall.NightRecallDetector",
+                    return_value=recall,
+                ),
+                patch("roadeye.detection.coreml.CoreMLModel") as loader,
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, "Core ML asset checksum mismatch"
+                ):
+                    self.det._load_night_recall(assets, assets)
+                loader.assert_not_called()
 
     def test_cpu_profile_fails_before_loading_assets(self):
         with tempfile.TemporaryDirectory() as directory:
