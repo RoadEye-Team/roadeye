@@ -59,13 +59,35 @@ class Role1Distance:
     """
 
     def __init__(self, config: Path):
+        import hashlib
         import tomllib
 
         from roadeye.distance import HeightPriorDistance
 
-        self._runner = HeightPriorDistance.from_config(config)
-        with Path(config).open("rb") as stream:
-            settings = tomllib.load(stream)
+        # 파일을 한 번만 읽고, 그 바이트로 실행기·크기 검사·실행 기록 해시를 모두 만든다.
+        # 다시 읽으면 그 사이에 파일이 바뀔 때 서로 다른 설정이 섞인다.
+        data = Path(config).read_bytes()
+        self.config_sha256 = hashlib.sha256(data).hexdigest()
+        try:
+            settings = tomllib.loads(data.decode("utf-8"))
+            priors = settings["height_priors_m"]
+            # HeightPriorDistance.from_config와 같은 키 검사 (클래스 ID 10진수)
+            if not isinstance(priors, dict) or any(
+                not key.isascii() or not key.isdecimal() or str(int(key)) != key
+                for key in priors
+            ):
+                raise ValueError("height_priors_m keys must be decimal class IDs")
+            self._runner = HeightPriorDistance(
+                calibration_id=settings["calibration_id"],
+                width=settings["image_width"],
+                height=settings["image_height"],
+                fy_px=settings["fy_px"],
+                height_priors_m={int(key): value for key, value in priors.items()},
+                boundary_guard_px=settings.get("boundary_guard_px", 1),
+            )
+        except (KeyError, ValueError) as error:
+            raise ValueError(f"{config}: invalid distance config: {error}") from error
+        # 실행기가 검증을 통과한 값과 같은 값이다.
         self.image_size = (settings["image_width"], settings["image_height"])
         self.method_id = self._runner.method_id
         self.calibration_id = self._runner.calibration_id

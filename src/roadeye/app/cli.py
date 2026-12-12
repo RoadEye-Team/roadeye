@@ -318,22 +318,21 @@ def _make_role2(args: argparse.Namespace) -> Role2Tracking:
     return Role2Tracking(distance, ttc)
 
 
-def _config_record(path: Path | None) -> dict | None:
-    if path is None:
-        return None
-    return {"path": str(path), "sha256": _sha256(path)}
-
-
 def _ttc_record(role2: Role2Tracking | None, args: argparse.Namespace) -> dict | None:
     if role2 is None:
         return None
+    distance = role2.distance
     return {
         **asdict(role2.ttc),
-        "distance_source": type(role2.distance).__name__,
-        "distance_method": role2.distance.method_id,
-        "distance_calibration": role2.distance.calibration_id,
-        "distance_config": _config_record(getattr(args, "distance_config", None))
-        if isinstance(role2.distance, Role1Distance)
+        "distance_source": type(distance).__name__,
+        "distance_method": distance.method_id,
+        "distance_calibration": distance.calibration_id,
+        # 해시는 파일을 다시 읽지 않고 실행기를 만든 바이트에서 구한 값을 쓴다.
+        "distance_config": {
+            "path": str(args.distance_config),
+            "sha256": distance.config_sha256,
+        }
+        if isinstance(distance, Role1Distance)
         else None,
         "policy": "in_path only; ttc = distance / closing speed; "
         "high < high_s, caution < caution_s; missing or stale -> null (12/9)",

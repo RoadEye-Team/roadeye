@@ -348,6 +348,30 @@ class Role1DistanceTests(unittest.TestCase):
         )
         self.assertEqual(records[0]["tracking_status"], "ok")
 
+    def test_loaded_settings_do_not_follow_later_file_changes(self):
+        # 크기 검사·거리 계산·실행 기록 해시가 모두 처음 읽은 바이트를 쓴다
+        import hashlib
+
+        path = self.config()
+        original = hashlib.sha256(path.read_bytes()).hexdigest()
+        distance = Role1Distance(path)
+        path.write_text(
+            path.read_text("utf-8").replace("image_width = 200", "image_width = 300"),
+            encoding="utf-8",
+        )
+        self.assertEqual(distance.config_sha256, original)
+        self.assertEqual(distance.image_size, (200, 100))
+        records = run_frames(Role2Tracking(distance), APPROACH[:6])
+        self.assertAlmostEqual(
+            records[5]["detections"][0]["distance_m"], 100 * 1.5 / 40
+        )
+
+    def test_invalid_config_names_the_file(self):
+        path = self.tmp / "bad.toml"
+        path.write_text('calibration_id = "x"\n', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "bad.toml"):
+            Role1Distance(path)
+
     def test_repository_configs_load(self):
         root = Path(__file__).resolve().parents[1] / "configs"
         sizes = {
