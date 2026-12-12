@@ -8,7 +8,14 @@ from typing import Literal
 import numpy as np
 
 from .config import LaneConfig
-from .contract import Direction, EgoLane, LaneChangeState, PathFailure, Polyline
+from .contract import (
+    Direction,
+    EgoLane,
+    LaneChangeEvent,
+    LaneChangeState,
+    PathFailure,
+    Polyline,
+)
 from .geometry import (
     _ordered_points,
     align_lane,
@@ -27,6 +34,7 @@ class LaneChangeDecision:
     direction: Direction | None = None
     target_lane: EgoLane | None = None
     reason: PathFailure | None = None
+    event: LaneChangeEvent | None = None
 
 
 @dataclass
@@ -38,6 +46,7 @@ class _Maneuver:
     state: Literal["approaching", "changing", "settling"] = "approaching"
     stable_since_ms: int | None = None
     target: EgoLane | None = None
+    observed_approach: bool = False
 
 
 def _match_boundaries(
@@ -106,6 +115,19 @@ class LaneChangeTracker:
         self._last_seen_ms: int | None = None
         self._last_frame: tuple[tuple[int, int], int, int] | None = None
         self._offsets.clear()
+
+    def diagnostics(self, timestamp_ms: int) -> dict:
+        maneuver = self._maneuver
+        if maneuver is None:
+            return {}
+        return {
+            "maneuver_ms": timestamp_ms - maneuver.started_ms,
+            "settling_ms": (
+                0 if maneuver.stable_since_ms is None
+                else timestamp_ms - maneuver.stable_since_ms
+            ),
+            "observed_approach": maneuver.observed_approach,
+        }
 
     def _acquire(
         self,
@@ -234,7 +256,7 @@ class LaneChangeTracker:
         source: EgoLane | None,
     ) -> LaneChangeDecision | None:
         reference = maneuver.target
-        if maneuver.state != "settling" or reference is None:
+        if self._config.temporal_path or maneuver.state != "settling" or reference is None:
             return None
         height, _ = frame_shape
         _, width = near_lane_position(reference, frame_shape, self._config)
@@ -279,6 +301,13 @@ class LaneChangeTracker:
             reason="missing_source_lane" if source is None else "missing_target_lane",
         )
 
+    def _cancel_maneuver(self, source: EgoLane, offset: float) -> LaneChangeDecision:
+        self._maneuver = None
+        self._offsets.clear()
+        if 0 < offset < 1:
+            return LaneChangeDecision("keep", source)
+        return LaneChangeDecision("unknown", None)
+
     def _advance(
         self,
         maneuver: _Maneuver,
@@ -293,13 +322,7 @@ class LaneChangeTracker:
         margin = self._limits.crossing_margin_ratio
         # 출발 차로 안쪽으로 돌아오면 추적 중이던 변경을 취소한다.
         if progress < -(self._limits.approach_ratio + margin):
-            self._maneuver = None
-            self._offsets.clear()
-            return (
-                LaneChangeDecision("keep", source)
-                if 0 < offset < 1
-                else LaneChangeDecision("unknown", None)
-            )
+            return self._cancel_maneuver(source, offset)
 
         if maneuver.state == "approaching":
             elapsed = timestamp_ms - maneuver.started_ms
@@ -321,13 +344,7 @@ class LaneChangeTracker:
                 and elapsed >= self._limits.approach_ms
                 and moving_steps == 0
             ):
-                self._maneuver = None
-                self._offsets.clear()
-                return (
-                    LaneChangeDecision("keep", source)
-                    if 0 < offset < 1
-                    else LaneChangeDecision("unknown", None)
-                )
+                return self._cancel_maneuver(source, offset)
             if not crossed and (
                 elapsed < self._limits.approach_ms
                 or shift < self._limits.min_shift_ratio / 2
@@ -339,7 +356,7 @@ class LaneChangeTracker:
                 )
             maneuver.state = "changing"
 
-        if progress >= margin:
+        if progress >= margin and not self._config.temporal_path:
             maneuver.state = "settling"
         elif progress <= -margin:
             maneuver.state = "changing"
@@ -355,6 +372,70 @@ class LaneChangeTracker:
 
         return LaneChangeDecision(maneuver.state, source, direction, target)
 
+    def _observe_change(
+        self,
+        maneuver: _Maneuver,
+        source: EgoLane | None,
+        measured: tuple[Polyline, ...],
+        frame_shape: tuple[int, int],
+        timestamp_ms: int,
+    ) -> LaneChangeDecision | None:
+        """Use prediction to locate the shared marking, then verify both sides of the crossing."""
+        direction = maneuver.direction
+        height, width = frame_shape
+        row = height * self._config.reference_y_ratio
+        assert self._source is not None
+        shared = self._source[direction]
+        if maneuver.target is not None:
+            shared = maneuver.target["right" if direction == "left" else "left"]
+        boundaries = (
+            [maneuver.outer, shared] if direction == "left" else [shared, maneuver.outer]
+        )
+        left, right = _match_boundaries(
+            boundaries, list(measured), row,
+            self._width_px * self._limits.match_distance_ratio,
+        )
+        target = None if left is None or right is None else align_lane(
+            left, right, frame_shape, self._config
+        )
+        if target is not None:
+            _, target_width = near_lane_position(target, frame_shape, self._config)
+            if not 0.5 * self._width_px <= target_width <= 1.5 * self._width_px:
+                target = None
+
+        measured_shared = right if direction == "left" else left
+        if measured_shared is not None:
+            points = _ordered_points(measured_shared)
+            if points[0, 1] <= row <= points[-1, 1]:
+                x = np.interp(row, points[:, 1], points[:, 0])
+                delta = x - width * self._config.ego_x_ratio
+                distance = -delta if direction == "left" else delta
+                if 0 <= distance <= self._limits.approach_ratio * self._width_px:
+                    maneuver.observed_approach = True
+
+        offset = None if target is None else reference_lane_offset(
+            target, frame_shape, self._config
+        )
+        margin = self._limits.crossing_margin_ratio
+        if not (maneuver.observed_approach and offset is not None
+                and margin <= offset <= 1 - margin):
+            maneuver.stable_since_ms = None
+            if maneuver.state == "settling":
+                maneuver.state = "changing"
+            return None
+
+        maneuver.state = "settling"
+        maneuver.outer = target[direction]
+        complete = self._advance_settling(maneuver, target, frame_shape, timestamp_ms)
+        if complete is not None:
+            assert maneuver.stable_since_ms is not None
+            return LaneChangeDecision(
+                complete.state, complete.ego_lane,
+                event={"direction": direction, "transition_ms": maneuver.stable_since_ms,
+                       "confirmed_ms": timestamp_ms},
+            )
+        return LaneChangeDecision("settling", source, direction, target)
+
     def update(
         self,
         lanes: list[Polyline],
@@ -362,6 +443,7 @@ class LaneChangeTracker:
         *,
         frame_index: int,
         timestamp_ms: int | None,
+        measured: tuple[Polyline, ...] = (),
     ) -> LaneChangeDecision:
         """현재 프레임의 차선으로 경계 연결과 변경 상태를 갱신한다."""
         if timestamp_ms is None or timestamp_ms < 0:
@@ -395,6 +477,13 @@ class LaneChangeTracker:
         ):
             return self._acquire(lanes, frame_shape, timestamp_ms, "unknown")
         source, outer = self._track(self._source, lanes, frame_shape)
+        if maneuver is not None and self._config.temporal_path:
+            observed_decision = self._observe_change(
+                maneuver, source, measured, frame_shape, timestamp_ms
+            )
+            if observed_decision is not None:
+                self._last_seen_ms = timestamp_ms
+                return observed_decision
         offset = (
             reference_lane_offset(source, frame_shape, self._config)
             if source is not None
@@ -417,6 +506,13 @@ class LaneChangeTracker:
         _, self._width_px = near_lane_position(source, frame_shape, self._config)
         if maneuver is None:
             decision = self._approach(lanes, source, frame_shape, offset, timestamp_ms)
+            if self._maneuver is not None and self._config.temporal_path:
+                observed_decision = self._observe_change(
+                    self._maneuver, source, measured, frame_shape, timestamp_ms
+                )
+                if observed_decision is not None:
+                    self._last_seen_ms = timestamp_ms
+                    return observed_decision
             if decision.state != "unknown":
                 self._last_seen_ms = timestamp_ms
             return decision

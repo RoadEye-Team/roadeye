@@ -20,10 +20,17 @@ class EgoLane(TypedDict):
     right: Polyline
 
 
+class LaneChangeEvent(TypedDict):
+    direction: Direction
+    transition_ms: int
+    confirmed_ms: int
+
+
 class LaneChange(TypedDict):
     state: LaneChangeState
     direction: Direction | None
     source: Literal["video"]
+    event: NotRequired[LaneChangeEvent]
 
 
 class PathResult(TypedDict):
@@ -33,3 +40,5 @@ class PathResult(TypedDict):
     ego_lane: EgoLane | None
     path_polygon: Polyline | None
     lane_change: NotRequired[LaneChange]
+    observation: NotRequired[Literal["observed", "held", "unavailable"]]
+    observation_age_ms: NotRequired[int | None]

@@ -53,6 +53,17 @@ def _near_rows(
     return np.linspace(max(rows[0], height * config.reference_y_ratio), rows[-1], 3)
 
 
+def _widths_in_range(
+    widths: NDArray[np.float64], width: int, config: LaneConfig
+) -> bool:
+    return bool(
+        np.all(
+            (widths >= width * config.min_lane_width_ratio)
+            & (widths <= width * config.max_lane_width_ratio)
+        )
+    )
+
+
 def _valid_widths(
     left_x: NDArray[np.float64],
     right_x: NDArray[np.float64],
@@ -64,12 +75,7 @@ def _valid_widths(
     if np.any(left_x >= right_x):
         return False
     widths = np.interp(_near_rows(rows, height, config), rows, right_x - left_x)
-    return bool(
-        np.all(
-            (widths >= width * config.min_lane_width_ratio)
-            & (widths <= width * config.max_lane_width_ratio)
-        )
-    )
+    return _widths_in_range(widths, width, config)
 
 
 def align_lane(
@@ -155,7 +161,6 @@ def select_ego_lane(
     """차량 기준점을 감싸는 유효한 경계 쌍을 공통 관측 구간에서 반환한다."""
     height, width = frame_shape
     ego_x = width * config.ego_x_ratio
-    reference_y = height * config.reference_y_ratio
     candidates = [_ordered_points(lane) for lane in lanes if len(lane) >= 2]
     best = None
     best_width = float("inf")
@@ -165,24 +170,23 @@ def select_ego_lane(
         if y is None:
             continue
 
-        # 두 경계의 절점을 모두 검사하면 절점 사이의 교차도 검출된다.
         left = _x_at(left_boundary, y)
         right = _x_at(right_boundary, y)
         if left[-1] > right[-1]:
             left_boundary, right_boundary = right_boundary, left_boundary
             left, right = right, left
+        # 두 경계의 절점을 모두 검사하면 절점 사이의 교차도 검출된다.
         if np.any(left >= right):
             continue
 
-        near_y = np.linspace(max(y[0], reference_y), y[-1], 3)
+        near_y = _near_rows(y, height, config)
         near_left = np.interp(near_y, y, left)
         near_right = np.interp(near_y, y, right)
         near_width = near_right - near_left
         if (
             np.any(near_left >= ego_x)
             or np.any(near_right <= ego_x)
-            or np.any(near_width < width * config.min_lane_width_ratio)
-            or np.any(near_width > width * config.max_lane_width_ratio)
+            or not _widths_in_range(near_width, width, config)
         ):
             continue
         mean_width = float(near_width.mean())

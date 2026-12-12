@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 .venv/
+/.vscode/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -10,9 +11,14 @@ data/raw/
 datasets/
 weights/
 runs/
+/test-videos/
 *.pt
 *.onnx
 *.mp4
 *.mov
 *.egg-info/
 .ruff_cache/
+compiled_models/
+*.dylib
+coreml_bridge.dylib
+coreml_bridge.m
