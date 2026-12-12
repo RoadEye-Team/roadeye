@@ -1,0 +1,3 @@
+split,images,predictions,gt_crops,skipped,negative,pedestrian,motorcycle,bicycle,regression
+val,160,991,163,71,800,76,64,143,98
+internal,249,2546,511,252,2000,587,93,125,148

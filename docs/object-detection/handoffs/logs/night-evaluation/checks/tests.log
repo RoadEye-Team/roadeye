@@ -1,0 +1,6 @@
+89c3d2b  PYTHONPATH=src python -m unittest discover -s tests -p 'test_night_verifier.py'
+Ran 17 tests in 0.007s
+OK
+89c3d2b  PYTHONPATH=src python -m unittest discover -s tests
+Ran 379 tests in 7.409s
+OK

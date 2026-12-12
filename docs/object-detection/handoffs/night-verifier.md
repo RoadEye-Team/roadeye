@@ -66,6 +66,8 @@ PY
 
 ## 검증 기록
 
+[모델별 학습 과정과 평가표](logs/night-evaluation/README.md) · [트럭·구분대 오탐 사례](logs/night-evaluation/outcomes.md) · [앞차 추적과 경로 판정](logs/night-evaluation/tracking.md)
+
 [고정 160장과 외부 342장](logs/night-verifier/evaluation.csv)에서 #67의 1280 fast 후보를 같은 클래스의 정답과 점수순으로 IoU 0.50 이상일 때 일대일 매칭했다. pr67은 원본, v2는 공통 검증, bike는 자전거 보정까지 포함한 결과다. 비차량 세 클래스의 정탐은 509개에서 479개로, 오탐은 5,005개에서 1,937개로 줄었다. 작은 자전거 장면 한 곳에서는 40개 모두 놓쳤다. 평가 결과를 보고 규칙을 선택했으므로 독립적인 최종 시험으로 해석할 수 없다.
 
 [실제 영상 집계](logs/night-verifier/video_counts.csv)의 verified는 보정 후 결과다. night_4의 region은 dev 트럭 ID 1의 아래쪽에 중심이 있고 면적 70% 이상이 트럭과 겹치는 오토바이 박스다. night_5에서는 첫 120프레임 중 중심 x > 1200, y > 650인 비차량 박스다. 전체 정답 라벨이 없어 두 위치의 검토 대상 수만 비교했다.
