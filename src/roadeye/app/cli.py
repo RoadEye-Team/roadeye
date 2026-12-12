@@ -126,7 +126,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         "--distance",
         choices=["none", "role1", "replay"],
         default="none",
-        help="1번 거리 입력. none: 거리 없음(TTC 판정 불가), "
+        help="1번 거리 입력. none: 거리 없이 영상으로 진단 TTC 계산, "
         "role1: 1번 거리 실행기로 현재 박스에서 계산 (--distance-config), "
         "replay: 1번이 저장한 거리 응답 JSONL (--distance-replay)",
     )
@@ -158,8 +158,15 @@ def parse_args(argv=None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--ttc-diagnostic",
-        action="store_true",
-        help="경고용 속도가 없으면 2번 진단용 속도로 TTC를 계산 (화면에 ~ 표시)",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="경고용 속도가 없으면 2번 진단용 속도로 TTC를 계산",
+    )
+    parser.add_argument(
+        "--ttc-diagnostic-continuity",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="경로 안 모든 클래스에 영상·박스 팽창 기반 진단 TTC 사용 (기본 켜짐)",
     )
     parser.add_argument(
         "--no-cases",
@@ -312,7 +319,10 @@ def _make_role2(args: argparse.Namespace) -> Role2Tracking:
         )
     else:
         distance = NoDistance()
-    ttc = TtcConfig(use_diagnostic_speed=getattr(args, "ttc_diagnostic", False))
+    ttc = TtcConfig(
+        use_diagnostic_speed=getattr(args, "ttc_diagnostic", True),
+        diagnostic_continuity=getattr(args, "ttc_diagnostic_continuity", True),
+    )
     return Role2Tracking(distance, ttc)
 
 
@@ -333,7 +343,7 @@ def _ttc_record(role2: Role2Tracking | None, args: argparse.Namespace) -> dict |
         if isinstance(distance, Role1Distance)
         else None,
         "policy": "in_path only; ttc = distance / closing speed; "
-        "high < high_s, caution < caution_s; missing or stale -> null (12/9)",
+        "metric high < high_s, caution < caution_s; image/box expansion diagnostic only",
     }
 
 
