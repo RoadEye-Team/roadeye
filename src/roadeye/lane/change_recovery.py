@@ -16,7 +16,6 @@ RELINK_GAP_MS = 650
 RECOVER_SETTLE_GAP_MS = 180
 CANDIDATE_MAX_MS = 3600
 PRE_CROSS_LOOKBACK_MS = 1200
-MAX_OBSERVED_STEP_MS = 55
 
 
 def _x_at(curve: Polyline, row: float) -> float | None:
@@ -120,6 +119,7 @@ class _GapRecovery:
             "left": deque(), "right": deque(),
         }
         self.candidate: _Crossing | None = None
+        self._last_frame_ms: int | None = None
 
     def _install(
         self, source: EgoLane, shape: tuple[int, int], stamp: int
@@ -223,6 +223,8 @@ class _GapRecovery:
         self, strong: list[Polyline], weak: list[Polyline], shape: tuple[int, int],
         stamp: int, decision: LaneChangeDecision,
     ) -> _Confirmation | None:
+        previous_frame_ms = self._last_frame_ms
+        self._last_frame_ms = stamp
         if decision.event is not None:
             if decision.ego_lane is not None:
                 self._install(decision.ego_lane, shape, stamp)
@@ -271,8 +273,7 @@ class _GapRecovery:
             interval = stamp - candidate.last_target_ms
             if interval > RECOVER_SETTLE_GAP_MS:
                 candidate.measured_settle_ms = 0
-            elif interval <= MAX_OBSERVED_STEP_MS:
-                # Gaps do not count toward the observed 500 ms.
+            elif candidate.last_target_ms == previous_frame_ms:
                 candidate.measured_settle_ms += interval
         candidate.last_target_ms = stamp
         if candidate.measured_settle_ms < self.config.lane_change.settle_ms:

@@ -9,13 +9,15 @@ import numpy as np
 from roadeye.detection.contract import Detection
 from roadeye.app.path_stub import FallbackPath, StaticPath
 from roadeye.app.pipeline import _polygon
+from roadeye.lane.change_recovery import _GapRecovery
 from roadeye.lane.config import LaneConfig
 from roadeye.lane.contract import Direction, PathResult
 from roadeye.lane.estimator import PathEstimator, VideoPathEstimator
 from roadeye.lane.example import associate_detections, render_path
 from roadeye.lane.geometry import build_lane_change_polygon, select_target_lane
 from roadeye.lane.smoothing import smooth_path_outline
-from roadeye.lane.tracker import LaneChangeTracker
+from roadeye.lane.temporal import TemporalLaneTracker
+from roadeye.lane.tracker import LaneChangeDecision, LaneChangeTracker
 
 SHAPE = (720, 1280)
 CONFIG = LaneConfig(weights=Path("unused.onnx"))
@@ -35,6 +37,46 @@ def lanes_at(shift, *, reverse=False):
 
 
 class LaneChangeTest(unittest.TestCase):
+    def test_temporal_path_acquires_at_supported_frame_intervals(self):
+        lanes = [[[x, y] for y in range(400, 721, 20)] for x in (490, 790)]
+        for interval in (33, 100, 200, 201):
+            with self.subTest(interval=interval):
+                tracker = TemporalLaneTracker(CONFIG)
+                self.assertEqual(tracker.update(lanes, SHAPE, 0).mode, "unavailable")
+                result = tracker.update(lanes, SHAPE, interval)
+                if interval <= 200:
+                    self.assertEqual(result.mode, "observed")
+                    self.assertIsNotNone(result.path["path_polygon"])
+                else:
+                    self.assertEqual(result.mode, "unavailable")
+
+    def test_recovery_settles_using_only_consecutive_target_observations(self):
+        scenarios = (
+            ("30 fps", [(i * 33, True) for i in range(17)], 528),
+            ("15 fps", [(i * 67, True) for i in range(9)], 536),
+            ("long gap", [(0, True), (180, True)] +
+             [(361 + i * 33, True) for i in range(17)], 889),
+            ("short gap", [(0, True), (33, True), (50, False)] +
+             [(67 + i * 33, True) for i in range(16)], 562),
+            ("alternating gaps", [(i * 17, i % 2 == 0) for i in range(34)], None),
+        )
+        for name, frames, expected in scenarios:
+            with self.subTest(scenario=name):
+                recovery = _GapRecovery(CONFIG)
+                decision = LaneChangeDecision("unknown", None)
+                for index, shift in enumerate((0, 30, 60, 90, 120, 145)):
+                    recovery.update(lanes_at(shift), [], SHAPE, index * 33, decision)
+                confirmations = []
+                for elapsed, observed in frames:
+                    stamp = 198 + elapsed
+                    lanes = lanes_at(170) if observed else []
+                    result = recovery.update(lanes, [], SHAPE, stamp, decision)
+                    if result is not None:
+                        confirmations.append(result.decision.event)
+                self.assertEqual(confirmations, [] if expected is None else [{
+                    "direction": "left", "transition_ms": 198, "confirmed_ms": 198 + expected,
+                }])
+
     def test_predicted_boundaries_do_not_advance_settling(self):
         for direction, sign in (("left", 1), ("right", -1)):
             with self.subTest(direction=direction):

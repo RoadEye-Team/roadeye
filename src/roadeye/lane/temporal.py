@@ -15,6 +15,7 @@ from .geometry import align_lane, build_path_polygon, select_ego_lane
 
 Points = NDArray[np.float64]
 _SAMPLE_COUNT = 56
+_MAX_TENTATIVE_GAP_MS = 200
 _SPLINE = BSpline([0, 0, 0, 0, 1 / 3, 2 / 3, 1, 1, 1, 1], np.eye(6), 3)
 _CURVATURE = 0.025 * _SPLINE(np.linspace(0, 1, 9), nu=2)
 
@@ -227,7 +228,9 @@ class TemporalLaneTracker:
     def _predict(self, elapsed_s: float, timestamp_ms: int, width: int) -> None:
         self._tracks = [
             track for track in self._tracks
-            if timestamp_ms - track.observed_ms < (self.hold_ms if track.hits >= 2 else 100)
+            if timestamp_ms - track.observed_ms <= (
+                _MAX_TENTATIVE_GAP_MS if track.hits < 2 else self.hold_ms - 1
+            )
         ]
         # Exponentially damp velocity, limiting drift even if every point is missing.
         decay_s = 0.18
