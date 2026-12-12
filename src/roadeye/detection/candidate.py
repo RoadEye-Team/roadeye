@@ -64,8 +64,6 @@ class ProfileDetector:
         self.detectors = load_components(path.parent, models, device=device)
 
     def detect(self, frame, *, conf=None):
-        from .fusion import combine, scaled
-
         validate_frame(frame)
         if conf is not None and (
             isinstance(conf, bool) or not isinstance(conf, Real) or not 0 <= conf <= 1
@@ -73,6 +71,12 @@ class ProfileDetector:
             raise ValueError("conf must be within [0, 1]")
         night = frame_probability(frame, self.lighting) >= 0.5
         mode_name = "night" if night else "day"
+        return self.candidates(frame, mode_name, conf)[:INFERENCE_MAX_DET]
+
+    def candidates(self, frame, mode_name, conf):
+        """Sorted fused proposals before the final detector's capacity limit."""
+        from .fusion import combine, scaled
+
         rules = [class_rule[mode_name] for class_rule in self.rules]
         active = {source for rule in rules for source in rule["sources"]}
         raw = {}
@@ -120,7 +124,7 @@ class ProfileDetector:
         output.sort(key=lambda item: -item[0])
         return [
             make_detection(class_id, name, score, coords)
-            for score, class_id, name, coords in output[:INFERENCE_MAX_DET]
+            for score, class_id, name, coords in output
         ]
 
 

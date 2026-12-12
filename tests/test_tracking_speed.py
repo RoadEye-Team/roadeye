@@ -263,6 +263,30 @@ class SpeedTests(unittest.TestCase):
         self.assertGreaterEqual(high, Fraction(20, 3))
         self.assertLess(float(high - low), 2e-15)
 
+    def test_optical_depth_step_restarts_at_new_level(self):
+        stream = Stream(None)
+        optical = {"range_ref": "camera_optical_z"}
+        row = stream.series((20, 20, 20, 5, 5), **optical)
+        self.assertEqual(row["speed_status"], "range_discontinuity")
+        self.assertIsNone(row["diagnostic_closing_speed_mps"])
+        for ms in (600, 700, 800):
+            row = stream.feed(ms, 5, **optical)
+        self.assertEqual(row["diagnostic_closing_speed_mps"], 0)
+
+    def test_optical_depth_two_step_break_and_sustained_approach(self):
+        optical = {"range_ref": "camera_optical_z"}
+        stream = Stream(None)
+        row = stream.series((20, 20, 12.5, 5, 5), **optical)
+        self.assertEqual(row["speed_status"], "range_discontinuity")
+        self.assertIsNone(row["diagnostic_closing_speed_mps"])
+        for ms in (600, 700, 800):
+            row = stream.feed(ms, 5, **optical)
+        self.assertEqual(row["diagnostic_closing_speed_mps"], 0)
+        stream = Stream(None)
+        for ms in (100, 250, 300, 350, 500):
+            row = stream.feed(ms, 24 - 0.04 * ms, **optical)
+        self.assertAlmostEqual(row["diagnostic_closing_speed_mps"], 40)
+
     def test_median_outside_current_interval(self):
         # A physically possible acceleration whose window median lags current speed.
         s = Stream()

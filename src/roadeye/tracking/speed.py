@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 
 from .association import decimal_gap
 from .continuity import image_expansion, reuse_reason
-from .contract import BUMPER_RANGE, FrameContext, TrackedFrame, number
+from .contract import BUMPER_RANGE, OPTICAL_Z, FrameContext, TrackedFrame, number
 from .motion import trajectory_status
 
 
@@ -123,6 +123,33 @@ def _consistent_means(history, accel, cap):
             return False
         previous_mid = mid
     return True
+
+
+def _depth_break(history):
+    changes = [abs(a.distance - b.distance) for a, b in pairwise(history)]
+    variation = sum(changes)
+    edge = changes.index(max(changes))
+    jump = changes[edge]
+    near = min(history[edge].distance, history[edge + 1].distance)
+    if 4 * variation <= min(sample.distance for sample in history):
+        return None
+    # A box can resize over several frames. Look for a concentrated net step
+    # relative to both the total range variation and actual elapsed media time.
+    span = history[-1].time_ms - history[0].time_ms
+    for end in range(len(history) - 1, 0, -1):
+        for start in range(end - 1, -1, -1):
+            a, b = history[start], history[end]
+            if 2 * (b.time_ms - a.time_ms) > span:
+                break
+            delta = abs(b.distance - a.distance)
+            if 4 * delta > min(a.distance, b.distance) and 5 * delta >= 4 * variation:
+                # Keep the earliest sample already on the new plateau.
+                while end > start + 1 and history[end - 1].distance == b.distance:
+                    end -= 1
+                return end
+    if 4 * jump > near and 2 * jump > variation:
+        return edge + 1
+    return None
 
 
 def _estimate(history, provenance, profile):
@@ -361,6 +388,10 @@ class SegmentSpeed:
         )
         if len(history) < 5 or now - history[0].time_ms < 400:
             return history, _empty("warming_up")
+        if data["range_ref"] == OPTICAL_Z:
+            restart = _depth_break(history)
+            if restart is not None:
+                return history[restart:], _empty("range_discontinuity")
         result = _estimate(history, row["range_provenance"], self._profile)
         if result["speed_status"] == "inconsistent_range":
             history = ()

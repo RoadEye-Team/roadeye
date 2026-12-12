@@ -54,7 +54,7 @@ class NightMotorcycleDetector:
         if frame_probability(frame, self.base.lighting) < 0.5:
             return self.base.detect(frame, conf=conf)
 
-        initial = self.base.detect(frame, conf=0.0)
+        initial = self.base.candidates(frame, "night", 0.0)
         other = [obj for obj in initial if obj["class_id"] != 2]
         result = []
         for obj in other:
@@ -65,6 +65,8 @@ class NightMotorcycleDetector:
             )
             if obj["confidence"] > cut:
                 result.append(obj)
+                if len(result) == INFERENCE_MAX_DET:
+                    return result
 
         merged = None
         for layer in self.layers:

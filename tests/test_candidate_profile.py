@@ -80,6 +80,24 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(len(boxes), 301)
             self.assertEqual(list(boxes[:, 5]).count(2), 1)
 
+    def test_fusion_recovers_mutual_matches_rejected_by_both_size_bands(self):
+        def boxes(height):
+            return [[60, 50, 120, 50 + height, 0.9, 3]]
+
+        for anchor in (47, 48, 49):
+            merged = scaled(boxes(anchor), boxes(52), boxes(44), [0.9] * 4, 640, 480)
+            expected = combine(boxes(anchor), boxes(44), [0.9] * 4)
+            np.testing.assert_allclose(merged, expected)
+
+    def test_band_crossing_preserves_an_already_accepted_large_box(self):
+        first = [[60, 50, 120, 96, 0.08, 3]]
+        large = [[60, 50, 120, 105, 0.7, 3]]
+        detail = [[60, 50, 120, 104, 0.05, 3]]
+        weights = [0.9] * 4
+        result = scaled(first, detail, large, weights, 640, 480)
+        self.assertEqual(len(result), 1)
+        np.testing.assert_allclose(result, combine(first, large, weights))
+
     def test_invalid_conf_is_rejected_before_inference(self):
         detector = self.detector()
         with self.assertRaises(ValueError):
