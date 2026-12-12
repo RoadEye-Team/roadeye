@@ -2,7 +2,7 @@ import socket
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -17,6 +17,30 @@ class AuxiliaryModelTest(unittest.TestCase):
             self.assertEqual(read_regular_asset(asset, 4), b"1234")
             with self.assertRaisesRegex(ValueError, "exceeds 3 bytes"):
                 read_regular_asset(asset, 3)
+
+    def test_close_can_reap_worker_after_interrupted_shutdown(self):
+        from weakref import finalize
+
+        from roadeye.detection.coreml_native import _stop_worker
+
+        model = IsolatedCoreMLModel.__new__(IsolatedCoreMLModel)
+        model.process, model.channel, model.shared = Mock(), Mock(), Mock()
+        model.process.poll.return_value = None
+        model.process.wait.side_effect = [KeyboardInterrupt, 0]
+        model._release = finalize(
+            model, _stop_worker, model.process, model.channel, model.shared
+        )
+        with self.assertRaises(KeyboardInterrupt):
+            model.close()
+        self.assertTrue(model._release.alive)
+        with self.assertRaisesRegex(RuntimeError, "unavailable"):
+            model.predict(None)
+        model.close()
+        model.close()
+        self.assertFalse(model._release.alive)
+        self.assertEqual(model.process.wait.call_count, 2)
+        model.channel.close.assert_called_once()
+        model.shared.close.assert_called_once()
 
     def test_unresponsive_worker_is_reaped_and_cannot_supply_a_late_result(self):
         # Real subprocess and socket, with no hardware or native model required.

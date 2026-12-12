@@ -103,13 +103,11 @@ AUX_PREDICT_TIMEOUT = 1.0
 
 
 def _stop_worker(process, channel, shared):
-    try:
-        channel.close()
-        if process.poll() is None:
-            process.kill()
-        process.wait(timeout=1)
-    finally:
-        shared.close()
+    if process.poll() is None:
+        process.kill()
+    process.wait(timeout=1)
+    channel.close()
+    shared.close()
 
 
 class IsolatedCoreMLModel:
@@ -146,6 +144,8 @@ class IsolatedCoreMLModel:
             parent.close()
             raise
         self._release = finalize(self, _stop_worker, process, parent, shared)
+        self.process = process
+        self.closed = False
         self.channel = parent
         self.shared = shared
         try:
@@ -158,7 +158,7 @@ class IsolatedCoreMLModel:
             raise
 
     def predict(self, array):
-        if not self._release.alive:
+        if self.closed:
             raise RuntimeError("Core ML auxiliary worker is unavailable")
         if array.shape != self.input_shape or array.dtype != np.float32:
             raise ValueError("Unexpected auxiliary input")
@@ -179,7 +179,12 @@ class IsolatedCoreMLModel:
         ).copy()
 
     def close(self):
-        self._release()
+        self.closed = True
+        if self._release.alive:
+            # Keep the GC fallback armed until every handle is actually released.
+            # An interrupt or wait timeout can then be retried by close or by GC.
+            _stop_worker(self.process, self.channel, self.shared)
+            self._release.detach()
 
 
 def _serve(bridge_path, package, height, shape, units, channel_fd, store_fd):

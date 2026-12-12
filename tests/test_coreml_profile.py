@@ -94,10 +94,24 @@ class CoreMLRouteTest(unittest.TestCase):
         self.det.recall = Mock()
         self.det.recall.aux = {"quality": Mock()}
         self.det.components["quality"] = Mock(_imgsz=16)
-        self.det.pads[16] = lambda *, image: image
-        self.det.detect(self.frame, conf=0.2)
-        self.det.recall.detect.assert_called_once_with(self.frame, conf=0.2)
-        self.det._component.assert_not_called()
+        self.det.pads[16] = Mock(side_effect=lambda *, image: image)
+        fallback = Mock(return_value=["mps"])
+        read_aux = self.det._dispatch("quality", fallback, expected_conf=None)
+        read_base = self.det._dispatch(MODEL_ORDER[0], Mock(side_effect=AssertionError))
+        self.det._component.return_value = ["coreml"]
+
+        def fuse(frame, *, conf, start_aux):
+            primary = read_base(frame, conf=0.001)
+            if conf == 0.2:
+                start_aux()
+                return primary + read_aux(frame)
+            return primary
+
+        self.det.recall.detect.side_effect = fuse
+        self.assertEqual(self.det.detect(self.frame, conf=0.1), ["coreml"])
+        self.det.pads[16].assert_not_called()
+        self.assertEqual(self.det.detect(self.frame, conf=0.2), ["coreml", "mps"])
+        fallback.assert_called_once_with(self.frame, conf=None)
 
     @patch("roadeye.detection.coreml.frame_probability", return_value=0.9)
     @patch("roadeye.detection.night_recall.frame_probability", return_value=0.9)

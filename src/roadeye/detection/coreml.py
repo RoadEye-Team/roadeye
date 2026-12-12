@@ -4,7 +4,7 @@ import hashlib
 import json
 import os
 import platform
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -242,33 +242,47 @@ class CoreMLDetector:
                 tuple(self.recall.aux) if self.recall and probability >= 0.10 else ()
             )
             tensors = {}
-            for name in active + auxiliary:
+
+            def tensor_for(name):
                 size = self.components[name]._imgsz
-                if size in tensors:
-                    continue
-                pad = self.pads[size]
-                padded = pad(image=frame)
-                if (name, *padded.shape[:2]) not in self.models:
-                    return pipeline.detect(frame, conf=conf)
-                array = np.ascontiguousarray(
-                    padded[:, :, ::-1].transpose(2, 0, 1)[None], dtype=np.float32
+                if size not in tensors:
+                    padded = self.pads[size](image=frame)
+                    if (name, *padded.shape[:2]) not in self.models:
+                        return None
+                    array = np.ascontiguousarray(
+                        padded[:, :, ::-1].transpose(2, 0, 1)[None], dtype=np.float32
+                    )
+                    np.divide(array, 255.0, out=array)
+                    tensors[size] = array
+                tensor = tensors[size]
+                return tensor if (name, *tensor.shape[2:]) in self.models else None
+
+            def submit(name, tensor):
+                self.pending[name] = self.pool.submit(
+                    self._component, name, tensor, frame.shape
                 )
-                np.divide(array, 255.0, out=array)
-                tensors[size] = array
 
-            def submit(names):
-                for name in names:
-                    tensor = tensors[self.components[name]._imgsz]
-                    self.pending[name] = self.pool.submit(
-                        self._component, name, tensor, frame.shape
-                    )
+            def start_aux():
+                # Called only after fusion has confirmed room for supplements.
+                # An uncovered auxiliary shape uses its original MPS dispatch.
+                for name in auxiliary:
+                    try:
+                        tensor = tensor_for(name)
+                        if tensor is not None:
+                            submit(name, tensor)
+                    except Exception as error:  # noqa: BLE001 — optional stream boundary
+                        # Let the stream's regular error handler preserve other detections.
+                        failure = Future()
+                        failure.set_exception(error)
+                        self.pending[name] = failure
 
+            if any(tensor_for(name) is None for name in active):
+                return pipeline.detect(frame, conf=conf)
             try:
-                submit(active)
+                for name in active:
+                    submit(name, tensors[self.components[name]._imgsz])
                 if auxiliary:
-                    return pipeline.detect(
-                        frame, conf=conf, start_aux=lambda: submit(auxiliary)
-                    )
+                    return pipeline.detect(frame, conf=conf, start_aux=start_aux)
                 return pipeline.detect(frame, conf=conf)
             finally:
                 self._drain_pending()
