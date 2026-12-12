@@ -444,6 +444,26 @@ class RunTests(unittest.TestCase):
         self.assertIsNotNone(obj["ttc_reason"])
         self.assertEqual(parse_args(["--input", "x", "--out", "y"]).tracker, "role2")
 
+    def test_role1_distance_needs_config_and_is_recorded(self):
+        from roadeye.app.cli import _make_role2, _ttc_record
+
+        args = parse_args(["--input", "x", "--out", "y", "--distance", "role1"])
+        with self.assertRaisesRegex(ValueError, "--distance-config"):
+            _make_role2(args)
+        config = (
+            Path(__file__).resolve().parents[1]
+            / "configs"
+            / "distance-blackbox-1080p-assumed.toml"
+        )
+        args.distance_config = config
+        record = _ttc_record(_make_role2(args), args)
+        self.assertEqual(record["distance_source"], "Role1Distance")
+        self.assertEqual(record["distance_method"], "role1_bbox_height_v1")
+        self.assertEqual(
+            record["distance_calibration"], "blackbox_1080p_assumed_hfov100"
+        )
+        self.assertEqual(len(record["distance_config"]["sha256"]), 64)
+
     def test_run_record_is_written_when_run_fails(self):
         class BrokenTracker(FakeTracker):
             def assign(self, detections):

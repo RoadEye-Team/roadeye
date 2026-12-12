@@ -4,8 +4,8 @@
 앱의 ByteTrack은 실행하지 않는다. 같은 프레임의 객체는 프레임 키와 탐지 인덱스·토큰으로,
 여러 프레임에 걸친 객체는 2번 `track_id`로 잇는다.
 
-거리는 1번 담당이다. 1번 실행기가 저장소에 들어오기 전까지는 `DistanceSource`로 임시 거리를
-넣는다. `NoDistance`는 거리를 보내지 않고(2번이 거리 누락으로 확정), `ReplayDistance`는
+거리는 1번 담당이고 `DistanceSource`로 받는다. `Role1Distance`는 1번 거리 실행기로 현재 박스에서
+계산하고, `NoDistance`는 거리를 보내지 않으며(2번이 거리 누락으로 확정), `ReplayDistance`는
 1번이 저장한 거리 응답(JSONL)을 프레임 번호로 다시 넣는다.
 """
 
@@ -24,6 +24,8 @@ from .ttc import TtcConfig, assess_ttc
 log = logging.getLogger(__name__)
 RUN_ID = "roadeye-app"
 DETECTION_FIELDS = ("class_id", "class_name", "confidence", "bbox_xyxy")
+# 거리 설정의 원본 크기보다 영상이 이만큼(px) 큰 것은 인코딩 패딩으로 보고 허용한다.
+SIZE_PADDING_PX = 1
 
 
 class DistanceSource(Protocol):
@@ -45,6 +47,53 @@ class NoDistance:
 
     def measure(self, context: FrameContext, detections: list[dict]) -> dict | None:
         return None
+
+
+class Role1Distance:
+    """1번 거리 실행기(`roadeye.distance.HeightPriorDistance`)로 현재 프레임 박스의 거리를 계산한다.
+
+    카메라 설정 TOML의 `image_width`·`image_height`를 `image_size`로 노출한다. 1번 실행기는
+    원본 좌표 범위를 벗어난 박스를 무효로 처리하므로, 다른 크기의 영상에 쓰면 거리가 모두
+    비게 된다. `Role2Tracking`이 프레임 크기와 대조해 다르면 거리를 보내지 않고, 경로 안 객체의
+    `ttc_reason`을 `distance_size_mismatch`로 남긴다(추적 ID는 그대로 준다).
+    """
+
+    def __init__(self, config: Path):
+        import hashlib
+        import tomllib
+
+        from roadeye.distance import HeightPriorDistance
+
+        # 파일을 한 번만 읽고, 그 바이트로 실행기·크기 검사·실행 기록 해시를 모두 만든다.
+        # 다시 읽으면 그 사이에 파일이 바뀔 때 서로 다른 설정이 섞인다.
+        data = Path(config).read_bytes()
+        self.config_sha256 = hashlib.sha256(data).hexdigest()
+        try:
+            settings = tomllib.loads(data.decode("utf-8"))
+            priors = settings["height_priors_m"]
+            # HeightPriorDistance.from_config와 같은 키 검사 (클래스 ID 10진수)
+            if not isinstance(priors, dict) or any(
+                not key.isascii() or not key.isdecimal() or str(int(key)) != key
+                for key in priors
+            ):
+                raise ValueError("height_priors_m keys must be decimal class IDs")
+            self._runner = HeightPriorDistance(
+                calibration_id=settings["calibration_id"],
+                width=settings["image_width"],
+                height=settings["image_height"],
+                fy_px=settings["fy_px"],
+                height_priors_m={int(key): value for key, value in priors.items()},
+                boundary_guard_px=settings.get("boundary_guard_px", 1),
+            )
+        except (KeyError, ValueError) as error:
+            raise ValueError(f"{config}: invalid distance config: {error}") from error
+        # 실행기가 검증을 통과한 값과 같은 값이다.
+        self.image_size = (settings["image_width"], settings["image_height"])
+        self.method_id = self._runner.method_id
+        self.calibration_id = self._runner.calibration_id
+
+    def measure(self, context: FrameContext, detections: list[dict]) -> dict | None:
+        return self._runner.measure(context, detections)
 
 
 class ReplayDistance:
@@ -161,8 +210,18 @@ class Role2Tracking:
         (`clock_unavailable`: 촬영시각 없음 등)다. 2번은 촬영시각으로 ID와 속도를 이으므로
         시각이 없는 프레임(정지 이미지, 시각을 못 얻은 영상 프레임)은 `track_id`가 null이다.
         """
+        size_mismatch = self._size_mismatch(image_hw)
         if self._delivery is None or self._video_id != identity["video_id"]:
             self._video_id = identity["video_id"]
+            if size_mismatch:
+                log.warning(
+                    "%s: distance config is for %dx%d frames, got %dx%d; "
+                    "distances are not sent (ttc_reason: distance_size_mismatch)",
+                    identity["video_id"],
+                    *self.distance.image_size,
+                    image_hw[1],
+                    image_hw[0],
+                )
             # 박스 하단 이동률(image_size_px)은 TTC에 쓰지 않으므로 계산하지 않는다.
             self._delivery = FrameDelivery(RUN_ID, identity["video_id"], 0)
         context = FrameContext(
@@ -189,7 +248,8 @@ class Role2Tracking:
             for request, inside in zip(requests, in_path, strict=True)
             if inside is not None
         ]
-        response = self.distance.measure(context, requests)
+        # 크기가 다른 영상에 그 카메라 설정의 거리를 붙이지 않는다. 추적 ID는 그대로 준다.
+        response = None if size_mismatch else self.distance.measure(context, requests)
         batch = (
             None
             if response is None
@@ -212,10 +272,28 @@ class Role2Tracking:
             self._fields(rows.get(index), inside, view["state"])
             for index, inside in enumerate(in_path)
         ]
+        if size_mismatch:
+            for item, inside in zip(fields, in_path, strict=True):
+                if inside is True and item["ttc_s"] is None:
+                    item["ttc_reason"] = "distance_size_mismatch"
         status = (
             "ok" if view["state"] in ("observed", "no_observations") else view["state"]
         )
         return fields, status
+
+    def _size_mismatch(self, image_hw: tuple[int, int]) -> bool:
+        """거리 설정의 원본 크기와 프레임 크기가 다른지. 설정에 크기가 없으면 대조하지 않는다.
+
+        인코더가 홀수 크기를 짝수로 맞춘 1 px 패딩은 허용한다 (KITTI 1242x375 → MP4 1242x376).
+        """
+        expected = getattr(self.distance, "image_size", None)
+        if expected is None:
+            return False
+        frame_size = (image_hw[1], image_hw[0])
+        return any(
+            not 0 <= got - want <= SIZE_PADDING_PX
+            for got, want in zip(frame_size, expected, strict=True)
+        )
 
     def _fields(self, row: dict | None, in_path: bool | None, state: str) -> dict:
         if row is None:
