@@ -1,5 +1,6 @@
 """RoadEye phase 2 with the evaluated 1280-pixel night recall supplement."""
 
+import logging
 from dataclasses import replace
 from numbers import Real
 
@@ -9,6 +10,8 @@ from .config import load_config
 from .contract import validate_frame
 from .detector import INFERENCE_MAX_DET, ObjectDetector
 from .lighting import frame_probability
+
+log = logging.getLogger(__name__)
 
 # (project class, permitted proposal streams in tie order, strict score floor)
 RULES = (
@@ -68,6 +71,17 @@ class NightRecallDetector:
                 project_classes=(1, 2, 3),
             )
 
+    @staticmethod
+    def _optional_stream(name, detector, frame, **kwargs):
+        try:
+            return detector.detect(frame, **kwargs)
+        except Exception as error:
+            # The primary detections and other streams remain usable for this frame.
+            log.warning(
+                "Skipping night recall stream %s for this frame: %r", name, error
+            )
+            return []
+
     def detect(self, frame, *, conf=None):
         """With conf, additionally filter the emitted operating scores."""
         validate_frame(frame)
@@ -78,9 +92,12 @@ class NightRecallDetector:
         primary = self.phase2.detect(frame)
         probability = frame_probability(frame, self.phase2.base.lighting)
         if probability >= 0.10 and len(primary) <= INFERENCE_MAX_DET - len(RULES):
-            streams = {"raw": self.phase2.detect(frame, conf=0.001)}
+            streams = {
+                "raw": self._optional_stream("raw", self.phase2, frame, conf=0.001)
+            }
             streams.update(
-                (name, detector.detect(frame)) for name, detector in self.aux.items()
+                (name, self._optional_stream(name, detector, frame))
+                for name, detector in self.aux.items()
             )
             mode = "night" if probability >= 0.5 else "day"
             scales = [rule[mode]["threshold"] for rule in self.phase2.base.rules]

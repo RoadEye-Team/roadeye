@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from roadeye.detection.candidate import load_detector
-from roadeye.detection.night_recall import supplement
+from roadeye.detection.night_recall import NightRecallDetector, supplement
 
 
 def box(category, score, x):
@@ -80,3 +80,51 @@ class NightRecallTests(unittest.TestCase):
                 detector.detect(frame), [box(0, 0.7, 0), box(2, 0.5 * scale, 0)]
             )
         self.assertEqual(detector.detect(frame, conf=0.19), [box(0, 0.7, 0)])
+
+    @patch("roadeye.detection.night_recall.frame_probability", return_value=0.8)
+    def test_failed_optional_stream_preserves_primary_and_healthy_streams(self, _):
+        detector = NightRecallDetector.__new__(NightRecallDetector)
+        detector.phase2 = Mock(threshold=0.38)
+        detector.phase2.base.rules = [{"night": {"threshold": 0.5}}] * 4
+        detector.aux = {"coco": Mock(), "quality": Mock()}
+        frame = np.zeros((64, 64, 3), np.uint8)
+        primary = box(0, 0.8, 0)
+        supplemental = {
+            "raw": box(1, 0.10, 10),
+            "coco": box(3, 0.20, 30),
+            "quality": box(2, 0.50, 20),
+        }
+        for failed in ({"raw"}, {"coco"}, {"quality"}, set(supplemental)):
+            with self.subTest(failed=failed):
+
+                def optional(name):
+                    if name in failed:
+                        raise RuntimeError(f"{name} inference failed")
+                    return [supplemental[name]]
+
+                detector.phase2.detect.side_effect = (
+                    lambda frame, conf=None: [primary]
+                    if conf is None
+                    else optional("raw")
+                )
+                for name, model in detector.aux.items():
+                    model.detect.side_effect = lambda frame, name=name: optional(name)
+                with self.assertLogs(
+                    "roadeye.detection.night_recall", level="WARNING"
+                ) as logs:
+                    output = detector.detect(frame)
+                self.assertIn(primary, output)
+                self.assertCountEqual(
+                    [b["class_id"] for b in output],
+                    [0]
+                    + [
+                        obj["class_id"]
+                        for name, obj in supplemental.items()
+                        if name not in failed
+                    ],
+                )
+                for name in failed:
+                    self.assertIn(name, " ".join(logs.output))
+        detector.phase2.detect.side_effect = RuntimeError("primary failed")
+        with self.assertRaisesRegex(RuntimeError, "primary failed"):
+            detector.detect(frame)
