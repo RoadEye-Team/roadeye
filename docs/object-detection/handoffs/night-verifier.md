@@ -1,0 +1,73 @@
+# Core ML 야간 객체 검증기
+
+#67의 1280 fast 야간 탐지 결과를 추적기에 넘기기 전에 선택적으로 검사한다. 차량은 그대로 통과한다. 앱에서 자동으로 실행되지 않는다. 이 문서의 결과는 1920×1080 야간 입력에서 확인했다.
+
+## 준비와 빌드
+
+Apple Silicon macOS 15 이상에서 [팀 실행 패키지](coreml.md#팀-실행-패키지-설치)의 검증된 `weights/coreml/coreml_bridge.dylib`와 프로젝트 가상 환경을 사용한다. 저장소 루트에서 실행한다. 변환 시에만 coremltools가 필요하다. Torch 2.15.0은 coremltools 9.0에서 버전 경고가 나와 실제 로드와 판정 비교를 별도로 확인했다.
+
+```sh
+python -m pip install 'coremltools==9.0'
+(
+  set -eu
+  srcdir=$(mktemp -d)
+  trap 'rm -rf "$srcdir"' EXIT
+  cp scripts/night_verifier_coefficients/*.npy "$srcdir/"
+  curl -fL https://download.pytorch.org/models/resnet18-f37072fd.pth -o "$srcdir/resnet18.pth"
+  python scripts/build_night_verifier_coreml.py --source "$srcdir" --out weights/coreml/night-verifier
+)
+```
+
+변환기는 공개 ResNet18의 SHA-256을 확인하고 저장소의 학습 계수 세 파일을 결합한다. 출력 경로가 이미 있으면 덮어쓰지 않는다. 빌드 마지막 줄의 `Verifier manifest SHA256` 뒤 64자리를 별도로 보관한다. 패키지마다 이 값이 달라질 수 있다. 로더는 전달받은 해시로 파일 목록을 확인한 뒤 모델별 파일을 검증한다.
+
+## 동작 확인
+
+장치나 모델 파일 없이 규칙과 호출 계약을 검사할 수 있다.
+
+```sh
+PYTHONPATH=src python -m unittest discover -s tests -p 'test_night_verifier.py'
+```
+
+아래 예시에서는 빌드 때 보관한 해시를 사용한다. 합성 입력에서 차량은 유지되고 트럭 하단에 겹친 오토바이는 제외되어 `1 vehicle_lower_edge`가 출력된다.
+
+```sh
+PYTHONPATH=src python - '빌드에서 출력한 64자리 해시' <<'PY'
+import sys
+from pathlib import Path
+import numpy as np
+from roadeye.detection.night_verifier import open_night_verifier
+
+assets = Path("weights/coreml")
+frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+boxes = [
+    dict(class_id=0, class_name="vehicle", confidence=0.95, bbox_xyxy=[100, 10, 260, 200]),
+    dict(class_id=2, class_name="motorcycle", confidence=0.45, bbox_xyxy=[125, 150, 180, 193]),
+]
+with open_night_verifier(assets / "night-verifier", assets / "coreml_bridge.dylib",
+                         manifest_sha256=sys.argv[1]) as verifier:
+    kept, rejected = verifier.apply(frame, boxes, timestamp_ms=0)
+    print(len(kept), rejected[0]["reason"])
+PY
+```
+
+실제 영상에서는 영상마다 검증기를 열거나 `reset()`을 호출한다. 프레임마다 원본 uint8 BGR 이미지, 탐지기가 반환한 원본 픽셀 좌표의 객체 목록과 밀리초 단위 시각을 전달한다. 이전 시각과 같거나 더 이른 시각, 또는 250 ms 초과 간격에서 이력을 초기화한다. `apply()`에서 `KeyboardInterrupt` 등 예외가 발생하면 이력을 비운 뒤 예외를 호출자에게 다시 전달한다. 검증 실패 후 같은 프레임을 다시 검증하면 연속 관측은 처음부터 센다. 독립 이미지에는 시각을 생략한다.
+
+추적에는 `kept`만 사용한다. `rejected`에는 제외 이유가 있다. 검증에 성공한 프레임의 추적을 재시도할 때는 `apply()`를 다시 호출하지 않고 기존 `FrameContext`와 `kept`를 그대로 `SegmentTracker.update()`에 전달한다. 같은 시각으로 다시 검증하면 관측 이력이 초기화되어 복구된 자전거가 빠질 수 있다. 추적기에 저장된 같은 프레임의 탐지 결과와 달라지면 `conflicting_frame` 오류가 발생한다.
+
+검증기는 호출 프로세스에서 Core ML을 동기 실행한다. 기존 1280 보조 모델 워커의 제한 시간과 MPS 전환은 검증기에 적용되지 않는다. 네이티브 호출이 응답하지 않으면 `reset()`으로 중단할 수 없다.
+
+## 학습과 판정 기준
+
+- YOLO와 ResNet18의 가중치를 고정했다. 주변 14%를 포함한 128×128 RGB 영역의 512차원 특징을 사용한다. 개발 야간 160장과 내부 야간 249장에서 동일 종류 정답과 IoU가 0.50 이상인 양성과 0.25 이하인 음성을 사용했다.
+- `heads.npy`는 공통 표본 3,888개와 차량 하단 음성 2,103개로 학습한 세 분류기다. 외형과 함께 차량 하단 겹침, 움직임, 주황색 반사면, 직전 프레임을 확인한다. 차량 하단 표본 비중 0.38은 실험값이다. 해당 표본을 뺀 대조에서 정탐 수가 같고 오탐이 32개 더 적어 새 주행에서 추가 비교가 필요하다.
+- `bike.npy`는 공통 표본 3,888개에 자전거 1,310개와 다른 종류 1,960개를 더해 학습한 전용 분류기다. 두 분류 단계는 클래스 균형을 적용한 로지스틱 회귀(C=10)를 사용했다. 영상에서 탈락한 자전거 후보를 복구하려면 세 프레임 연속으로 겹쳐야 한다. 원래 점수를 유지하므로 새 영상에서 0% 표시가 가능하다.
+- `reg.npy`는 자전거 후보 246개로 학습한 릿지 회귀(α=5)다. 긴 변 100 px 미만에 예측 이동량의 25%를 반영한다. 보정 해제와 비교해 자전거 정탐이 3개 늘고 오탐이 12개 줄었다.
+- 각 배치는 후보 4개를 FP16으로 처리한다. FP16 단독에서는 502장 중 4장의 판정이 달라져 선형 점수가 경계에서 0.03 이내인 후보를 FP32로 재검사한다.
+
+## 검증 기록
+
+[고정 160장과 외부 342장](logs/night-verifier/evaluation.csv)에서 #67의 1280 fast 후보를 같은 클래스의 정답과 점수순으로 IoU 0.50 이상일 때 일대일 매칭했다. pr67은 원본, v2는 공통 검증, bike는 자전거 보정까지 포함한 결과다. 비차량 세 클래스의 정탐은 509개에서 479개로, 오탐은 5,005개에서 1,937개로 줄었다. 작은 자전거 장면 한 곳에서는 40개 모두 놓쳤다. 평가 결과를 보고 규칙을 선택했으므로 독립적인 최종 시험으로 해석할 수 없다.
+
+[실제 영상 집계](logs/night-verifier/video_counts.csv)의 verified는 보정 후 결과다. night_4의 region은 dev 트럭 ID 1의 아래쪽에 중심이 있고 면적 70% 이상이 트럭과 겹치는 오토바이 박스다. night_5에서는 첫 120프레임 중 중심 x > 1200, y > 650인 비차량 박스다. 전체 정답 라벨이 없어 두 위치의 검토 대상 수만 비교했다.
+
+[M4 Pro 속도](logs/night-verifier/speed.csv)는 두 검증기에 같은 후보를 전달하고 실행 순서를 번갈아 측정했다. 691프레임에서 MPS 평균 5.62 ms, Core ML 평균 1.41 ms였다. 초기화, 차선, 추적, TTC, 영상 저장은 제외했다. [재빌드 후 대조](logs/night-verifier/audit_mixed.json)에서 changed는 MPS와 클래스·점수·순서가 다르거나 좌표가 0.1 px 넘게 다른 프레임 수다. 이미지별 집계 배열은 차량, 보행자, 오토바이, 자전거 순이며 각 행은 정답, 정탐, 오탐 개수다. 이 대조의 시간은 저장 후보 재생 환경에서 측정했다.
