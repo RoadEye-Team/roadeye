@@ -132,6 +132,13 @@ def load_detector(path: Path, *, device: str | None = None):
     """Load the packaged profile or an existing single-model TOML configuration."""
     if path.suffix.lower() == ".json":
         settings = json.loads(path.read_text(encoding="utf-8"))
+        if settings.get("schema") == 4:
+            from .night_recall import NightRecallDetector
+
+            if settings != {"schema": 4, "base": "detection-candidate-night-v2.json"}:
+                raise ValueError("unknown night recall profile")
+            phase2 = load_detector(path.parent / settings["base"], device=device)
+            return NightRecallDetector(phase2, path.parent, device=device)
         if settings.get("schema") == 3:
             if settings != {"schema": 3, "base": "detection-candidate-night-v2.json"}:
                 raise ValueError("unknown Core ML profile")

@@ -1,0 +1,92 @@
+"""RoadEye phase 2 with the evaluated 1280-pixel night recall supplement."""
+
+from dataclasses import replace
+from numbers import Real
+
+import torch
+
+from .config import load_config
+from .contract import validate_frame
+from .detector import INFERENCE_MAX_DET, ObjectDetector
+from .lighting import frame_probability
+
+# (project class, permitted proposal streams in tie order, strict score floor)
+RULES = (
+    (1, ("raw", "coco"), 0.037),
+    (2, ("quality",), 0.033),
+    (3, ("coco", "quality"), 0.003),
+)
+
+
+def overlaps(box, other):
+    left, top, right, bottom = box
+    x, y, u, v = other
+    intersection = max(0, min(right, u) - max(left, x)) * max(
+        0, min(bottom, v) - max(top, y)
+    )
+    union = (right - left) * (bottom - top) + (u - x) * (v - y) - intersection
+    return intersection >= 0.55 * union
+
+
+def supplement(primary, streams, scales):
+    output = list(primary)
+    quota = (INFERENCE_MAX_DET - len(primary)) // len(RULES)
+    for category, sources, floor in RULES:
+        boxes = [obj["bbox_xyxy"] for obj in primary if obj["class_id"] == category]
+        candidates = (
+            obj
+            for name in sources
+            for obj in streams[name]
+            if obj["class_id"] == category and obj["confidence"] > floor
+        )
+        added = 0
+        for obj in sorted(candidates, key=lambda obj: -obj["confidence"]):
+            if added >= quota:
+                break
+            if any(overlaps(obj["bbox_xyxy"], box) for box in boxes):
+                continue
+            boxes.append(obj["bbox_xyxy"])
+            output.append(dict(obj, confidence=obj["confidence"] * scales[category]))
+            added += 1
+    return sorted(output, key=lambda obj: -obj["confidence"])
+
+
+class NightRecallDetector:
+    def __init__(self, phase2, directory, *, device):
+        self.phase2 = phase2
+        # The measured profile used CPU for phase 2 and MPS for the 1280 passes.
+        # An explicit device override applies to all passes.
+        aux_device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
+        self.aux = {}
+        for name, filename, floor in (
+            ("coco", "candidate-coco26m_960.toml", 0.005),
+            ("quality", "candidate-quality1_768.toml", 0.001),
+        ):
+            config = load_config(directory / filename, device=aux_device)
+            self.aux[name] = ObjectDetector(
+                replace(config, imgsz=1280, conf=floor, class_conf={}),
+                project_classes=(1, 2, 3),
+            )
+
+    def detect(self, frame, *, conf=None):
+        """With conf, additionally filter the emitted operating scores."""
+        validate_frame(frame)
+        if conf is not None and (
+            isinstance(conf, bool) or not isinstance(conf, Real) or not 0 <= conf <= 1
+        ):
+            raise ValueError("conf must be within [0, 1]")
+        primary = self.phase2.detect(frame)
+        probability = frame_probability(frame, self.phase2.base.lighting)
+        if probability >= 0.10 and len(primary) <= INFERENCE_MAX_DET - len(RULES):
+            streams = {"raw": self.phase2.detect(frame, conf=0.001)}
+            streams.update(
+                (name, detector.detect(frame)) for name, detector in self.aux.items()
+            )
+            mode = "night" if probability >= 0.5 else "day"
+            scales = [rule[mode]["threshold"] for rule in self.phase2.base.rules]
+            if mode == "night":
+                scales[2] = self.phase2.threshold
+            primary = supplement(primary, streams, scales)
+        if conf is None:
+            return primary
+        return [obj for obj in primary if obj["confidence"] > conf]

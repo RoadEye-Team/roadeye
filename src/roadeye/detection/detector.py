@@ -16,7 +16,9 @@ INFERENCE_MAX_DET = 300
 
 
 class ObjectDetector:
-    def __init__(self, config: DetectionConfig):
+    def __init__(
+        self, config: DetectionConfig, *, project_classes: tuple[int, ...] | None = None
+    ):
         mapping = config.mapping
         if mapping is None:
             raise ValueError("detection requires a project class mapping")
@@ -39,7 +41,8 @@ class ObjectDetector:
                 project_id = mapping.project_names.index(name)
             else:
                 project_id = source_id
-            self._classes[source_id] = (project_id, name)
+            if project_classes is None or project_id in project_classes:
+                self._classes[source_id] = (project_id, name)
         counts = Counter(class_id for class_id, _ in self._classes.values())
         self._merged_ids = [class_id for class_id, count in counts.items() if count > 1]
 

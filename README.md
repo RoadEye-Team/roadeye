@@ -18,6 +18,14 @@
 
 2차 탐지 모델은 `configs/detection-candidate-night-v2.json`을 지정해 실행할 수 있습니다. [2차 모델 설치·실행, 4번 담당자 통합 샘플 및 고정 시험 520장 비교](docs/object-detection/handoffs/phase2.md)
 
+야간 보행자·이륜차·자전거 재현율을 우선하는 설정은 같은 2차 가중치를 설치한 뒤 파일 입력에 다음과 같이 적용합니다.
+
+```sh
+python -m roadeye.app --input night.mp4 --out runs/night-recall --detection-config configs/detection-night-recall-1280.json
+```
+
+야간 확률 0.10 이상에서 YOLO26m과 quality1을 1280픽셀로 추가 실행합니다. 보행자·이륜차·자전거 보조 후보의 점수 하한은 각각 0.037, 0.033, 0.003입니다. 장치를 생략하면 2차 모델은 CPU, 보조 모델은 MPS 지원 환경에서 MPS를 사용합니다. `--device cpu`는 두 모델 경로 모두 CPU로 실행합니다. 고정 야간 테스트 160장의 클래스별 재현율은 각각 70.89%, 50.00%(4/8), 53.45%였고 네 클래스 전체에서 프레임당 평균 6.76개의 오탐이 발생했습니다. [야간 클래스별 운영 지표와 AP](docs/object-detection/handoffs/logs/night-recall-1280/metrics.csv)
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
