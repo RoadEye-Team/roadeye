@@ -67,6 +67,32 @@ class NightVerifierTest(unittest.TestCase):
         self.check.reset()
         self.assertFalse(self.keep(self.bike, ts=466))
 
+    def test_reused_coordinates_do_not_move_bicycle_history(self):
+        self.keep(self.bike, ts=0)
+        self.keep(self.bike, ts=33)
+        self.bike["bbox_xyxy"][:] = [300, 110, 345, 190]
+        self.assertFalse(self.keep(self.bike, ts=66))
+
+    def test_editing_kept_vehicle_does_not_change_previous_frame(self):
+        (car,) = self.keep(self.truck, ts=0)
+        car["bbox_xyxy"][:] = [300, 10, 460, 200]
+        part = dict(self.bike, class_id=2, class_name="motorcycle", confidence=0.2)
+        kept, rejected = self.check.apply(self.img, [part], 33)
+        self.assertFalse(kept)
+        self.assertEqual(rejected[0]["reason"], "recent_vehicle")
+
+    def test_failed_prediction_breaks_bicycle_streak(self):
+        self.keep(self.bike, ts=0)
+        self.keep(self.bike, ts=33)
+        with (
+            patch.object(self.model, "predict", side_effect=RuntimeError("failed")),
+            self.assertRaisesRegex(RuntimeError, "failed"),
+        ):
+            self.keep(self.bike, ts=66)
+        self.assertFalse(self.keep(self.bike, ts=99))
+        self.assertFalse(self.keep(self.bike, ts=132))
+        self.assertEqual(self.keep(self.bike, ts=165), [self.bike])
+
     def test_stills_are_independent(self):
         self.assertEqual(self.keep(self.bike), [self.bike])
         self.assertFalse(self.keep(self.bike, ts=10))

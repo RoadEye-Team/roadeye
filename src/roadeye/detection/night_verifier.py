@@ -227,11 +227,19 @@ class NightVerifier:
 
     def apply(self, frame, boxes, timestamp_ms=None):
         """Return accepted detections and a separate rejection audit. Keep original scores."""
+        try:
+            return self._apply(frame, boxes, timestamp_ms)
+        except Exception:
+            # A failed frame breaks consecutive evidence, even within 250 ms.
+            self.reset()
+            raise
+
+    def _apply(self, frame, boxes, ts):
         validate_frame(frame)
-        ts = timestamp_ms
         if ts is None or self.last is None or not 0 < ts - self.last <= 250:
             self.reset()
-        cars = [d["bbox_xyxy"] for d in boxes if d["class_id"] == 0]
+        # Snapshot coordinates for history. Callers may reuse the detection lists.
+        cars = [tuple(d["bbox_xyxy"]) for d in boxes if d["class_id"] == 0]
         # Include recoverable low-score crops in the same pass as ordinary ones.
         ids = [
             i
@@ -268,7 +276,7 @@ class NightVerifier:
                 for car in cars:
                     if intersect(car, b) < 0.65 * area(b) or area(b) > 0.65 * area(car):
                         continue
-                    attached.append((c, b, car))
+                    attached.append((c, tuple(b), car))
                     if (not prior and (p < 0.10 or score < 0)) or any(
                         k == c and motion_matches(b, car, old, v)
                         for k, old, v in self.attached
@@ -285,7 +293,7 @@ class NightVerifier:
                 ):
                     why = "reflective_surface"
             if why is None:
-                current.append((c, b))
+                current.append((c, tuple(b)))
                 if ts is not None and p < (0, 0.09, 0.15, 0.05)[c] and not prior:
                     why = "pending_repeat"
             decisions[i] = why
@@ -342,7 +350,7 @@ class NightVerifier:
             count = 1 + max(
                 (n for old, n in self.history if iou(old, b) > 0.35), default=0
             )
-            current.append((b, min(count, 3)))
+            current.append((tuple(b), min(count, 3)))
             if recovering and ts is not None and count < 3:
                 decisions[i] = "bike_pending_repeat"
                 continue
