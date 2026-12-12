@@ -24,7 +24,9 @@ LANE_CHANGE_BANNER = (0, 85, 175)
 PATH_ALPHA = 0.25
 
 
-def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
+def render_frame(
+    frame: NDArray[np.uint8], record: dict, *, show_track_id: bool = True
+) -> NDArray[np.uint8]:
     """입력 프레임은 바꾸지 않고 그림을 그린 새 배열을 반환한다."""
     canvas = frame.copy()
     path = record.get("path") or {}
@@ -58,12 +60,15 @@ def render_frame(frame: NDArray[np.uint8], record: dict) -> NDArray[np.uint8]:
         color = COLORS[obj.get("display", "in_path")]
         x1, y1, x2, y2 = (round(v) for v in obj["bbox_xyxy"])
         cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness)
-        label = f"{obj['class_name']} {obj['confidence']:.2f}"
-        if obj.get("track_id") is not None:
+        class_initial = obj["class_name"][:1].upper()
+        label = f"{class_initial} {obj['confidence']:.0%}"
+        if show_track_id and obj.get("track_id") is not None:
             label = f"#{obj['track_id']} {label}"
         if obj.get("display") == "path_unknown":
             label += " path?"
-        label += _ttc_text(obj)
+        ttc = _ttc_text(obj).strip()
+        if ttc:
+            label = f"{label}\n{ttc}"
         _label(canvas, label, (x1, y1), color, scale)
 
     status = _status_text(record)
@@ -159,19 +164,28 @@ def _status_text(record: dict) -> str:
 
 def _label(canvas, text, origin, color, scale):
     font = cv2.FONT_HERSHEY_SIMPLEX
-    (w, h), base = cv2.getTextSize(text, font, scale, 1)
+    lines = text.splitlines() or [""]
+    sizes = [cv2.getTextSize(line, font, scale, 1) for line in lines]
+    width = max(size[0][0] for size in sizes)
+    line_heights = [size[0][1] + size[1] + 2 for size in sizes]
+    height = sum(line_heights)
     x, y = origin
     # 화면 오른쪽·위쪽 밖으로 나가는 라벨은 안쪽으로 당긴다
-    x = max(0, min(x, canvas.shape[1] - w - 4))
-    y = max(y, h + base + 2)
-    cv2.rectangle(canvas, (x, y - h - base - 4), (x + w + 4, y), color, -1)
-    cv2.putText(
-        canvas,
-        text,
-        (x + 2, y - base - 2),
-        font,
-        scale,
-        (255, 255, 255),
-        1,
-        cv2.LINE_AA,
-    )
+    x = max(0, min(x, canvas.shape[1] - width - 4))
+    y = max(y, height + 2)
+    top = y - height - 4
+    cv2.rectangle(canvas, (x, top), (x + width + 4, y), color, -1)
+    offset = 0
+    for line, ((_, line_height), base), spacing in zip(lines, sizes, line_heights):
+        baseline = top + offset + line_height + 1
+        cv2.putText(
+            canvas,
+            line,
+            (x + 2, baseline),
+            font,
+            scale,
+            (255, 255, 255),
+            1,
+            cv2.LINE_AA,
+        )
+        offset += spacing

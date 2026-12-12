@@ -189,8 +189,6 @@ def run(
         if tracker_factory is not None
         else getattr(args, "tracker", "role2")
     )
-    if args.no_track:
-        mode = "none"
     role2 = _make_role2(args) if mode == "role2" else None
     if mode == "bytetrack" and tracker_factory is None:
         from .tracker import ObjectTracker
@@ -371,7 +369,9 @@ def _process_source(source, args, detector, path, judge, tracker_factory, role2=
                 errors += record["detector_status"] == "error"
                 proc_total_ms += record["proc_ms"]
                 jsonl.write(record)
-                canvas = render_frame(frame, record)
+                canvas = render_frame(
+                    frame, record, show_track_id=not getattr(args, "no_track", False)
+                )
                 if collector is not None:
                     collector.observe(record, canvas)
                 if video:
