@@ -48,7 +48,7 @@ python -m pip install -e .
 
 ### 예제 영상 분석
 
-[2차 주야간 통합 모델 ZIP](https://drive.google.com/file/d/1k3KR20jkZYdWD1m7do6qkzJoWYGqjhpu/view?usp=drive_link)과 [예제 영상 ZIP](https://drive.google.com/file/d/1JQo9400jCI8BIjTv_26tpTbC9IGSNQ5k/view?usp=drive_link)을 `~/Downloads`에 저장합니다. 가중치와 영상은 저장소에 포함되어 있지 않습니다. [배포 파일과 체크섬 확인 방법](docs/object-detection/handoffs/phase2.md)
+[2차 주야간 통합 모델 ZIP](https://drive.google.com/drive/folders/1TuULLUF4Bx3X3yGrI5dLY0JCsX3ziLYf?usp=drive_link)과 [예제 영상 ZIP](https://drive.google.com/file/d/1JQo9400jCI8BIjTv_26tpTbC9IGSNQ5k/view?usp=drive_link)을 `~/Downloads`에 저장합니다. 가중치와 영상은 저장소에 포함되어 있지 않습니다. [배포 파일과 체크섬 확인 방법](docs/object-detection/handoffs/phase2.md)
 
 ```bash
 unzip -n "$HOME/Downloads/RoadEye_2차_탐지모듈_최종검증포함.zip" 'weights/*' -d .

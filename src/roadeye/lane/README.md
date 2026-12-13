@@ -10,7 +10,7 @@ RoadEye는 전방 영상에서 차선을 찾고, 차량이 달리는 차로의 �
 
 ## 설치와 첫 실행
 
-Python 3.11 이상에서 저장소 루트를 기준으로 실행합니다. [차로 가중치 폴더](https://drive.google.com/drive/folders/1JNrZzfBZSZEbnv2VXaQF78eJQCEq0tsJ?usp=drive_link)에서 모델을 준비하세요. 가중치와 주행 영상은 저장소에 포함되지 않습니다. 아래 `drive.mp4`는 직접 준비한 MP4 경로로 바꿉니다. [UFLDv2 예제 영상](https://github.com/cfzd/Ultra-Fast-Lane-Detection-v2/blob/master/example.mp4)도 사용할 수 있습니다.
+Python 3.11 이상에서 저장소 루트를 기준으로 실행합니다. [차로 가중치 폴더](https://drive.google.com/drive/folders/1TuULLUF4Bx3X3yGrI5dLY0JCsX3ziLYf?usp=drive_link)에서 모델을 준비하세요. 가중치와 주행 영상은 저장소에 포함되지 않습니다. 아래 `drive.mp4`는 직접 준비한 MP4 경로로 바꿉니다. [UFLDv2 예제 영상](https://github.com/cfzd/Ultra-Fast-Lane-Detection-v2/blob/master/example.mp4)도 사용할 수 있습니다.
 
 - V3 ONNX 파일을 `weights/roadeye-lane.onnx`에 둡니다. 평가에 쓴 파일의 SHA-256은 `bfa06a2d8fa1`로 시작합니다. CPU 실행과 자동 전환에 사용합니다.
 - Apple Silicon에서 컴파일 모델을 사용하려면 압축을 푼 폴더를 `weights/coreml/compiled_models/roadeye-lane.mlmodelc`에 둡니다. 두 모델을 함께 쓸 때는 같은 학습본에서 변환한 파일로 맞춥니다.

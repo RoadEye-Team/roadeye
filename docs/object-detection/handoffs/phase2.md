@@ -2,7 +2,7 @@
 
 | 자료 | SHA-256 |
 | --- | --- |
-| [배포 모델 ZIP](https://drive.google.com/file/d/1k3KR20jkZYdWD1m7do6qkzJoWYGqjhpu/view?usp=drive_link) | `2205bf49c9af59162337ef24dc920194522fa50f9d2d593bd101f770104ca328` |
+| [배포 모델 ZIP](https://drive.google.com/drive/folders/1TuULLUF4Bx3X3yGrI5dLY0JCsX3ziLYf?usp=drive_link) | `2205bf49c9af59162337ef24dc920194522fa50f9d2d593bd101f770104ca328` |
 | [통합 검증용 영상·JSONL ZIP](https://drive.google.com/file/d/1JQo9400jCI8BIjTv_26tpTbC9IGSNQ5k/view?usp=drive_link) | `98e1f7084198eb0a6781330efecf15e4964d56bb3121c7154456bad812f39a9e` |
 
 원본 프레임을 포함한 HTML 보고서, 클래스별 지표 CSV와 배포 검증 기록은 Drive에서 내려받을 수 있다. [HTML 비교 보고서](https://drive.google.com/file/d/1Qq30nDeH7anTBZNTZmx2yZf8TgcBwqN9/view?usp=drive_link) · [공유 폴더](https://drive.google.com/drive/folders/1BBlHcw3wGh3FabKY9ssnsJZSGUxk6bOF)
