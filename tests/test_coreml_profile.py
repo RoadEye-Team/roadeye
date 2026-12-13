@@ -31,6 +31,31 @@ class CoreMLRouteTest(unittest.TestCase):
         self.det.pads = {8: lambda *, image: image}
         self.det._component = Mock(return_value=[])
 
+    def test_verified_profile_can_retry_interrupted_fast_shutdown(self):
+        profile = (
+            Path(__file__).resolve().parents[1]
+            / "configs"
+            / "detection-night-recall-1280-verified.json"
+        )
+        with (
+            patch("roadeye.detection.coreml.CoreMLDetector", return_value=self.det),
+            patch("roadeye.detection.night_verifier.open_night_verifier") as verifier,
+        ):
+            detector = load_detector(profile)
+
+        model = next(iter(self.det.models.values()))
+        model.close.side_effect = [KeyboardInterrupt, None]
+        with self.assertRaises(KeyboardInterrupt):
+            detector.close()
+        self.assertTrue(self.det.closed)
+        self.assertIsNotNone(self.det.engine)
+
+        detector.close()
+        detector.close()
+        self.assertIsNone(self.det.engine)
+        self.assertEqual(model.close.call_count, 2)
+        verifier.return_value.__exit__.assert_called_once()
+
     def test_active_models_share_one_tensor_and_clear_after_errors(self):
         for level, active in [(0.1, self.det.day_models), (0.9, MODEL_ORDER)]:
             with (

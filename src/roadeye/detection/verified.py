@@ -36,13 +36,13 @@ class VerifiedNightDetector:
                     ),
                 )
             )
-            self._fast = stack.enter_context(
-                CoreMLDetector(config, night_recall=True, fast_recall=True)
-            )
+            self._fast = CoreMLDetector(config, night_recall=True, fast_recall=True)
             self._resources = stack.pop_all()
 
     def close(self) -> None:
         with self._lock:
+            # ExitStack drops interrupted callbacks, so close the fast detector directly.
+            self._fast.close()
             self._resources.close()
 
     def detect(

@@ -6,6 +6,14 @@
 
 Apple Silicon macOS 15 이상에서 프로젝트 가상 환경을 활성화한다. 팀 배포본 `RoadEye_Detection_dev_fca8275.zip`의 `weights/`를 저장소 루트의 같은 경로에 복사한다. 기본 모델과 네이티브 브리지 외에 `weights/coreml/compiled_models/night-recall-1280-fast/`와 `weights/coreml/night-verifier/`가 필요하다. 차선 기반 경로를 사용할 때는 차선 모델도 별도로 설치한다.
 
+팀 배포본은 저장소에 등록된 SHA-256 값으로 검증한다. 같은 터미널에서 직접 빌드한 모델을 사용했다면 이전에 설정한 값이 우선 적용되어 팀 배포본을 불러오지 못할 수 있다. 두 모델을 모두 팀 배포본으로 교체할 때는 실행 전에 다음 명령으로 이전 설정을 해제한다.
+
+```sh
+unset ROADEYE_FAST_RECALL_MANIFEST_SHA256 ROADEYE_VERIFIER_MANIFEST_SHA256
+```
+
+직접 빌드한 모델을 사용할 때는 앱을 실행할 터미널에서 각 빌드가 출력한 검증값을 환경 변수로 설정한다. [고속 모델](coreml.md#야간-고속-프로필)은 `ROADEYE_FAST_RECALL_MANIFEST_SHA256`, 야간 검증기는 `ROADEYE_VERIFIER_MANIFEST_SHA256`에 지정한다. 한 모델만 팀 배포본으로 교체하는 경우 해당 변수만 해제한다.
+
 [명령 생성 화면](../../../app-configurator.html)의 객체 탐지 항목에서 **RoadEye 2차 + 1280 Fast + 야간 검증·자전거 보정**을 선택하거나, 기존 실행 명령의 `--detection-config`에 [검증 포함 설정](../../../configs/detection-night-recall-1280-verified.json)을 지정한다. 파일과 카메라의 기본 탐지 설정은 각각 2차 통합 모델과 F1이다. 기존 `fast` 설정에서는 검증 전 결과를 확인할 수 있다.
 
 ```sh
@@ -16,7 +24,7 @@ python -m roadeye.app --camera 0 \
   --detection-config configs/detection-night-recall-1280-verified.json
 ```
 
-장치 옵션은 생략하거나 `--device mps`로 지정한다. 팀 배포본에는 저장소에 등록한 SHA-256 검증값을 사용한다. 직접 빌드한 경우에는 [고속 모델](coreml.md#야간-고속-프로필)과 아래 검증기 빌드에서 각각 출력한 값을 `ROADEYE_FAST_RECALL_MANIFEST_SHA256`과 `ROADEYE_VERIFIER_MANIFEST_SHA256`으로 내보낸 뒤 실행한다. 검증기 파일이 누락되거나 해시가 일치하지 않으면 초기화를 중단한다.
+장치 옵션은 생략하거나 `--device mps`로 지정한다. 검증기 파일이 누락되거나 해시가 일치하지 않으면 초기화를 중단한다.
 
 야간 확률이 0.10 이상인 프레임에 검증을 적용한다. 영상이나 해상도가 바뀌거나 프레임 번호가 끊기면 자전거 연속 관측 이력을 초기화한다. 주간 프레임과 탐지 오류가 발생한 프레임을 사이에 두고 이력을 이어 가지 않는다. 시각 정보가 없는 입력은 독립 이미지로 처리한다.
 

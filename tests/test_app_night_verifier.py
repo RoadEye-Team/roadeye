@@ -52,7 +52,7 @@ class VerifiedAppTests(unittest.TestCase):
         self.factory = self.enterContext(
             patch("roadeye.detection.coreml.CoreMLDetector")
         )
-        self.fast = self.factory.return_value.__enter__.return_value
+        self.fast = self.factory.return_value
         self.predict = self.fast.detect_with_lighting
         self.predict.return_value = ([self.bike], 0.10)
 
@@ -169,7 +169,7 @@ class VerifiedAppTests(unittest.TestCase):
             night_recall=True,
             fast_recall=True,
         )
-        self.factory.return_value.__exit__.assert_called_once()
+        self.fast.close.assert_called_once_with()
 
     def test_verifier_load_failure_never_falls_back_to_fast(self):
         self.open_verifier.side_effect = ValueError("checksum mismatch")
