@@ -147,18 +147,17 @@ def load_detector(path: Path, *, device: str | None = None):
             phase2 = load_detector(path.parent / settings["base"], device=device)
             return NightRecallDetector(phase2, path.parent, device=device)
         if settings.get("schema") == 3:
-            fast = settings == {
-                "schema": 3,
-                "base": "detection-night-recall-1280.json",
-                "profile": "fast",
-            }
-            if not fast and (
-                set(settings) != {"schema", "base"}
-                or settings["base"]
-                not in (
-                    "detection-candidate-night-v2.json",
-                    "detection-night-recall-1280.json",
-                )
+            profile = settings.get("profile")
+            if "profile" in settings:
+                if (
+                    set(settings) != {"schema", "base", "profile"}
+                    or settings["base"] != "detection-night-recall-1280.json"
+                    or profile not in ("fast", "verified")
+                ):
+                    raise ValueError("unknown Core ML profile")
+            elif set(settings) != {"schema", "base"} or settings["base"] not in (
+                "detection-candidate-night-v2.json",
+                "detection-night-recall-1280.json",
             ):
                 raise ValueError("unknown Core ML profile")
             if device not in (None, "mps"):
@@ -174,10 +173,13 @@ def load_detector(path: Path, *, device: str | None = None):
                     "base": "detection-candidate-night-v2.json",
                 }:
                     raise ValueError("unknown night recall profile")
+                base = path.parent / recall_settings["base"]
+                if profile == "verified":
+                    from .verified import VerifiedNightDetector
+
+                    return VerifiedNightDetector(base)
                 return CoreMLDetector(
-                    path.parent / recall_settings["base"],
-                    night_recall=True,
-                    fast_recall=fast,
+                    base, night_recall=True, fast_recall=profile == "fast"
                 )
             return CoreMLDetector(path.parent / settings["base"])
         if settings.get("schema") == 2:

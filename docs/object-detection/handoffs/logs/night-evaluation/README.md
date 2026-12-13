@@ -16,7 +16,7 @@
 |---|---|
 | 파일 입력 기본값 | [2차 주야간 통합 모델](../../../../../configs/detection-candidate-night-v2.json)이 화면 밝기와 객체 종류에 따라 탐지 결과를 합친다. |
 | [#67](https://github.com/RoadEye-Team/roadeye/pull/67) 1280 fast 선택 | [고속 설정](../../../../../configs/detection-night-recall-1280-fast.json)을 지정하면 어두운 프레임에서 보행자·이륜차·자전거를 추가로 탐지한다. |
-| [#68](https://github.com/RoadEye-Team/roadeye/pull/68) 야간 검증기 연결 | 실험에서는 1280 fast가 반환한 박스를 검증한 후 추적기에 전달하였다. 파일 입력 모드에서는 이 단계를 자동으로 실행하지 않는다. |
+| [#68](https://github.com/RoadEye-Team/roadeye/pull/68) 야간 검증기 연결 | [검증 포함 설정](../../../../../configs/detection-night-recall-1280-verified.json)을 선택하면 파일과 카메라 모두 야간 후보를 검증하고 자전거 좌표를 보정한 후 경로 판정과 추적을 수행한다. |
 
 일부 그래프와 CSV에서 ‘최종 모델’은 **1280 fast**를 가리킨다. 아래 표에서는 파일 입력 기본값과 구별할 수 있도록 실제 설정명을 표기하였다.
 

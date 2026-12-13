@@ -28,7 +28,7 @@ from roadeye.detection.coreml_native import (
     read_regular_asset,
 )
 from roadeye.detection.detector import INFERENCE_MAX_DET
-from roadeye.detection.lighting import frame_probability
+from roadeye.detection.lighting import NIGHT_RECALL_THRESHOLD, frame_probability
 
 log = logging.getLogger(__name__)
 
@@ -307,8 +307,13 @@ class CoreMLDetector:
             )
         return records if motorcycle_only else detector._suppress_merged(records)
 
-    @torch.inference_mode()
     def detect(self, frame, *, conf=None, schedule=None):
+        boxes, _ = self.detect_with_lighting(frame, conf=conf, schedule=schedule)
+        return boxes
+
+    @torch.inference_mode()
+    def detect_with_lighting(self, frame, *, conf=None, schedule=None):
+        """Return detections and the same lighting probability used for routing."""
         validate_frame(frame)
         with self.lock:
             if self.closed:
@@ -320,7 +325,9 @@ class CoreMLDetector:
             probability = frame_probability(frame, self.engine.base.lighting)
             active = MODEL_ORDER if probability >= 0.5 else self.day_models
             auxiliary = (
-                tuple(self.recall.aux) if self.recall and probability >= 0.10 else ()
+                tuple(self.recall.aux)
+                if self.recall and probability >= NIGHT_RECALL_THRESHOLD
+                else ()
             )
             tensors = {}
 
@@ -387,14 +394,16 @@ class CoreMLDetector:
                     if self.fast_recall and launch is not None and schedule is None:
                         launch()
                         launch = None
-                    return self.recall.detect(
+                    boxes = self.recall.detect(
                         frame,
                         conf=conf,
                         probability=probability,
                         schedule=schedule,
                         start_aux=launch,
                     )
-                return self.engine.detect(frame, conf=conf)
+                else:
+                    boxes = self.engine.detect(frame, conf=conf)
+                return boxes, probability
             finally:
                 self._drain_pending()
 

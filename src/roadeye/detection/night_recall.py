@@ -9,7 +9,7 @@ import torch
 from .config import load_config
 from .contract import validate_frame
 from .detector import INFERENCE_MAX_DET, ObjectDetector
-from .lighting import frame_probability
+from .lighting import NIGHT_RECALL_THRESHOLD, frame_probability
 
 log = logging.getLogger(__name__)
 
@@ -97,7 +97,7 @@ class NightRecallDetector:
         select = self.phase2.prepare(frame, night=probability >= 0.5)
         primary = select()
         has_room = len(primary) <= INFERENCE_MAX_DET - len(RULES)
-        eligible = probability >= 0.10 and has_room
+        eligible = probability >= NIGHT_RECALL_THRESHOLD and has_room
         if not eligible and schedule is not None:
             schedule.reset()
         if eligible:

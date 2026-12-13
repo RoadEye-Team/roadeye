@@ -1,0 +1,5 @@
+{
+  "schema": 3,
+  "base": "detection-night-recall-1280.json",
+  "profile": "verified"
+}
