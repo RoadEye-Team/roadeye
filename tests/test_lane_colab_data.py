@@ -1,11 +1,38 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
-from scripts.prepare_lane_colab import assign_lane_slots, intersections, lane_targets, stratified
+from scripts.lane_curvature import bottom_extension
+from scripts.lane_local_data import source_snapshot
+from scripts.prepare_lane_colab import (
+    assign_lane_slots,
+    intersections,
+    lane_targets,
+    lane_targets_v3,
+    stratified,
+)
 
 
 class ColabLaneDataTest(unittest.TestCase):
+    def test_prepared_index_invalidated_by_source_change(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work)
+            directory = source / "training" / "T1"
+            directory.mkdir(parents=True)
+            (directory / "image.png").write_bytes(b"image")
+            label = directory / "lane.json"
+            label.write_text("123")
+            (directory / "manifest.jsonl").write_text(json.dumps({
+                "image": {"path": "image.png"}, "label": {"path": "lane.json"},
+            }) + "\n")
+            before = source_snapshot(source, None, lambda: None)
+            self.assertEqual(before, source_snapshot(source, None, lambda: None))
+            label.write_text("4567")
+            self.assertNotEqual(before, source_snapshot(source, None, lambda: None))
+
     def test_interpolation_keeps_unobserved_gap(self):
         segments = [
             np.array([[20, 20], [30, 30]]),
@@ -57,3 +84,27 @@ class ColabLaneDataTest(unittest.TestCase):
             slots, (outer_left, ego_left, ego_right, outer_right), strict=True
         ):
             self.assertIs(actual, expected)
+
+    def test_curvature_extension_clips_at_image_side(self):
+        marking = np.array([[600, 500], [720, 650], [850, 800]])
+        extension = bottom_extension([marking], (1000, 1000))
+        np.testing.assert_allclose(extension[0], marking[-1])
+        self.assertEqual(extension[-1, 0], 999)
+        self.assertLess(extension[-1, 1], 999)
+        self.assertTrue(np.all(np.diff(extension[:, 1]) > 0))
+
+    def test_v3_keeps_observed_labels_when_extensions_cross(self):
+        image = {"id": "frame"}
+        annotation = {"category_id": 371, "image_id": image["id"]}
+        data = {
+            "categories": [{"id": 371, "supercategory": "roadlane"}],
+            "annotations": [
+                annotation | {"polyline": [[340, 520, 460, 750]]},
+                annotation | {"polyline": [[660, 520, 540, 750]]},
+            ],
+        }
+        row, _, slots = lane_targets_v3(data, image, 1000, 1000, "unreviewed")
+        self.assertEqual([len(slot) for slot in slots], [0, 2, 1, 0])
+        self.assertEqual(slots[2][0], [[660.0, 520.0], [540.0, 750.0]])
+        self.assertGreaterEqual(row[-1][1], 0)
+        self.assertEqual(row[-1][2], -1)

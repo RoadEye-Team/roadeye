@@ -151,9 +151,20 @@ class FrameDelivery:
             )
 
     def accept(
-        self, context: FrameContext, detections: list, distances=None, routes=None
+        self,
+        context: FrameContext,
+        detections: list,
+        distances=None,
+        routes=None,
+        *,
+        source_image=None,
     ) -> str:
-        """Supply None at the collection deadline to commit missing ranges for this frame."""
+        """Commit missing ranges at the deadline when distances is None.
+
+        Optional source_image is the original BGR capture, borrowed read-only
+        until the next accepted frame. A wire-identical retry uses the first
+        committed result and never replaces its image or reruns visual checks.
+        """
         with self._lock:
             segment = self._segment
             if context.scope != segment.scope:
@@ -172,7 +183,9 @@ class FrameDelivery:
             tracker = copy(prior.tracker)
             speed = copy(prior.speed)
             frame = tracker.update(context, detections)
-            capture = speed.update(frame, distances, routes=routes)
+            capture = speed.update(
+                frame, distances, routes=routes, source_image=source_image
+            )
             last_valid = prior.last_valid.copy()
             lost = []
             for event in frame.events:

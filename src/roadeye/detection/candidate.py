@@ -64,8 +64,6 @@ class ProfileDetector:
         self.detectors = load_components(path.parent, models, device=device)
 
     def detect(self, frame, *, conf=None):
-        from .fusion import combine, scaled
-
         validate_frame(frame)
         if conf is not None and (
             isinstance(conf, bool) or not isinstance(conf, Real) or not 0 <= conf <= 1
@@ -73,6 +71,12 @@ class ProfileDetector:
             raise ValueError("conf must be within [0, 1]")
         night = frame_probability(frame, self.lighting) >= 0.5
         mode_name = "night" if night else "day"
+        return self.candidates(frame, mode_name, conf)[:INFERENCE_MAX_DET]
+
+    def candidates(self, frame, mode_name, conf):
+        """Sorted fused proposals before the final detector's capacity limit."""
+        from .fusion import combine, scaled_pairs
+
         rules = [class_rule[mode_name] for class_rule in self.rules]
         active = {source for rule in rules for source in rule["sources"]}
         raw = {}
@@ -83,6 +87,15 @@ class ProfileDetector:
                 [*obj["bbox_xyxy"], obj["confidence"], obj["class_id"]]
                 for obj in objects
             ]
+        # Size-based and direct rules can request the very same source pair.
+        pairs = {}
+
+        def merged(left, right, weights):
+            key = (left, right, tuple(weights))
+            if key not in pairs:
+                pairs[key] = combine(raw[left], raw[right], weights)
+            return pairs[key]
+
         computed = {}
         output = []
         for class_id, rule in enumerate(rules):
@@ -93,16 +106,14 @@ class ProfileDetector:
             if key not in computed:
                 boxes = raw[sources[0]]
                 if mode == "size":
-                    boxes = scaled(
-                        boxes,
-                        raw[sources[1]],
-                        raw[sources[2]],
-                        weights,
+                    boxes = scaled_pairs(
+                        merged(sources[0], sources[1], weights),
+                        merged(sources[0], sources[2], weights),
                         frame.shape[1],
                         frame.shape[0],
                     )
                 elif mode in ("merge", "cascade"):
-                    boxes = combine(boxes, raw[sources[1]], weights)
+                    boxes = merged(sources[0], sources[1], weights)
                     if mode == "cascade":
                         boxes = combine(boxes, raw[sources[2]], [0.55] * 4)
                 computed[key] = boxes
@@ -120,7 +131,7 @@ class ProfileDetector:
         output.sort(key=lambda item: -item[0])
         return [
             make_detection(class_id, name, score, coords)
-            for score, class_id, name, coords in output[:INFERENCE_MAX_DET]
+            for score, class_id, name, coords in output
         ]
 
 
@@ -128,13 +139,48 @@ def load_detector(path: Path, *, device: str | None = None):
     """Load the packaged profile or an existing single-model TOML configuration."""
     if path.suffix.lower() == ".json":
         settings = json.loads(path.read_text(encoding="utf-8"))
+        if settings.get("schema") == 4:
+            from .night_recall import NightRecallDetector
+
+            if settings != {"schema": 4, "base": "detection-candidate-night-v2.json"}:
+                raise ValueError("unknown night recall profile")
+            phase2 = load_detector(path.parent / settings["base"], device=device)
+            return NightRecallDetector(phase2, path.parent, device=device)
         if settings.get("schema") == 3:
-            if settings != {"schema": 3, "base": "detection-candidate-night-v2.json"}:
+            profile = settings.get("profile")
+            if "profile" in settings:
+                if (
+                    set(settings) != {"schema", "base", "profile"}
+                    or settings["base"] != "detection-night-recall-1280.json"
+                    or profile not in ("fast", "verified")
+                ):
+                    raise ValueError("unknown Core ML profile")
+            elif set(settings) != {"schema", "base"} or settings["base"] not in (
+                "detection-candidate-night-v2.json",
+                "detection-night-recall-1280.json",
+            ):
                 raise ValueError("unknown Core ML profile")
             if device not in (None, "mps"):
                 raise ValueError("Core ML phase 2 requires MPS for unsupported shapes")
             from .coreml import CoreMLDetector
 
+            if settings["base"] == "detection-night-recall-1280.json":
+                recall_settings = json.loads(
+                    (path.parent / settings["base"]).read_bytes()
+                )
+                if recall_settings != {
+                    "schema": 4,
+                    "base": "detection-candidate-night-v2.json",
+                }:
+                    raise ValueError("unknown night recall profile")
+                base = path.parent / recall_settings["base"]
+                if profile == "verified":
+                    from .verified import VerifiedNightDetector
+
+                    return VerifiedNightDetector(base)
+                return CoreMLDetector(
+                    base, night_recall=True, fast_recall=profile == "fast"
+                )
             return CoreMLDetector(path.parent / settings["base"])
         if settings.get("schema") == 2:
             from .night_motorcycle import NightMotorcycleDetector

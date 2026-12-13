@@ -1,0 +1,28 @@
+{
+  "frames": 86,
+  "track_id": 4,
+  "common_windows": 79,
+  "reference_approaching": 79,
+  "raw_mps": {
+    "available": 81,
+    "first_ms": 500.0,
+    "common_sign_agreement": 79,
+    "common_mae_mps": 0.40008662511824117
+  },
+  "smoothed_mps": {
+    "available": 79,
+    "first_ms": 700.0000000000001,
+    "common_sign_agreement": 79,
+    "common_mae_mps": 0.3578799520462953
+  },
+  "bottom_per_s": {
+    "available": 81,
+    "first_ms": 500.0,
+    "common_sign_agreement": 79
+  },
+  "two_cue_agreement": {
+    "decided": 79,
+    "abstained": 0,
+    "common_correct": 79
+  }
+}

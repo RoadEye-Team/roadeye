@@ -12,6 +12,8 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import NDArray
 
+from roadeye.detection.verified import VerifiedNightDetector
+
 from .judge import JudgeConfig, display_level, judge_in_path
 from .path_stub import PathProvider, PathResult, unavailable_path
 from .risk_stub import RiskEstimator
@@ -69,7 +71,16 @@ class FrameProcessor:
         }
 
         try:
-            detections = [dict(d) for d in self.detector.detect(frame)]
+            if isinstance(self.detector, VerifiedNightDetector):
+                boxes, record["night_verification"] = self.detector.detect_frame(
+                    frame,
+                    timestamp_ms=identity["timestamp_ms"],
+                    video_id=identity["video_id"],
+                    frame_index=identity["frame_index"],
+                )
+            else:
+                boxes = self.detector.detect(frame)
+            detections = [dict(d) for d in boxes]
         except Exception as error:  # noqa: BLE001 - 계약상 처리 방식은 호출자가 정한다
             log.warning(
                 "detector failed on %s frame %d: %r",
@@ -101,7 +112,7 @@ class FrameProcessor:
             for obj in detections
         ]
         if self.role2 is not None:
-            self._apply_role2(record, identity, detections, judged, (height, width))
+            self._apply_role2(record, identity, detections, judged, frame)
             record["detections"] = detections
             record["proc_ms"] = round((self._clock() - started) * 1000, 2)
             return record
@@ -140,11 +151,13 @@ class FrameProcessor:
         record["proc_ms"] = round((self._clock() - started) * 1000, 2)
         return record
 
-    def _apply_role2(self, record, identity, detections, judged, image_hw) -> None:
+    def _apply_role2(self, record, identity, detections, judged, frame) -> None:
         """2번 추적·속도와 TTC 판정을 붙인다. 2번 처리 실패는 기록하고 계속한다."""
         in_path = [inside for inside, _ in judged]
         try:
-            fields, status = self.role2.process(identity, detections, in_path, image_hw)
+            fields, status = self.role2.process(
+                identity, detections, in_path, frame.shape[:2], source_image=frame
+            )
             record["tracking_status"] = status
         except Exception as error:  # noqa: BLE001 - 추적 실패도 프레임 기록은 남긴다
             log.warning(

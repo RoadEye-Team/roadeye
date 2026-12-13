@@ -116,9 +116,9 @@ class Role2ConnectionTests(unittest.TestCase):
         self.assertIsNone(last["risk"])
         self.assertIsNotNone(last["ttc_reason"])
 
-    def test_real_camera_speed_is_diagnostic_only_by_default(self):
-        # 광축 거리는 2번이 진단용 속도만 준다. 기본 설정에서는 TTC를 내지 않는다.
-        role2 = Role2Tracking(FixedDistances(METRES))
+    def test_real_camera_speed_with_diagnostic_ttc_disabled(self):
+        # 광축 거리는 2번이 진단용 속도만 준다. 진단 TTC를 끄면 경고용 속도만 쓴다.
+        role2 = Role2Tracking(FixedDistances(METRES), TtcConfig())
         last = run_frames(role2, APPROACH)[-1]["detections"][0]
         self.assertIsNone(last["closing_speed_mps"])
         self.assertGreater(last["diagnostic_closing_speed_mps"], 9.0)
@@ -321,8 +321,9 @@ class Role1DistanceTests(unittest.TestCase):
         # 마지막 프레임은 박스가 영상 아래 경계(1 px 허용)에 닿아 1번이 거리를 주지 않는다
         last = records[-1]["detections"][0]
         self.assertIsNone(last["distance_m"])
-        # 광축 거리라 경고용 속도는 없다. 진단용 속도를 쓰지 않으면 TTC도 없다.
-        self.assertIsNone(obj["ttc_s"])
+        self.assertIsNone(obj["closing_speed_mps"])
+        self.assertGreater(obj["ttc_s"], 0)
+        self.assertEqual(obj["ttc_speed_source"], "diagnostic")
         self.assertEqual(last["display"], "in_path")
 
     def test_frame_size_mismatch_is_reported(self):
