@@ -1,26 +1,81 @@
 # RoadEye · 로드아이
 
-로드아이는 전방 카메라 영상에서 차량·보행자·자전거·오토바이를 탐지하고, 전방 충돌 위험을 PC 화면에 표시하는 것을 목표로 하는 가천대 AI P-실무프로젝트입니다.
+로드아이는 전방 카메라 영상으로 **내 차의 주행 경로와 충돌 예상 시간(TTC)**을 추정하는 PC 프로그램입니다. 가천대학교 2026년 2학기 AI P-실무프로젝트에서 개발했습니다.
 
-## 개발 현황
+커브를 돌 때는 옆 차로의 차가 화면 한가운데 보이기도 합니다. 화면 가장자리에 있던 보행자가 잠시 뒤 내 차 앞으로 들어올 수도 있습니다. 로드아이는 차량, 보행자, 오토바이, 자전거를 추적하면서 내 차의 경로에 들어왔는지, 얼마나 빠르게 가까워지는지 판단합니다.
 
-객체 탐지 모듈은 BGR 프레임 전체에서 차량·보행자·이륜차·자전거를 탐지하고, 원본 픽셀 좌표의 박스와 신뢰도를 반환합니다. [이미지·영상 실행 예제와 샘플 출력](docs/object-detection/handoffs/issue-15.md#바로-실행하기)
+주행 영상 파일을 분석하면 결과 영상과 프레임별 기록이 남습니다. macOS에서는 카메라 모드로 분석 결과를 실시간으로 볼 수도 있습니다.
 
-탐지 배포 모델은 F1 best입니다. Mac CPU에서 입력 640, confidence 0.15, NMS IoU 0.60을 사용합니다. [Mac 개발 영상 검증과 통합 호출 예제](docs/object-detection/handoffs/issue-20.md) · [최종 시험 결과와 F1 인수인계](docs/object-detection/handoffs/issue-21.md) · [확정 설정](configs/detection-final.toml) · [검증 비교·오류 사례와 재현 방법](docs/object-detection/handoffs/issue-19.md)
+[실행 방법](#실행-방법) · [실험 결과](#실험-결과) · [상세 사용법](docs/usage.md) · [팀 소개](#팀-소개)
 
-통합 실행 프로그램은 같은 원본 프레임을 탐지기와 경로 모듈에 넣고, 내 경로 안 객체는 녹색, 밖은 회색으로 표시해 결과 영상과 프레임별 JSONL을 저장합니다. 경로 모듈이 병합되기 전까지는 고정 경로로 동작합니다. [실행 방법](#통합-실행-프로그램)
+## 앞차가 경로에 들어오는 순간
 
-다음 목표는 앞차에 가까워지는 장면과 차량에 가려졌던 보행자가 앞으로 나오는 장면에서 위험 경고를 시연하는 것입니다. 팀은 모델 학습과 경고 기능 개발을 병행합니다. 경고 기능은 기존 YOLO의 탐지 결과로 먼저 개발하고, 자체 학습 모델도 같은 형식으로 연결합니다.
+KITTI 주행 영상에서 같은 앞차를 8.5초 동안 추적했습니다. 첫 프레임에서 탐지한 앞차는 고정 경로 밖에 있어 회색으로 표시됩니다. 1.7초에 박스 하단의 중심점이 경로 안으로 들어오면서 박스가 초록색으로 바뀌고 TTC가 표시됩니다.
 
-## 객체 탐지 개발 환경
+![KITTI 0011에서 앞차가 고정 경로에 진입하는 네 장면과 같은 구간의 거리 추정 결과](docs/object-detection/handoffs/logs/night-evaluation/figures/approach.png)
 
-체크아웃한 저장소 루트에서 실행합니다. Mac 검증 환경은 Apple M4 Pro, Python 3.13.7입니다. 패키지는 Python 3.11 이상을 사용합니다.
+## 영상 처리 과정
 
-2차 탐지 모델은 `configs/detection-candidate-night-v2.json`을 지정해 실행할 수 있습니다. [2차 모델 설치·실행, 4번 담당자 통합 샘플 및 고정 시험 520장 비교](docs/object-detection/handoffs/phase2.md)
+- **탐지와 추적** 주간과 야간에 맞춰 YOLO 모델의 탐지 결과를 조합합니다. 연속된 프레임에서 같은 물체에 같은 ID를 부여해 위치와 크기 변화를 기록합니다.
+- **주행 경로** 기본값은 화면 하단의 고정 사다리꼴입니다. `--path lane`을 켜면 UFLDv2로 차선을 찾고 차로를 바꿀 때 경로도 함께 옮깁니다. 차로를 추정할 수 없는 구간에는 고정 경로를 노란 선으로 표시합니다.
+- **충돌 예상 시간(TTC)** 경로 안에 있는 물체가 지금처럼 다가온다고 가정했을 때 충돌까지 남은 시간입니다. 영상 기반 추정 모드에서는 물체의 특징점 사이가 벌어지거나 탐지 박스가 커지는 속도로 TTC를 구합니다. 이때 화면에는 추정값만 표시하고 위험 등급은 매기지 않습니다.
+
+[거리 추정 기능](docs/usage.md#거리-추정과-ttc-산출-조건)을 켜면 카메라 초점거리, 물체 종류별 대표 높이, 화면 속 박스 높이로 거리를 구합니다. 거리가 줄어들 때는 **거리 ÷ 상대접근속도**로 TTC를 계산합니다. 이 값이 1.3초 미만이면 빨간색, 1.3초 이상 2초 미만이면 주황색으로 표시합니다.
+
+## 실험 결과
+
+| 평가 항목 | 평가 자료 | 결과 |
+| --- | --- | --- |
+| [객체 탐지](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/field-report/README.md) | AI Hub 597 주간 360장, 야간 160장 | F1 점수는 사전 학습 모델 YOLO11n이 60.63%, RoadEye 주야간 통합 모델이 71.44%였습니다. |
+| 차로 변경 | 차로 변경 구간을 수작업으로 표시한 영상 21편 | 차로 변경 22건 중 9건을 감지했습니다. 오탐은 3건이었습니다. |
+| [거리 추정](docs/ttc/role1-kitti-distance-validation.md) | KITTI 주행 영상 4개 구간, 1,917프레임 | 기준 객체 11,014건 중 거리를 구한 6,003건의 평균 절대 오차는 3.84m였습니다. |
+| [앞차 추적과 접근속도](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/field-report/tracking.md) | KITTI 0011 앞차 접근 구간 | 86프레임 동안 같은 ID를 유지했고, 접근속도를 구한 81프레임의 평균 절대 오차는 0.332m/s였습니다. |
+
+AI Hub 시험 이미지 520장에서 YOLO11n을 주야간 통합 모델로 바꾸자 오탐은 949건에서 422건으로 줄었지만 [주간 차량 재현율](docs/object-detection/handoffs/phase2.md)은 88.25%에서 72.21%로 낮아졌습니다. 야간에는 작은 보행자를 놓치거나 트럭 하단과 공사 구분대에 잘못된 박스가 생기는 경우가 있어 [야간 검증 모델](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/night-verifier.md)을 추가로 실험했습니다.
+
+실제 도로에서 충돌 경고가 얼마나 정확한지는 평가하지 않았습니다. 화면의 TTC와 경고 색은 주행 영상을 분석하고 시연하기 위한 값입니다.
+
+## 실행 방법
+
+Python 3.11 이상이 필요합니다. 아래 명령은 macOS에서 저장소 루트를 기준으로 실행합니다. 카메라 입력, 영상 기반 TTC, 야간 검증은 [시연 버전](https://github.com/RoadEye-Team/roadeye/tree/3428097677d6b2f55621d37b875ecee0c9e89563)에서 지원합니다. 설치한 버전의 도움말(`python -m roadeye.app --help`)에 `--camera`가 없다면 [`dev` 브랜치](https://github.com/RoadEye-Team/roadeye/tree/dev)를 사용하세요.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install -e .
+```
+
+### 예제 영상 분석
+
+[2차 주야간 통합 모델 ZIP](https://drive.google.com/file/d/1k3KR20jkZYdWD1m7do6qkzJoWYGqjhpu/view?usp=drive_link)과 [예제 영상 ZIP](https://drive.google.com/file/d/1JQo9400jCI8BIjTv_26tpTbC9IGSNQ5k/view?usp=drive_link)을 `~/Downloads`에 저장합니다. 가중치와 영상은 저장소에 포함되어 있지 않습니다. [배포 파일과 체크섬 확인 방법](docs/object-detection/handoffs/phase2.md)
+
+```bash
+unzip -n "$HOME/Downloads/RoadEye_2차_탐지모듈_최종검증포함.zip" 'weights/*' -d .
+unzip -n "$HOME/Downloads/RoadEye_Task4_Phase2_Clips.zip" -d runs
+python -m roadeye.app \
+  --input runs/RoadEye_Task4_Phase2_Clips/02_night_pedestrian_input.mp4 \
+  --out runs/night
+```
+
+실행이 끝나면 `runs/night/02_night_pedestrian_input.mp4/overlay.mp4`를 재생해 보세요. 같은 폴더의 `frames.jsonl`에서 프레임별 추적 ID와 경로 판정, TTC를 계산하거나 보류한 이유를 확인할 수 있습니다. 탐지가 끊기거나 경고가 뜬 구간은 `cases.jsonl`에 따로 남습니다. 실행 설정과 처리 속도는 `runs/night/run.json`에 기록됩니다.
+
+다른 영상이나 이미지, 폴더를 분석하려면 `--input`을 바꾸고 `--out`에 새 폴더를 지정합니다. 처리 중 화면을 보려면 `--show`를 붙입니다.
+
+### 차선 인식과 카메라 입력
+
+- **차선 인식** `python -m pip install -e '.[lane]'`을 실행하고 [차로 모델](src/roadeye/lane/README.md)을 별도로 준비한 뒤 분석 명령에 `--path lane`을 붙입니다.
+- **macOS 카메라** `python -m roadeye.app --camera`로 실행합니다. 기본 모델은 배포 ZIP에 포함된 F1입니다. 결과는 화면에만 표시하며 `q` 또는 `Esc`로 종료합니다.
+
+[실행 설정 페이지](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/app-configurator.html)를 내려받아 브라우저에서 열면 모델과 옵션에 맞는 명령을 만들 수 있습니다. [상세 사용법](docs/usage.md)에는 Core ML 설정, 거리 입력, 출력 필드와 추적 API 예제를 정리했습니다.
+
+### 객체 탐지 개발 환경
+
+<details>
+<summary>비교 실험에 사용한 YOLO11n 가중치 설치와 테스트</summary>
+
+[가상 환경을 준비](#실행-방법)한 뒤 실행합니다. 이 모델은 팀 배포 파일 없이도 사용할 수 있습니다.
+
+```bash
 python -m pip install -e '.[dev]'
 mkdir -p weights
 curl -fL --retry 2 -o weights/yolo11n.pt https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt
@@ -29,151 +84,17 @@ python -m roadeye.detection.check_env configs/detection.toml
 python -m unittest discover -s tests -v
 ```
 
-기존 TOML 설정에는 `weights_sha256`을 추가합니다. 기본 설정에는 위 공식 배포 파일의 해시가 들어 있습니다. 자체 학습 모델로 교체할 때는 `weights` 경로와 학습 결과에 기록한 SHA-256을 함께 지정하고, `model_kind`를 `finetuned`로 바꾼 뒤 COCO 대응표를 제거합니다. 로더는 Ultralytics를 호출하기 전에 가중치를 검증합니다.
+통합 앱에서 이 모델을 사용하려면 `--detection-config configs/detection.toml`을 붙입니다. [이미지 한 장으로 탐지 확인하기](docs/object-detection/handoffs/issue-15.md#바로-실행하기)
 
-검증 출력에서 `task`는 `detect`, `class_count`는 80입니다. Mac GPU도 확인하려면 같은 환경 검사 명령에 `--device mps`를 붙입니다. 가중치 취득과 검사에는 프로젝트 데이터가 필요하지 않습니다. 코드 형식은 `ruff format src tests`로 맞추며 설정은 `pyproject.toml`에 있습니다.
+</details>
 
-[탐지 입출력 및 클래스 계약](docs/object-detection/contract.md) · [기본 설정](configs/detection.toml) · [Mac 검증 결과와 Colab 재현 절차](docs/object-detection/handoffs/issue-14.md)
+## 팀 소개
 
-[데이터 v1.1 인수 검사와 예비 학습](docs/object-detection/handoffs/issue-16.md) · [탐지 평가 실행과 B0 검증 결과](docs/object-detection/handoffs/issue-17.md)
-
-## 차로 인식 MP4 미리보기
-
-주행 영상에 현재 차로의 경계와 차로 변경 중의 경로를 표시할 수 있습니다. [설치·실행·통합 안내](src/roadeye/lane/README.md)
-
-## 통합 실행 프로그램
-
-위 개발 환경과 가중치를 준비한 뒤 저장소 루트에서 실행합니다. `--input`에는 영상·이미지 파일 또는 이들이 든 폴더를, `--out`에는 비어 있는 새 폴더를 지정합니다. 기본 탐지 모델은 팀 최신 2차 모델(`configs/detection-candidate-night-v2.json`)이며, 가중치는 [2차 모델 안내](docs/object-detection/handoffs/phase2.md)대로 준비합니다. 기본 YOLO11n(B0)은 `--detection-config configs/detection.toml`, F1은 `--detection-config configs/detection-final.toml`로 바꿉니다. 추론 장치는 `--device cpu`처럼 바꿀 수 있습니다.
-
-```bash
-python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive
-python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
-```
-
-입력 파일마다 `--out/<파일명>/` 아래에 `overlay.mp4`(이미지는 `overlay.<확장자>`)와 `frames.jsonl`이 생기고, 실행 전체 기록은 `--out/run.json`에 남습니다. `--show`는 처리 중 화면을 띄우며 `q` 또는 `Esc`로 멈춥니다. `--path none`은 판정할 경로가 없는 경우처럼 모든 객체를 회색 "경로 판정 불가"로 표시하고, `--no-track`은 추적 ID를 붙이지 않습니다.
-
-기본 경로는 [통합 설정](configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 실제 경로는 `--path lane`으로 켭니다. 경로 인식 모듈(`roadeye.lane`)과 [차로 설정](configs/lane.toml)이 가리키는 `weights/ufldv2_culane_res18.onnx`가 필요하며, 모듈이나 모델 파일이 없으면 출력 폴더를 만들기 전에 원인을 알리고 멈춥니다. 영상은 차로 변경까지 추적하고, 이미지는 한 장씩 계산합니다. 차선을 찾지 못한 프레임(`status: "unavailable"`)은 통합 설정의 고정 사다리꼴로 대신 판정해 안은 녹색, 밖은 회색으로 표시하고, 사다리꼴은 `path.fallback_polygon`에 기록하며 화면에 노란 선으로 그립니다. 경로 모듈의 `status`·`reason`은 그대로 남아 차선 실패 구간은 문제 사례(`path_unavailable`)로도 모입니다. 0.5차로 여유는 경로 모듈이 넣은 다각형을 그대로 쓰며, 검출 차선은 결과 화면에 파란 선으로 함께 그립니다. 추론 장치는 `--lane-device cpu`처럼 바꿀 수 있습니다.
-
-영상의 `--path lane`은 차선 모델과 LK·도색 복구를 사용해 현재 차로의 경계를 이어줍니다. 목표 차로의 양쪽 경계가 모델에서 여러 프레임에 걸쳐 관측되면 경로를 보간합니다. 프레임 간격이 250ms를 넘으면 보간 이력을 초기화하고 해당 프레임의 기본 차로 추정 결과를 사용합니다. 시간 스무딩과 외곽선 평활화를 거친 `path.path_polygon` 하나를 화면과 차량 안팎 판정에서 함께 씁니다. 변경 중에는 화면에 진행·확정 문구를 띄우고, 보간 중에는 `path.path_transition`에 방향과 진행률을 기록합니다.
-
-```bash
-python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive-lane --path lane
-```
-
-| 출력 | 내용 |
+| 이름 | 담당 |
 | --- | --- |
-| `frames.jsonl` | 프레임마다 한 줄. [통합 프레임 규격](docs/object-detection/contract.md#통합-프레임-규격)의 `video_id`, `frame_index`, `timestamp_ms`, `detections`에 `img_w`, `img_h`, `detector_status`, `tracking_status`, `path`, `proc_ms`를 더합니다. 객체마다 `track_id`, `in_path`, `in_path_reason`, `display`와 TTC 필드(`distance_m`, `speed_status`, `closing_speed_mps`, `diagnostic_closing_speed_mps`, `ttc_s`, `risk`, `ttc_reason`, `ttc_speed_source`)를 더합니다. 필드는 모드와 상관없이 항상 기록하고, 값이 없으면 `null`입니다. `tracking_status`는 2번 모드에서 `ok`(ID 제공), `clock_unavailable`(촬영시각이 없어 ID·TTC 없음, 정지 이미지 등), `error`(2번 처리 예외)이고, 앱 추적 모드는 `app_tracker`, 추적 끔은 `off`입니다. |
-| `cases.jsonl`, `cases/` | 문제 사례 목록과 캡처. 경로 인식 실패(`path_unavailable`)·탐지 오류(`detector_error`)·위험 경고(`risk_warning`)는 연속 구간마다 한 줄과 첫 프레임 캡처, 추적 ID가 사라졌다 다시 나타난 탐지 끊김(`detection_gap`)은 다시 나타난 프레임을 캡처합니다. 경로 밖 객체의 끊김은 목록에만 남기며, 종류마다 캡처는 30장까지입니다. `--no-cases`로 끕니다. |
-| `run.json` | 실행 인자, 장비·패키지 버전, 판정 설정, 시각 취득 방식(OpenCV 디코더 시각, 첫 프레임 기준), 입력별 프레임 수·종료 사유·탐지 오류 수·문제 사례 수·처리 fps |
+| 김성원 | [데이터셋 구축](scripts/dataset/README.md), [단안 카메라 거리 추정](src/roadeye/distance) |
+| 신준하 | [객체 탐지](src/roadeye/detection), [객체 추적과 상대접근속도 추정](src/roadeye/tracking) |
+| 박시후 | [차선 인식과 주행 경로 추정](src/roadeye/lane), 차로 변경 판정, 카메라 입력 |
+| 고근형 | [통합 앱](src/roadeye/app), 경로 안팎 판정, TTC 계산과 위험 표시, 문제 장면 수집 |
 
-판정 기준점은 박스 하단 중앙 `((x1+x2)/2, y2)`이고, 경로 다각형 안이나 경계 위면 경로 안입니다. 보닛선 높이(`hood_y_ratio`)를 설정하면 기준점의 y는 `min(y2, hood_y_ratio × 프레임 높이)`가 되므로, 보닛 아래까지 내려온 박스는 설정 전후로 판정이 달라질 수 있습니다. 차선과 고정 사다리꼴 모두 쓸 수 없어 판정할 경로가 없으면 회색 "경로 판정 불가"(`display: "path_unknown"`)로 표시하고 `in_path`에 `null`을 씁니다(12/9 팀 합의). 화면 좌우 한쪽 끝에 닿은 잘린 박스는 경로 밖으로 처리하며, 이 거리와 최소 박스 높이, 보닛선 높이, 고정 경로 꼭짓점은 [통합 설정](configs/app.toml)에서 바꿉니다. 탐지 예외가 난 프레임은 `detector_status`를 `error`, `detections`를 `[]`로 기록하고 다음 프레임을 처리합니다. 
-
-### TTC 위험 단계
-
-기본 추적(`--tracker role2`)은 2번 추적·상대접근속도 모듈(`roadeye.tracking.FrameDelivery`)이 발급한 `track_id`를 쓰고, 1번 거리와 2번 접근속도로 TTC = 거리 ÷ 접근속도를 계산합니다. 경로 안(대신 판정한 사다리꼴 안 포함) 객체만 TTC 1.3초 미만은 빨강(`risk: "high"`), 1.3초 이상 2초 미만은 주황(`"caution"`)으로 덮어씁니다. 거리·속도가 없거나 만료됐거나 멀어지는 객체는 녹색을 유지하고 `ttc_s`·`risk`를 `null`, 사유를 `ttc_reason`에 남깁니다. 화면에는 추적 시작 직후(`warming_up`)면 `TTC...`, 측정했지만 쓸 수 없으면(만료·거리 불일치 등) `TTC?`로 표시하고, 가까워지지 않거나(`not_closing`) 거리·경고용 속도 입력이 원래 없는 경우(`no_distance`, `missing_range`, `estimate_only`)는 표시하지 않습니다. 위험 장면은 문제 사례(`risk_warning`)로 모입니다.
-
-거리는 1번 담당입니다. `--distance role1 --distance-config <카메라 설정 TOML>`은 [1번 거리 실행기](docs/ttc/role1-distance-runner.md)로 현재 프레임 박스에서 거리를 계산합니다. 설정의 `image_width`·`image_height`는 입력 영상과 같아야 하며(인코딩 패딩 1 px은 허용, 예: KITTI 1242×375 → MP4 1242×376), 다르면 거리를 붙이지 않고 경고를 남기며, 경로 안 객체의 `ttc_reason`이 `distance_size_mismatch`(화면 `TTC?`)가 됩니다. 추적 ID는 그대로 붙습니다. KITTI 0011은 `configs/distance-kitti-0011.toml`, 국내 1920×1080 블랙박스는 `configs/distance-blackbox-1080p-assumed.toml`(수평 화각 100도 가정, 검증 안 됨)을 씁니다. 설정 경로와 SHA-256은 `run.json`의 `ttc.distance_config`에 남습니다. `--distance none`(기본)은 거리를 보내지 않고, `--distance replay --distance-replay <1번 거리 응답 JSONL> --distance-replay-requests <그 응답의 탐지 요청 JSONL>`은 저장된 응답을 같은 프레임에 다시 넣습니다. 재생은 저장된 탐지와 지금 탐지가 인덱스마다 같은 클래스이고 박스가 겹칠(IoU 0.5 이상) 때만 하며, 탐지 순서나 개수가 다른 프레임은 거리 없음으로 처리합니다. 2번 코어는 검증된 범퍼 거리 프로필이 있을 때만 경고용 속도(`closing_speed_mps`)를 주고 카메라 광축 거리에는 진단용 속도만 줍니다. `--ttc-diagnostic`을 붙이면 진단용 속도로 TTC를 계산하고 화면에 `TTC~1.1s`처럼 추정값으로 표시합니다. 앱 자체 추적만 쓰려면 `--tracker bytetrack`(TTC 없음)을 지정합니다. 2번은 촬영시각으로 ID와 속도를 잇기 때문에, 영상 중간에 디코더 시각을 얻지 못한 프레임(`timestamp_ms: null`, `tracking_status: "clock_unavailable"`)이 있으면 그때까지의 ID가 끝나고 다음 프레임부터 새 ID가 붙습니다. 시각을 쓰지 않는 `bytetrack` 모드에는 이 단절이 없으므로, ID 연속성으로 평가할 때는 이 차이를 고려합니다.
-
-## 객체 추적과 거리·경로 응답 연결
-
-`roadeye.tracking`은 실행·영상·구간마다 객체 ID를 부여합니다. 아래 두 명령은 같은 팀 클립에서 추적 결과를 프레임별 JSONL로 출력합니다. `CLIPS`에 팀 전달 폴더 경로를 지정합니다. 영상 모드는 2차 모델 가중치를 사용합니다.
-
-```bash
-python -m roadeye.tracking.example --run-id demo --jsonl "$CLIPS/01_vehicle_approach_detections.jsonl"
-python -m roadeye.tracking.example --run-id demo --video "$CLIPS/01_vehicle_approach_input.mp4" --device mps
-```
-
-아래 예시는 같은 시간에 차량 두 대를 탐지하고, 1번이 첫 차량의 거리만 응답한 경우입니다. 1번과 3번에는 각 `observation`과 프레임 문맥을 보내고, 응답에는 실제 처리한 관측의 토큰을 그대로 돌려받습니다.
-
-```python
-from dataclasses import asdict
-from roadeye.tracking import FrameContext, SegmentTracker
-
-tracker = SegmentTracker("demo", "clip.mp4", 0)
-context = FrameContext("demo", "clip.mp4", 0, 0, 0.0)
-detections = [
-    {"class_id": 0, "class_name": "vehicle", "confidence": 0.9, "bbox_xyxy": box}
-    for box in ([10, 20, 50, 65], [200, 20, 245, 70])
-]
-frame = tracker.update(context, detections)  # 영상에서는 detector.detect(frame_bgr)를 전달
-first, second = (a.observation for a in frame.objects)
-distances = {
-    **asdict(context), "source": "synthetic", "method_id": "example", "calibration_id": "v1",
-    "objects": [{
-        "detection_index": first.detection_index, "detection_token": first.detection_token,
-        "measurement_kind": "observed", "measured_timestamp_ms": 0.0,
-        "range_ref": "front_bumper_longitudinal", "distance_m": 18.0, "quality": "ok",
-    }],
-}
-routes = [
-    {"detection_token": second.detection_token, "state": "out_of_path"},
-    {"detection_token": first.detection_token, "state": "in_path"},
-]
-rows = frame.join(distances, routes)
-assert [r["track_id"] for r in rows] == [1, 2]
-assert rows[0]["distance"]["distance_m"] == 18.0 and rows[1]["distance"] is None
-assert [r["route"]["state"] for r in rows] == ["in_path", "out_of_path"]
-```
-
-- `association`은 현재 박스의 신원 판정입니다. `confirmed`부터 새 거리 이력을 시작할 수 있습니다. `reuse_speed_history`는 직전의 유효 이력을 이어도 되는지 나타냅니다. `frame.join()`은 현재 거리까지 확인하며, 거리 누락 시 해당 행을 `distance=None`, `reuse_speed_history=False`로 반환합니다. 잘못 연결된 배치는 예외로 거절합니다.
-- 빈 탐지 배열도 `update`에 전달합니다. `frame.events`에서 첫 소실은 `track_unobserved`, 마지막 관측 후 350ms를 넘긴 트랙은 `track_ended`로 받습니다. 시각이 불명이면 `timestamp_ms=None`을 전달합니다. 이 경우 기존 ID를 종료하고 현재 박스에 새 ID를 붙입니다.
-- 탐색 시 `tracker.reset("demo", "clip.mp4", 1)`처럼 새 구간을 열고 이후 프레임 문맥에도 같은 구간을 씁니다. 재시작은 새 실행 또는 구간, 영상 변경은 새 영상 문맥을 사용합니다. 동일 구간의 최근 64프레임에 대한 동일 입력 재시도는 기존 결과를 돌려줍니다.
-
-### 객체별 상대접근속도
-
-같은 구간에 `SegmentSpeed`를 하나 만들고 빈 프레임까지 순서대로 전달합니다. 위 예제의 첫 프레임은 신원을 확인하는 동안 속도를 보류합니다.
-
-```python
-from roadeye.tracking import SegmentSpeed
-
-speed = SegmentSpeed(*context.scope)
-rows = speed.update(frame, distances)
-assert rows[0]["speed_status"] == "ambiguous_identity"
-assert rows[0]["closing_speed_mps"] is None
-```
-
-확인된 관측 5개가 400ms 이상 이어지면 최근 600ms·최대 64개 거리의 모든 쌍에서 접근속도 중앙값(m/s)을 구합니다. 접근은 양수, 이탈은 음수, 정지는 0입니다. 거리 응답은 m, 시각은 ms입니다. 거리 기준·출처·방법·보정이 바뀌거나 관측이 끊기면 새 이력을 시작합니다.
-
-| 거리 입력 | 속도 출력 |
-| --- | --- |
-| `range_ref="camera_optical_z"`, KITTI 정답은 `source="ground_truth"` | 광축 깊이 감소율을 `diagnostic_closing_speed_mps`에 기록합니다. |
-| `range_ref="front_bumper_longitudinal"`, 합성 거리 또는 검증 프로파일이 없는 관측 | `estimate_only`와 진단값을 반환합니다. 거리 오차가 불명이면 `error_m`은 `None`입니다. |
-| 같은 범퍼 축의 `source="measured"`, `measurement_kind="observed"`, 검증된 방법·보정·오차 범위 | 물리 제약을 통과하면 `valid`와 `closing_speed_mps`를 반환합니다. |
-| 예측 거리·거리 누락, 모호한 신원, 이력 부족, 물리 제약 모순 | 속도는 `None`입니다. `speed_status`로 보류 사유를, 응답이 있는 경우 `range_provenance`로 출처와 기준축을 확인합니다. |
-
-`SegmentSpeed(..., profile=validated_profile)`의 `ValidatedProfile`은 통합 코드에서 독립 검증한 방법·보정 ID, 거리 적용 범위와 오차, 속도·가속도 상한, 같은 시계에서 허용한 지연(ms)으로 구성합니다. 기본값은 `None`입니다. 관측 쌍별 속도 범위의 교집합이 비거나 연속 구간의 평균속도가 가속도 상한과 모순이면 `inconsistent_range`로 이력을 끊습니다. 경고용 점속도에는 모든 거리 오차 구간을 통과해 그 속도로 끝나는 공통 궤적도 필요합니다. 등속 또는 각 관측 간격을 절반씩 나눈 구간별 등가속도 궤적으로 이를 확인합니다. 허용된 모든 운동을 포함하는 외부 범위까지 비면 이력을 끊고, 궤적을 확인할 수 없는 경계 사례는 `trajectory_unconfirmed`로 보류합니다. 현재 가능한 속도 범위를 중앙값이 벗어나면 `changing_speed`로 보류합니다.
-
-`speed.view(display_ms)`는 마지막 프레임을 같은 영상 시계의 표시시각으로 조회합니다. `speed_timestamp_ms`는 점속도의 관측시각이며, `speed_interval_mps`와 `distance_interval_m`은 `interval_timestamp_ms` 시점의 범위입니다. 허용 지연을 넘으면 `stale`, 거리 하한이 0 이하이면 `possible_contact`로 경고용 수치를 비웁니다.
-
-### 프레임 확정과 현재 화면 조회
-
-실행 중인 스트림은 하나의 `FrameDelivery`가 소유합니다. 위 예제의 차량 2대와 거리·경로 응답을 그대로 사용할 수 있습니다.
-
-```python
-from roadeye.tracking import FrameDelivery
-
-core = FrameDelivery(*context.scope)
-assert core.accept(context, detections, distances, routes) == "accepted"
-assert core.accept(context, detections, distances, routes) == "replay"
-view = core.view(context, display_ms=0.0)
-assert [r["path_status"] for r in view["objects"]] == ["in_path", "out_of_path"]
-```
-
-1번 실행기의 광축 응답은 원본 요청에 넣은 프레임 문맥과 탐지로 `optical_distance_batch(context, detections, response, method_id=..., calibration_id=...)`를 호출해 변환합니다. 실행기를 호출하기 전에 각 탐지의 `Observation.capture(context, index, detection).detection_token`을 요청에 넣습니다(`roadeye.tracking.contract.Observation`). 응답의 프레임·토큰·인덱스·클래스를 대조합니다. `valid=false`인 객체는 `distance=None`과 실행기의 `distance_reason`을 유지합니다.
-
-거리 수집 마감에는 `distances=None`으로 한 번 확정합니다. 최근 64프레임의 동일 입력은 수신 확인만 반환합니다. 충돌·역순·종료한 구간은 예외로 거절합니다. 탐색이나 재시작 시 `core.reset(run_id, video_id, 새_구간, profile=검증_프로파일)`로 전환합니다.
-
-표시 루프는 새 입력이 없어도 현재 화면의 `FrameContext`와 같은 재생 시계의 단조 비감소 `display_ms`로 매번 조회합니다. `speed_timestamp_ms`의 점속도와 `interval_timestamp_ms`의 거리·속도 범위를 구분합니다. 경로 기한 `valid_until_ms`를 생략하면 촬영시각에만 경로를 인정합니다. 속도 기한은 프로파일의 `max_age_ms`이며 기본 프로파일이 없으면 촬영시각 이후 만료됩니다. 소실 이벤트는 `lost_tracks`의 `kind`, 마지막 관측시각 `last_seen_ms`, 마지막으로 경고용 속도가 유효했던 관측시각 `last_valid_ms`로 전달합니다. 경로 또는 속도가 불명인 경우 경계 판정은 `unknown`입니다.
-
-차량 박스의 하단 이동률을 함께 보려면 구간을 시작할 때 `FrameDelivery(*context.scope, image_size_px=(width, height))`를 사용합니다. 영상·탐색 위치·크롭을 바꿀 때는 새 구간의 `reset`에도 원본 ROI 크기를 지정합니다. 통제 입력과 KITTI 0011 전체 프레임을 재생하는 명령, 실제 응답 및 단위는 [4번용 프레임 조회 예시](examples/README.md)에 있습니다.
-
-## 팀 작업
-
-1. Issues에서 작업 목적과 완료 조건을 적고 담당자를 지정합니다.
-2. 최신 `dev`에서 작업 브랜치를 만듭니다.
-3. 실행 방법과 결과를 담은 PR을 `dev`로 보냅니다. 팀원 1명이 확인하고 승인하면 병합합니다.
-4. 시연을 확인한 버전을 `main`에 반영합니다.
-
-[Git 협업 규칙](CONTRIBUTING.md) · [기본 코딩 컨벤션](docs/coding-convention.md) · [기능·오류 이슈 양식](.github/ISSUE_TEMPLATE/work.md) · [실험 이슈 양식](.github/ISSUE_TEMPLATE/experiment.md)
-
-Wiki에는 멘토링 결정, 진행 상황, 시연 버전과 실험 결과 링크를 관리합니다.
+[데이터 출처](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/datasets.md) · [실험 기록](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/README.md) · [협업 규칙](CONTRIBUTING.md) · [코딩 컨벤션](docs/coding-convention.md)
