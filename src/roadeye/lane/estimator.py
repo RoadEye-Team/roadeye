@@ -52,9 +52,11 @@ def _smooth_polygon(result: PathResult, shape: tuple[int, int]) -> None:
 
 
 class PathEstimator:
-    def __init__(self, config: LaneConfig):
+    def __init__(self, config: LaneConfig, *, detector: LaneDetector | None = None):
         self._config = config
-        self._detector = LaneDetector(config.weights, device=config.device)
+        self._detector = detector if detector is not None else LaneDetector(
+            config.weights, device=config.device, coreml_weights=config.coreml_weights
+        )
 
     def estimate_path(
         self, frame: NDArray[np.uint8], *, diagnostics: dict | None = None
@@ -77,7 +79,9 @@ class PathEstimator:
 class VideoPathEstimator:
     def __init__(self, config: LaneConfig, *, track_lane_changes: bool = True):
         self._config = config
-        self._detector = LaneDetector(config.weights, device=config.device)
+        self._detector = LaneDetector(
+            config.weights, device=config.device, coreml_weights=config.coreml_weights
+        )
         self._tracker = LaneChangeTracker(config) if track_lane_changes else None
         self._temporal = TemporalLaneTracker(config) if config.temporal_path else None
         self._lane_change = (
@@ -86,6 +90,10 @@ class VideoPathEstimator:
             else None
         )
         self._last_temporal_frame: tuple[int, int, tuple[int, int]] | None = None
+
+    @property
+    def detector(self) -> LaneDetector:
+        return self._detector
 
     def reset(self) -> None:
         """새 영상을 열거나 재생 위치를 옮길 때 추적 상태를 초기화하고 모델은 유지한다."""

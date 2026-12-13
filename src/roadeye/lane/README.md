@@ -1,13 +1,13 @@
 # 차로 인식 MP4 미리보기
 
-저장소 루트에서 `python -m pip install -e '.[lane]'`을 실행합니다. 기본 UFLDv2 ResNet-18 CULane 모델 `ufldv2_culane_res18.onnx`를 `weights/`에 두고, `--video`에 확인할 주행 영상의 경로를 지정합니다. 팀에서 학습한 `roadeye-lane.onnx` 등 다른 가중치를 사용할 때는 `--weights`에 해당 경로를 지정합니다.
+저장소 루트에서 `python -m pip install -e '.[lane]'`을 실행합니다. 기본 설정은 `weights/roadeye-lane.onnx`와 `weights/coreml/compiled_models/roadeye-lane.mlmodelc`를 사용합니다. 모델 파일은 팀 가중치에서 준비하고, `--video`로 영상 경로를 지정합니다. 다른 모델을 쓰려면 `--weights`로 ONNX 파일을 지정하거나 `--config`로 별도 설정을 선택합니다.
 
 ```bash
 python -m roadeye.lane.example --video test-videos/autobahn_lane_both.mp4 \
   --lane-change auto
 ```
 
-실행 장치의 기본값은 `auto`입니다. ONNX Runtime이 Core ML을 지원하면 우선 사용하고, 나머지 연산은 CPU에서 처리합니다. `--device coreml`로 Core ML 초기화를 확인하거나 `--device cpu`로 CPU에서 비교할 수 있습니다. Core ML 모델 컴파일로 시작 시간이 길어질 수 있습니다.
+기본값 `auto`는 Apple Silicon에서 `coreml_weights`에 지정된 컴파일 모델을 먼저 사용합니다. 로드나 추론에 실패하면 `weights`의 ONNX 모델을 CPU에서 실행합니다. `coreml_weights`를 생략한 `auto` 설정은 ONNX Runtime이 지원하는 경우 Core ML을 우선 사용합니다. `--device coreml`과 `--device cpu`는 각각 ONNX Runtime의 Core ML과 CPU를 직접 선택합니다. `--weights`로 지정한 모델도 ONNX Runtime에서 실행됩니다. 설정의 상대 경로는 TOML 파일의 위치를 기준으로 해석합니다.
 
 파란색은 검출 차선이고 노란색은 현재 차로의 경계입니다. 녹색은 주행 경로 영역이며, 기본 설정에서는 현재 차로의 양쪽을 차로 폭의 절반씩 넓혀 표시합니다. `q` 또는 `Esc`를 눌러 종료합니다. `--output-video /path/to/overlay.mp4`와 `--output-jsonl /path/to/frames.jsonl`로 결과를 저장할 수 있으며, `--no-display`는 저장 경로를 지정해 창 없이 실행할 때 사용합니다. JSONL의 `timestamp_ms`에는 첫 프레임부터의 경과 시간을 밀리초로 기록합니다. OpenCV에서 이후 프레임의 유효한 재생 시각을 얻지 못하면 `null`을 씁니다.
 
@@ -18,7 +18,7 @@ python -m roadeye.lane.example --video test-videos/autobahn_lane_both.mp4 \
 ```bash
 mkdir -p runs
 python -m roadeye.lane.example --video test-videos/day_1.mp4 \
-  --lane-change auto --diagnostics --device coreml --video-encoder videotoolbox \
+  --lane-change auto --diagnostics --video-encoder videotoolbox \
   --no-display --output-video runs/day_1_overlay.mp4 \
   --output-jsonl runs/day_1_frames.jsonl.gz
 ```

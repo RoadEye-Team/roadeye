@@ -10,7 +10,11 @@ dependencies = ["ultralytics==8.4.226", "numpy", "scipy", "torch", "filelock>=4.
 
 [project.optional-dependencies]
 dev = ["ruff==0.17.6"]
-lane = ["onnxruntime>=1.20,<2", "opencv-python"]
+lane = [
+    "onnxruntime>=1.20,<2",
+    "opencv-python",
+    "pyobjc-framework-CoreML>=12.2; platform_system == 'Darwin' and platform_machine == 'arm64'",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

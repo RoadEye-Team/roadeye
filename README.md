@@ -49,7 +49,7 @@ iPhone의 연속성 카메라가 FaceTime의 비디오 메뉴에 나타나는지
 
 ```bash
 python -m roadeye.app --camera
-python -m roadeye.app --camera 1 --device mps --path lane --lane-device coreml --fps 20
+python -m roadeye.app --camera 1 --device mps --path lane --fps 20
 ```
 
 카메라 모드는 F1을 기본 탐지 모델로 사용합니다. `--fps`로 목표 처리율을 정하며 기본값은 15입니다. 화면 좌측 하단에 경로 상태, 실제/목표 FPS, 처리/예산 시간(ms), 연산 여유율을 표시합니다. 최근 약 1초 동안의 분석과 오버레이 합성 시간을 평균하고, 목표 프레임 시간 중 그 평균을 빼고 남은 비율을 여유율로 표시합니다. `--input`과 `--out`은 생략하고, 결과 영상·프레임 로그·캡처는 저장하지 않습니다. `q`, `Esc` 또는 `Ctrl+C`로 종료합니다.
@@ -65,7 +65,9 @@ python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
 
 입력 파일마다 `--out/<파일명>/` 아래에 `overlay.mp4`(이미지는 `overlay.<확장자>`)와 `frames.jsonl`이 생기고, 실행 전체 기록은 `--out/run.json`에 남습니다. `--show`는 처리 중 화면을 띄우며 `q` 또는 `Esc`로 멈춥니다. `--path none`은 판정할 경로가 없는 경우처럼 모든 객체를 회색 "경로 판정 불가"로 표시하고, `--no-track`은 추적 ID를 붙이지 않습니다.
 
-기본 경로는 [통합 설정](configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 실제 경로는 `--path lane`으로 켭니다. 경로 인식 모듈(`roadeye.lane`)과 [차로 설정](configs/lane.toml)이 가리키는 `weights/ufldv2_culane_res18.onnx`가 필요하며, 모듈이나 모델 파일이 없으면 출력 폴더를 만들기 전에 원인을 알리고 멈춥니다. 영상은 차로 변경까지 추적하고, 이미지는 한 장씩 계산합니다. 차선을 찾지 못한 프레임(`status: "unavailable"`)은 통합 설정의 고정 사다리꼴로 대신 판정해 안은 녹색, 밖은 회색으로 표시하고, 사다리꼴은 `path.fallback_polygon`에 기록하며 화면에 노란 선으로 그립니다. 경로 모듈의 `status`·`reason`은 그대로 남아 차선 실패 구간은 문제 사례(`path_unavailable`)로도 모입니다. 0.5차로 여유는 경로 모듈이 넣은 다각형을 그대로 쓰며, 검출 차선은 결과 화면에 파란 선으로 함께 그립니다. 추론 장치는 `--lane-device cpu`처럼 바꿀 수 있습니다.
+기본 경로는 [통합 설정](configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 경로는 `--path lane`으로 켭니다. [차로 설정](configs/lane.toml)의 `auto`는 Apple Silicon에서 `weights/coreml/compiled_models/roadeye-lane.mlmodelc`를 먼저 열고, 로드나 추론이 실패하면 `weights/roadeye-lane.onnx`를 ONNX Runtime CPU에서 실행합니다. `--lane-device cpu`와 `--lane-device coreml`은 각각 ONNX Runtime의 CPU와 Core ML을 직접 선택합니다. 설치와 다른 모델의 경로 지정은 [차로 인식 안내](src/roadeye/lane/README.md)를 참고하세요.
+
+영상은 차로 변경까지 추적하고, 이미지는 한 장씩 계산합니다. 차선을 찾지 못한 프레임(`status: "unavailable"`)은 통합 설정의 고정 사다리꼴로 대신 판정해 안은 녹색, 밖은 회색으로 표시하고, 사다리꼴은 `path.fallback_polygon`에 기록하며 화면에 노란 선으로 그립니다. 경로 모듈의 `status`·`reason`은 그대로 남아 차선 실패 구간은 문제 사례(`path_unavailable`)로도 모입니다. 0.5차로 여유는 경로 모듈이 넣은 다각형을 그대로 쓰며, 검출 차선은 결과 화면에 파란 선으로 함께 그립니다.
 
 영상의 `--path lane`은 차선 모델과 LK·도색 복구를 사용해 현재 차로의 경계를 이어줍니다. 목표 차로의 양쪽 경계가 모델에서 여러 프레임에 걸쳐 관측되면 경로를 보간합니다. 프레임 간격이 250ms를 넘으면 보간 이력을 초기화하고 해당 프레임의 기본 차로 추정 결과를 사용합니다. 시간 스무딩과 외곽선 평활화를 거친 `path.path_polygon` 하나를 화면과 차량 안팎 판정에서 함께 씁니다. 변경 중에는 화면에 진행·확정 문구를 띄우고, 보간 중에는 `path.path_transition`에 방향과 진행률을 기록합니다.
 
