@@ -4,11 +4,11 @@
 
 ## 개발 현황
 
-[데이터셋별 출처·해상도·라벨과 선정 이유](docs/object-detection/handoffs/logs/night-evaluation/datasets.md) · [모델 개발 기록과 평가 결과](docs/object-detection/handoffs/logs/night-evaluation/README.md)
+[신준하 담당 결과보고서와 실험별 기록](docs/object-detection/handoffs/logs/night-evaluation/field-report/README.md) · [데이터셋별 출처·해상도·라벨과 선정 이유](docs/object-detection/handoffs/logs/night-evaluation/datasets.md) · [모델 개발 기록과 평가 결과](docs/object-detection/handoffs/logs/night-evaluation/README.md)
 
 객체 탐지 모듈은 BGR 프레임 전체에서 차량·보행자·이륜차·자전거를 탐지하고, 원본 픽셀 좌표의 박스와 신뢰도를 반환합니다. [이미지·영상 실행 예제와 샘플 출력](docs/object-detection/handoffs/issue-15.md#바로-실행하기)
 
-탐지 배포 모델은 F1 best입니다. Mac CPU에서 입력 640, confidence 0.15, NMS IoU 0.60을 사용합니다. [Mac 개발 영상 검증과 통합 호출 예제](docs/object-detection/handoffs/issue-20.md) · [최종 시험 결과와 F1 인수인계](docs/object-detection/handoffs/issue-21.md) · [확정 설정](configs/detection-final.toml) · [검증 비교·오류 사례와 재현 방법](docs/object-detection/handoffs/issue-19.md)
+파일 입력 기본값은 [2차 주야간 통합 모델](configs/detection-candidate-night-v2.json)입니다. 초기 배포 모델 F1 best는 Mac CPU에서 입력 640, confidence 0.15, NMS IoU 0.60으로 검증했습니다. [Mac 개발 영상 검증과 통합 호출 예제](docs/object-detection/handoffs/issue-20.md) · [최종 시험 결과와 F1 인수인계](docs/object-detection/handoffs/issue-21.md) · [확정 설정](configs/detection-final.toml) · [검증 비교·오류 사례와 재현 방법](docs/object-detection/handoffs/issue-19.md)
 
 통합 실행 프로그램은 같은 원본 프레임을 탐지기와 경로 모듈에 넣고, 내 경로 안 객체는 녹색, 밖은 회색으로 표시해 결과 영상과 프레임별 JSONL을 저장합니다. 경로 모듈이 병합되기 전까지는 고정 경로로 동작합니다. [실행 방법](#통합-실행-프로그램)
 

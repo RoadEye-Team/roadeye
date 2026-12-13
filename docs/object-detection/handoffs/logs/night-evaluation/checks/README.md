@@ -1,6 +1,6 @@
 # CSV에서 표의 수치 다시 계산하기
 
-[개발 기록](../README.md) · [데이터셋별 장수·해상도와 라벨](../datasets.md)
+[개발 기록](../README.md) · [신준하 담당 결과보고서](../field-report/README.md) · [데이터셋별 장수·해상도와 라벨](../datasets.md)
 
 저장소 루트에서 Python 3.11 이상으로 아래 명령을 실행한다. 저장된 CSV만으로 학습 이미지 수와 정오탐 집계를 다시 계산하고, 앞차가 17번 프레임에서 경로에 들어왔는지 확인할 수 있다. 속도 비교에 사용한 두 실행의 입력 박스 수도 프레임별로 대조한다.
 
@@ -94,6 +94,40 @@ for a, b in zip(raw, verified, strict=True):
     assert all(a[k] == b[k] for k in ("video","frame","input"))
     assert int(b["input"]) == int(b["kept"]) + int(b["rejected"])
 assert totals(verified, "input kept rejected") == (4676,1947,2729)
+# 추가 학습과 고정 개발 평가
+def report(name):
+    return read(f"field-report/{name}.csv")
+
+logs, scores, gates = map(report, ("epochs", "selection", "criteria"))
+assert (len(logs), len(scores), len(gates)) == (48, 50, 26)
+for row in report("development"):
+    arm = row["arm"]
+    assert int(row["tp"]) + int(row["fn"]) == 2011
+    if arm == "current":
+        continue
+    records = [r for r in logs if r["arm"] == arm]
+    assert [int(r["epoch"]) for r in records] == list(range(1, 13))
+    choices = [r for r in scores if r["arm"] == arm]
+    best = max(choices, key=lambda r: (float(r["selection_ap"]),
+               float(r["selection_f1"]), -int(r["epoch"])))
+    assert best["epoch"] == row["epoch"]
+    assert any(r["passed"] == "False" for r in gates if r["arm"] == arm)
+    print(arm, "선정 에폭", best["epoch"], "개발 mAP", round(100*float(row["map50_95"]), 2))
+
+# 패딩을 제외한 375행 실행은 위의 376행 실행과 따로 계산한다.
+car = report("approach-375")
+assert len(car) == 86 and all(r["track_id"] == "4" for r in car)
+depth = [abs(float(r["detector_box_estimated_z_m"]) - float(r["kitti_reference_z_m"]))
+         for r in car]
+speed = [abs(float(r["diagnostic_closing_speed_mps"]) - float(r["reference_closing_mps_same_window"]))
+         for r in car if r["diagnostic_closing_speed_mps"]]
+assert (len(speed), round(mean(depth), 3), round(mean(speed), 3)) == (81, 2.494, 0.332)
+driving = [r for r in report("ttc-replay") if r["group"] == "driving"]
+assert len(driving) == 17
+assert totals(driving, "frames denominator off_numeric on_numeric lost") == (2932,1259,806,806,0)
+focus = [r for r in report("ttc-trace") if r["scene"] == "target" and 112 <= int(r["frame"]) <= 124]
+assert len(focus) == 13 and all(not r["off"] and
+    abs(float(r["on"]) - float(r["distance_m"]) / float(r["closing_mps"])) < 1e-8 for r in focus)
 print("OK")
 PY
 ```

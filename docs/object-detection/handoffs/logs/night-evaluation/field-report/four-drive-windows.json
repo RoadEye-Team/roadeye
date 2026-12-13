@@ -1,0 +1,41 @@
+{
+  "frames": 1917,
+  "sequences": [
+    "kitti_tracking_training_0004",
+    "kitti_tracking_training_0008",
+    "kitti_tracking_training_0015",
+    "kitti_tracking_training_0020"
+  ],
+  "candidate_windows": 3205,
+  "scored_windows": 2997,
+  "sign_agreement": {
+    "approach": {
+      "windows": 1888,
+      "raw": 1643,
+      "smooth": 1664,
+      "bottom": 1564,
+      "both_agree": 1540,
+      "both_agree_wrong": 100
+    },
+    "recede": {
+      "windows": 1109,
+      "raw": 873,
+      "smooth": 895,
+      "bottom": 805,
+      "both_agree": 789,
+      "both_agree_wrong": 99
+    }
+  },
+  "mae_mps": {
+    "raw": 2.327070544905949,
+    "smooth": 2.0381506192864483
+  },
+  "receding_example": {
+    "video": "kitti_tracking_training_0004",
+    "frame_index": 44,
+    "track_id": 2,
+    "source_track_id": 2,
+    "reference_mps": -4.143966250000002,
+    "bottom_per_s": 0.0018229166666665817
+  }
+}
