@@ -86,7 +86,7 @@ class AuxiliaryModelTest(unittest.TestCase):
                 patch("roadeye.detection.coreml_native.__file__", str(script)),
                 patch("roadeye.detection.coreml_native.AUX_PREDICT_TIMEOUT", 0.05),
             ):
-                model = IsolatedCoreMLModel(Path(d), Path(d), 1, (1,), 2)
+                model = IsolatedCoreMLModel(Path(d), Path(d), (1, 3, 1, 1280), (1,), 2)
             try:
                 frame = np.zeros(model.input_shape, dtype=np.float32)
                 with self.assertRaises(socket.timeout):

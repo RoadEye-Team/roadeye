@@ -32,6 +32,7 @@ class VerifiedNightDetector:
                 open_night_verifier(
                     assets / "night-verifier",
                     assets / "coreml_bridge.dylib",
+                    isolated=True,
                     manifest_sha256=os.environ.get(
                         "ROADEYE_VERIFIER_MANIFEST_SHA256", TEAM_VERIFIER_SHA256
                     ),

@@ -171,6 +171,34 @@ class VerifiedAppTests(unittest.TestCase):
         )
         self.fast.close.assert_called_once_with()
 
+    def test_camera_handles_verifier_timeout_and_still_accepts_quit(self):
+        self.model.predict.side_effect = TimeoutError("verifier timed out")
+        args = cli.parse_args(
+            [
+                "--camera",
+                "--app-config",
+                str(CONFIGS / "app.toml"),
+                "--detection-config",
+                str(PROFILE),
+            ]
+        )
+        identity = {"video_id": "camera:0", "frame_index": 0, "timestamp_ms": 0}
+        frames = ((identity, self.frame) for _ in range(2))
+        with (
+            patch.object(cli, "read_camera", return_value=frames),
+            patch.object(cli, "render_frame", wraps=cli.render_frame) as render,
+            patch.object(cli, "_show") as show,
+            patch.object(cli.cv2, "waitKey", return_value=ord("q")),
+            self.assertLogs("roadeye.app", level="WARNING"),
+        ):
+            result = cli.run(args)
+        self.assertTrue(self.open_verifier.call_args.kwargs["isolated"])
+        self.assertEqual(result["inputs"][0]["detector_errors"], 1)
+        show.assert_called_once()
+        record = render.call_args.args[1]
+        self.assertEqual(record["detector_status"], "error")
+        self.assertEqual(record["detections"], [])
+
     def test_cli_releases_verifier_on_first_interrupted_fast_close(self):
         resource = MagicMock()
         self.open_verifier.return_value = resource

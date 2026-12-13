@@ -341,7 +341,7 @@ class CoreMLRouteTest(unittest.TestCase):
                         for call in loader.call_args_list
                     ],
                     [
-                        (f"{name}-{height}", height)
+                        (f"{name}-{height}", (1, 3, height, 1280))
                         for name in aux
                         for height in heights
                     ],

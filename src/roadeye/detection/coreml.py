@@ -226,7 +226,7 @@ class CoreMLDetector:
                     self.models[name, height, 1280] = IsolatedCoreMLModel(
                         assets.parent.parent / "coreml_bridge.dylib",
                         snapshot,
-                        height,
+                        (1, 3, height, 1280),
                         shape,
                         2,
                     )
