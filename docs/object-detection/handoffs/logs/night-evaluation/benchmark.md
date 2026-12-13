@@ -1,9 +1,9 @@
-# 야간 검증기를 붙이기 전후의 처리 속도 측정
+# Core ML 야간 검증기 적용 전후의 영상 처리 성능 측정
 
-같은 야간 영상 두 편을 한 번은 검증기를 켜고, 한 번은 끄고 처리했다. [측정 당시 버전](https://github.com/RoadEye-Team/roadeye/tree/fd7d14599f4138d05e257dd87999b9607e5b74f5)에서 파일 앱은 검증기를 자동으로 호출하지 않는다. 아래 시험 코드에서만 탐지와 추적 사이에 검증기를 연결했다. 검증에 걸린 시간에는 영상이 시작될 때 이전 관측을 지우는 시간도 포함했다.
+같은 야간 영상 두 편을 대상으로 검증기 적용 전후의 처리 시간을 각각 한 차례 측정하였다. [측정 당시 버전](https://github.com/RoadEye-Team/roadeye/tree/fd7d14599f4138d05e257dd87999b9607e5b74f5)에서는 파일 입력 시 검증기가 자동으로 호출되지 않아 측정 코드에서 탐지와 추적 단계 사이에 검증기를 연결하였다. 검증 시간에는 각 영상의 시작 시점에 이전 관측 이력을 초기화하는 시간도 포함하였다.
 
-1. 위 버전의 코드와 팀 실행 환경, 차선 가중치, [1280 고속 패키지](../../coreml.md), [야간 검증기](https://github.com/RoadEye-Team/roadeye/blob/fd7d14599f4138d05e257dd87999b9607e5b74f5/docs/object-detection/handoffs/night-verifier.md)를 준비한다. 각 빌드에서 보관한 해시로 `ROADEYE_FAST_RECALL_MANIFEST_SHA256`과 `VERIFIER_MANIFEST` 환경 변수를 설정한다.
-2. 1080p 영상 night_4.mp4(398프레임)와 night_5.mp4(293프레임)만 들어 있는 폴더를 `NIGHT_INPUT`으로 지정한다. 두 영상에는 정답 라벨이 없어 처리 시간과 박스 수를 비교했다.
+1. 측정 당시의 코드와 팀 실행 환경, 차선 가중치, [1280 고속 패키지](../../coreml.md), [야간 검증기](https://github.com/RoadEye-Team/roadeye/blob/fd7d14599f4138d05e257dd87999b9607e5b74f5/docs/object-detection/handoffs/night-verifier.md)를 준비한다. 각 빌드에서 보관한 해시로 `ROADEYE_FAST_RECALL_MANIFEST_SHA256`과 `VERIFIER_MANIFEST` 환경 변수를 설정한다.
+2. 1080p 영상 night_4.mp4(398프레임)와 night_5.mp4(293프레임)만 들어 있는 폴더를 `NIGHT_INPUT`으로 지정한다. 두 영상에는 정답 라벨이 없어 처리 시간과 박스 수를 비교하였다.
 3. 아래 Python 코드를 저장소 루트의 임시 파일 bench.py로 저장하고 새 출력 경로에서 각 조건을 한 번씩 실행한다. Apple Silicon macOS 15 이상이 필요하다. 처음 측정할 때와 같이 검증기를 켠 상태부터 실행한다.
 
 ```sh
@@ -11,7 +11,7 @@ PYTHONPATH=src python bench.py verified "$NIGHT_INPUT" runs/verified weights/cor
 PYTHONPATH=src python bench.py raw "$NIGHT_INPUT" runs/raw weights/coreml
 ```
 
-두 영상의 전체 프레임 수 691을 `run.json`의 두 `elapsed_s` 값의 합으로 나누면 [초당 처리 프레임 수](speed/app-coreml.csv)가 나온다. 두 실행에서 탐지·추적 오류가 없고, checks.csv의 프레임별 input이 일치하며 kept와 rejected의 합이 input과 같은지 확인한다. 앱은 거리 계산에 수평 화각 100도를 가정했다. 이 측정으로는 실시간 카메라 지연이나 경고 정확도를 알 수 없다.
+두 영상의 전체 프레임 수(691)를 `run.json`의 두 `elapsed_s` 값의 합으로 나누어 [초당 처리 프레임 수](speed/app-coreml.csv)를 산출한다. 두 실행에서 탐지·추적 오류가 없고, checks.csv의 프레임별 input이 일치하며 kept와 rejected의 합이 input과 같은지 확인한다. 앱은 거리 계산에 수평 화각 100도를 가정했다. 실시간 카메라 입력 지연과 경고 정확도는 측정 범위에서 제외하였다.
 
 ## 측정에 사용한 코드
 
