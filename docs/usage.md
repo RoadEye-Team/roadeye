@@ -2,7 +2,7 @@
 
 [프로젝트 소개와 설치](../README.md) · [파일 및 폴더 분석](#파일-및-폴더-분석) · [TTC 위험 단계](#ttc-위험-단계) · [객체 추적 예제](#추적-api-사용법)
 
-이 문서는 [카메라 입력과 영상 기반 TTC를 지원하는 버전](https://github.com/RoadEye-Team/roadeye/tree/3428097677d6b2f55621d37b875ecee0c9e89563)을 기준으로 합니다. 명령은 저장소 루트에서 가상 환경을 활성화한 뒤 실행합니다. [실행 설정 페이지](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/app-configurator.html)를 로컬 브라우저에서 열면 입력 방식과 모델에 맞는 명령을 만들 수 있습니다.
+명령은 저장소 루트에서 가상 환경을 활성화한 뒤 실행합니다. [실행 설정 페이지](../app-configurator.html)를 로컬 브라우저에서 열면 입력 방식과 모델에 맞는 명령을 만들 수 있습니다.
 
 ## 탐지 모델 선택
 
@@ -12,7 +12,7 @@
 | 카메라 기본값 | [F1](../configs/detection-final.toml) | 위 ZIP의 `weights/f1-best.pt` |
 | 사전 학습 모델로 비교 | [YOLO11n](../configs/detection.toml) | [공식 가중치와 해시 검사](../README.md#객체-탐지-개발-환경) |
 
-Apple Silicon에서 야간 오탐 검증과 자전거 보정을 함께 사용하려면 [통합 앱 명령 생성 화면](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/app-configurator.html)에서 **RoadEye 2차 + 1280 Fast + 야간 검증·자전거 보정**을 선택합니다. 파일과 카메라 모두 같은 [검증 포함 설정](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/configs/detection-night-recall-1280-verified.json)을 사용합니다. [가중치 설치와 실행 예시](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/night-verifier.md#통합-앱에서-실행)
+Apple Silicon에서 야간 오탐 검증과 자전거 보정을 함께 사용하려면 [통합 앱 명령 생성 화면](../app-configurator.html)에서 **RoadEye 2차 + 1280 Fast + 야간 검증·자전거 보정**을 선택합니다. 파일과 카메라 모두 같은 [검증 포함 설정](../configs/detection-night-recall-1280-verified.json)을 사용합니다. [가중치 설치와 실행 예시](object-detection/handoffs/night-verifier.md#통합-앱에서-실행)
 
 야간 보행자·이륜차·자전거 재현율을 우선하는 설정은 같은 2차 모델의 가중치를 설치한 뒤 파일 입력에 다음과 같이 적용합니다.
 
@@ -38,7 +38,7 @@ Apple Silicon에서 **2차 통합 모델과 야간 보조 모델을 모두 Core 
 
 ## 차로 인식 MP4 미리보기
 
-주행 영상에 현재 차로의 경계와 차로 변경 중의 경로를 표시할 수 있습니다. [V3 평가 결과](lane/field-report/README.md) · [설치·실행·통합 안내](../src/roadeye/lane/README.md)
+차로 미리보기와 아래 `--path lane` 예제를 실행하려면 [차로 모듈 설치 안내](../src/roadeye/lane/README.md#설치와-첫-실행)에 따라 V3 가중치를 `weights/roadeye-lane.onnx`에 둡니다. 미리보기에서 현재 차로의 경계와 차로 변경 중의 경로를 확인할 수 있습니다. [V3 평가 결과](lane/field-report/README.md) · [설치·실행·통합 안내](../src/roadeye/lane/README.md)
 
 ## 통합 실행 프로그램
 

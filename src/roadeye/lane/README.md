@@ -27,6 +27,16 @@ python -m roadeye.lane.example --video drive.mp4 --lane-change auto \
 
 기본 미리보기에서 파란 선은 검출 차선, 노란 선은 자차로 경계, 녹색은 주행 경로입니다. `--diagnostics`는 원시 검출점, 곡선, 추적 상태와 처리 시간을 추가합니다. JSONL 파일명 끝에 `.gz`를 붙이면 압축합니다. `timestamp_ms`는 첫 프레임부터의 경과 시간이며 이후 시각을 얻지 못하면 `null`입니다.
 
+macOS에서 FFmpeg의 VideoToolbox를 사용할 수 있으면 진단 패널이 포함된 MP4와 JSONL을 함께 저장할 수 있습니다.
+
+```bash
+mkdir -p runs
+python -m roadeye.lane.example --video drive.mp4 \
+  --lane-change auto --diagnostics --video-encoder videotoolbox \
+  --no-display --output-video runs/lane_overlay.mp4 \
+  --output-jsonl runs/lane_frames.jsonl.gz
+```
+
 ## 통합 앱과 미리보기의 차이
 
 통합 앱은 [프로젝트 실행 안내](../../../README.md)에 따라 객체 탐지 가중치도 준비합니다. `--out`에는 비어 있는 새 폴더를 지정합니다.
