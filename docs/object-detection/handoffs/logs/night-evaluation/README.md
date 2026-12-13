@@ -18,7 +18,7 @@
 
 일부 그래프와 CSV에서 ‘최종 모델’은 **1280 fast**를 가리킨다. 아래 표에서는 파일 입력 기본값과 구별할 수 있도록 실제 설정 이름을 썼다.
 
-[학습 과정과 모델 선택](training.md) · [클래스별 결과와 오탐 사례](outcomes.md) · [앞차 추적과 경로 판정](tracking.md) · [처리 속도 측정 방법](benchmark.md) · [CSV 검산](checks/README.md)
+[학습·평가 데이터와 라벨](datasets.md) · [학습 과정과 모델 선택](training.md) · [클래스별 결과와 오탐 사례](outcomes.md) · [앞차 추적과 경로 판정](tracking.md) · [처리 속도 측정 방법](benchmark.md) · [CSV 검산](checks/README.md)
 
 ## 같은 520장에서 비교한 결과
 
