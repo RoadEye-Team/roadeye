@@ -4,7 +4,7 @@
 
 커브를 돌 때는 옆 차로의 차가 화면 한가운데 보이기도 합니다. 화면 가장자리에 있던 보행자가 잠시 뒤 내 차 앞으로 들어올 수도 있습니다. 로드아이는 차량, 보행자, 오토바이, 자전거를 추적하면서 내 차의 경로에 들어왔는지, 얼마나 빠르게 가까워지는지 판단합니다.
 
-주행 영상 파일을 분석하면 결과 영상과 프레임별 기록이 남습니다. macOS에서는 카메라를 연결해 분석 결과를 실시간으로 볼 수도 있습니다.
+주행 영상 파일을 분석하면 결과 영상과 프레임별 기록이 남습니다. macOS에서는 카메라 모드로 분석 결과를 실시간으로 볼 수도 있습니다.
 
 [실행 방법](#실행-방법) · [실험 결과](#실험-결과) · [상세 사용법](docs/usage.md) · [팀 소개](#팀-소개)
 
@@ -18,7 +18,7 @@ KITTI 주행 영상에서 같은 앞차를 8.5초 동안 추적했습니다. 첫
 
 - **탐지와 추적** 주간과 야간에 맞춰 YOLO 모델의 탐지 결과를 조합합니다. 연속된 프레임에서 같은 물체에 같은 ID를 부여해 위치와 크기 변화를 기록합니다.
 - **주행 경로** 기본값은 화면 하단의 고정 사다리꼴입니다. `--path lane`을 켜면 UFLDv2로 차선을 찾고 차로를 바꿀 때 경로도 함께 옮깁니다. 차로를 추정할 수 없는 구간에는 고정 경로를 노란 선으로 표시합니다.
-- **충돌 예상 시간(TTC)** 경로 안에 있는 물체가 지금처럼 다가온다고 가정했을 때 충돌까지 남은 시간입니다. 기본 설정은 물체의 특징점 사이가 벌어지거나 탐지 박스가 커지는 속도로 TTC를 추정합니다. 이때 화면에는 추정값만 표시하고 위험 등급은 매기지 않습니다.
+- **충돌 예상 시간(TTC)** 경로 안에 있는 물체가 지금처럼 다가온다고 가정했을 때 충돌까지 남은 시간입니다. 영상 기반 추정 모드에서는 물체의 특징점 사이가 벌어지거나 탐지 박스가 커지는 속도로 TTC를 구합니다. 이때 화면에는 추정값만 표시하고 위험 등급은 매기지 않습니다.
 
 [거리 추정 기능](docs/usage.md#거리-추정과-ttc-산출-조건)을 켜면 카메라 초점거리, 물체 종류별 대표 높이, 화면 속 박스 높이로 거리를 구합니다. 거리가 줄어들 때는 **거리 ÷ 상대접근속도**로 TTC를 계산합니다. 이 값이 1.3초 미만이면 빨간색, 1.3초 이상 2초 미만이면 주황색으로 표시합니다.
 
@@ -26,18 +26,18 @@ KITTI 주행 영상에서 같은 앞차를 8.5초 동안 추적했습니다. 첫
 
 | 평가 항목 | 평가 자료 | 결과 |
 | --- | --- | --- |
-| [객체 탐지](docs/object-detection/handoffs/logs/night-evaluation/field-report/README.md) | AI Hub 597 주간 360장, 야간 160장 | F1 점수는 사전 학습 모델 YOLO11n이 60.63%, RoadEye 주야간 통합 모델이 71.44%였습니다. |
+| [객체 탐지](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/field-report/README.md) | AI Hub 597 주간 360장, 야간 160장 | F1 점수는 사전 학습 모델 YOLO11n이 60.63%, RoadEye 주야간 통합 모델이 71.44%였습니다. |
 | 차로 변경 | 차로 변경 구간을 수작업으로 표시한 영상 21편 | 차로 변경 22건 중 9건을 감지했습니다. 오탐은 3건이었습니다. |
 | [거리 추정](docs/ttc/role1-kitti-distance-validation.md) | KITTI 주행 영상 4개 구간, 1,917프레임 | 기준 객체 11,014건 중 거리를 구한 6,003건의 평균 절대 오차는 3.84m였습니다. |
-| [앞차 추적과 접근속도](docs/object-detection/handoffs/logs/night-evaluation/field-report/tracking.md) | KITTI 0011 앞차 접근 구간 | 86프레임 동안 같은 ID를 유지했고, 접근속도를 구한 81프레임의 평균 절대 오차는 0.332m/s였습니다. |
+| [앞차 추적과 접근속도](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/field-report/tracking.md) | KITTI 0011 앞차 접근 구간 | 86프레임 동안 같은 ID를 유지했고, 접근속도를 구한 81프레임의 평균 절대 오차는 0.332m/s였습니다. |
 
-AI Hub 시험 이미지 520장에서 YOLO11n을 주야간 통합 모델로 바꾸자 오탐은 949건에서 422건으로 줄었지만 [주간 차량 재현율](docs/object-detection/handoffs/phase2.md)은 88.25%에서 72.21%로 낮아졌습니다. 야간에는 작은 보행자를 놓치거나 트럭 하단과 공사 구분대에 잘못된 박스가 생기는 경우가 있어 [야간 검증 모델](docs/object-detection/handoffs/night-verifier.md)을 추가로 실험했습니다.
+AI Hub 시험 이미지 520장에서 YOLO11n을 주야간 통합 모델로 바꾸자 오탐은 949건에서 422건으로 줄었지만 [주간 차량 재현율](docs/object-detection/handoffs/phase2.md)은 88.25%에서 72.21%로 낮아졌습니다. 야간에는 작은 보행자를 놓치거나 트럭 하단과 공사 구분대에 잘못된 박스가 생기는 경우가 있어 [야간 검증 모델](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/night-verifier.md)을 추가로 실험했습니다.
 
 실제 도로에서 충돌 경고가 얼마나 정확한지는 평가하지 않았습니다. 화면의 TTC와 경고 색은 주행 영상을 분석하고 시연하기 위한 값입니다.
 
 ## 실행 방법
 
-Python 3.11 이상이 필요합니다. 아래는 macOS에서 저장소 루트를 기준으로 실행하는 예입니다.
+Python 3.11 이상이 필요합니다. 아래 명령은 macOS에서 저장소 루트를 기준으로 실행합니다. 카메라 입력, 영상 기반 TTC, 야간 검증은 [시연 버전](https://github.com/RoadEye-Team/roadeye/tree/3428097677d6b2f55621d37b875ecee0c9e89563)에서 지원합니다. 설치한 버전의 도움말(`python -m roadeye.app --help`)에 `--camera`가 없다면 [`dev` 브랜치](https://github.com/RoadEye-Team/roadeye/tree/dev)를 사용하세요.
 
 ```bash
 python3 -m venv .venv
@@ -66,7 +66,7 @@ python -m roadeye.app \
 - **차선 인식** `python -m pip install -e '.[lane]'`을 실행하고 [차로 모델](src/roadeye/lane/README.md)을 별도로 준비한 뒤 분석 명령에 `--path lane`을 붙입니다.
 - **macOS 카메라** `python -m roadeye.app --camera`로 실행합니다. 기본 모델은 배포 ZIP에 포함된 F1입니다. 결과는 화면에만 표시하며 `q` 또는 `Esc`로 종료합니다.
 
-[실행 설정 페이지](app-configurator.html)를 내려받아 브라우저에서 열면 모델과 옵션에 맞는 명령을 만들 수 있습니다. [상세 사용법](docs/usage.md)에는 Core ML 설정, 거리 입력, 출력 필드와 추적 API 예제를 정리했습니다.
+[실행 설정 페이지](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/app-configurator.html)를 내려받아 브라우저에서 열면 모델과 옵션에 맞는 명령을 만들 수 있습니다. [상세 사용법](docs/usage.md)에는 Core ML 설정, 거리 입력, 출력 필드와 추적 API 예제를 정리했습니다.
 
 ### 객체 탐지 개발 환경
 
@@ -97,4 +97,4 @@ python -m unittest discover -s tests -v
 | 박시후 | [차선 인식과 주행 경로 추정](src/roadeye/lane), 차로 변경 판정, 카메라 입력 |
 | 고근형 | [통합 앱](src/roadeye/app), 경로 안팎 판정, TTC 계산과 위험 표시, 문제 장면 수집 |
 
-[데이터 출처](docs/object-detection/handoffs/logs/night-evaluation/datasets.md) · [실험 기록](docs/object-detection/handoffs/logs/night-evaluation/README.md) · [협업 규칙](CONTRIBUTING.md) · [코딩 컨벤션](docs/coding-convention.md)
+[데이터 출처](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/datasets.md) · [실험 기록](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/README.md) · [협업 규칙](CONTRIBUTING.md) · [코딩 컨벤션](docs/coding-convention.md)

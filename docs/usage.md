@@ -2,7 +2,7 @@
 
 [프로젝트 소개와 설치](../README.md) · [파일 및 폴더 분석](#파일-및-폴더-분석) · [TTC 위험 단계](#ttc-위험-단계) · [객체 추적 예제](#추적-api-사용법)
 
-명령은 저장소 루트에서 가상 환경을 활성화한 뒤 실행합니다. [실행 설정 페이지](../app-configurator.html)를 로컬 브라우저에서 열면 입력 방식과 모델에 맞는 명령을 만들 수 있습니다.
+이 문서는 [카메라 입력과 영상 기반 TTC를 지원하는 버전](https://github.com/RoadEye-Team/roadeye/tree/3428097677d6b2f55621d37b875ecee0c9e89563)을 기준으로 합니다. 명령은 저장소 루트에서 가상 환경을 활성화한 뒤 실행합니다. [실행 설정 페이지](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/app-configurator.html)를 로컬 브라우저에서 열면 입력 방식과 모델에 맞는 명령을 만들 수 있습니다.
 
 ## 탐지 모델 선택
 
@@ -12,7 +12,7 @@
 | 카메라 기본값 | [F1](../configs/detection-final.toml) | 위 ZIP의 `weights/f1-best.pt` |
 | 사전 학습 모델로 비교 | [YOLO11n](../configs/detection.toml) | [공식 가중치와 해시 검사](../README.md#객체-탐지-개발-환경) |
 
-Apple Silicon에서 야간 오탐 검증과 자전거 보정을 함께 사용하려면 [통합 앱 명령 생성 화면](../app-configurator.html)에서 **RoadEye 2차 + 1280 Fast + 야간 검증·자전거 보정**을 선택합니다. 파일과 카메라 모두 같은 [검증 포함 설정](../configs/detection-night-recall-1280-verified.json)을 사용합니다. [가중치 설치와 실행 예시](object-detection/handoffs/night-verifier.md#통합-앱에서-실행)
+Apple Silicon에서 야간 오탐 검증과 자전거 보정을 함께 사용하려면 [통합 앱 명령 생성 화면](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/app-configurator.html)에서 **RoadEye 2차 + 1280 Fast + 야간 검증·자전거 보정**을 선택합니다. 파일과 카메라 모두 같은 [검증 포함 설정](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/configs/detection-night-recall-1280-verified.json)을 사용합니다. [가중치 설치와 실행 예시](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/night-verifier.md#통합-앱에서-실행)
 
 야간 보행자·이륜차·자전거 재현율을 우선하는 설정은 같은 2차 모델의 가중치를 설치한 뒤 파일 입력에 다음과 같이 적용합니다.
 
@@ -20,9 +20,9 @@ Apple Silicon에서 야간 오탐 검증과 자전거 보정을 함께 사용하
 python -m roadeye.app --input night.mp4 --out runs/night-recall --detection-config configs/detection-night-recall-1280.json
 ```
 
-Apple Silicon에서 **2차 통합 모델과 야간 보조 모델을 모두 Core ML로 실행**하려면 추가 모델을 설치하고 위 명령의 설정을 `configs/detection-night-recall-1280-coreml.json`으로 바꿉니다. [Core ML 보조 모델 설치 및 지원 입력](object-detection/handoffs/coreml.md#1280-야간-보조-탐지-함께-사용)
+Apple Silicon에서 **2차 통합 모델과 야간 보조 모델을 모두 Core ML로 실행**하려면 추가 모델을 설치하고 위 명령의 설정을 `configs/detection-night-recall-1280-coreml.json`으로 바꿉니다. [Core ML 보조 모델 설치 및 지원 입력](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/coreml.md#1280-야간-보조-탐지-함께-사용)
 
-야간 확률 0.10 이상에서 YOLO26m과 quality1을 1280픽셀로 추가 실행합니다. 보행자와 이륜차는 각각 0.037, 0.033 초과를 채택합니다. 자전거는 YOLO26m에서 0.005 초과, quality1에서 0.003 초과를 채택합니다. YOLO26m의 하한만 0.003으로 낮춘 비교에서 고정 야간 160장의 자전거 정탐은 62개로 같고 오탐은 533→593개, 외부 야간 342장의 정탐은 55→57개, 오탐은 1,949→1,991개였습니다. 장치를 생략하면 2차 모델은 CPU, 보조 모델은 MPS 지원 환경에서 MPS를 사용합니다. `--device cpu`는 두 모델 경로 모두 CPU로 실행합니다. 고정 야간 테스트 160장의 클래스별 재현율은 각각 70.89%, 50.00%(4/8), 53.45%였고 네 클래스 전체에서 프레임당 평균 6.76개의 오탐이 발생했습니다. [야간 클래스별 운영 지표와 AP](object-detection/handoffs/logs/night-recall-1280/metrics.csv)
+야간 확률 0.10 이상에서 YOLO26m과 quality1을 1280픽셀로 추가 실행합니다. 보행자와 이륜차는 각각 0.037, 0.033 초과를 채택합니다. 자전거는 YOLO26m에서 0.005 초과, quality1에서 0.003 초과를 채택합니다. YOLO26m의 하한만 0.003으로 낮춘 비교에서 고정 야간 160장의 자전거 정탐은 62개로 같고 오탐은 533→593개, 외부 야간 342장의 정탐은 55→57개, 오탐은 1,949→1,991개였습니다. 장치를 생략하면 2차 모델은 CPU, 보조 모델은 MPS 지원 환경에서 MPS를 사용합니다. `--device cpu`는 두 모델 경로 모두 CPU로 실행합니다. 고정 야간 테스트 160장의 클래스별 재현율은 각각 70.89%, 50.00%(4/8), 53.45%였고 네 클래스 전체에서 프레임당 평균 6.76개의 오탐이 발생했습니다. [야간 클래스별 운영 지표와 AP](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-recall-1280/metrics.csv)
 
 ### 탐지기 설정과 개발 환경 검사
 
@@ -38,7 +38,7 @@ Apple Silicon에서 **2차 통합 모델과 야간 보조 모델을 모두 Core 
 
 ## 차로 인식 MP4 미리보기
 
-주행 영상에 현재 차로의 경계와 차로 변경 중의 경로를 표시할 수 있습니다. [설치·실행·통합 안내](../src/roadeye/lane/README.md)
+주행 영상에 현재 차로의 경계와 차로 변경 중의 경로를 표시할 수 있습니다. [설치·실행·통합 안내](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/src/roadeye/lane/README.md)
 
 ## 통합 실행 프로그램
 
@@ -64,7 +64,7 @@ python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
 
 입력 파일마다 `--out/<파일명>/` 아래에 `overlay.mp4`(이미지는 `overlay.<확장자>`)와 `frames.jsonl`이 생기고, 실행 전체 기록은 `--out/run.json`에 남습니다. `--show`는 처리 중 화면을 띄우며 `q` 또는 `Esc`로 멈춥니다. `--path none`은 판정할 경로가 없는 경우처럼 모든 객체를 회색 "경로 판정 불가"로 표시하고, `--no-track`은 추적 ID를 붙이지 않습니다.
 
-기본 경로는 [통합 설정](../configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 경로는 `--path lane`으로 켭니다. [차로 설정](../configs/lane.toml)의 `auto`는 Apple Silicon에서 컴파일된 Core ML 모델을 먼저 실행합니다. 로드나 추론이 실패하면 별도 프로세스에서 `weights/roadeye-lane.onnx`를 ONNX Runtime Core ML로 실행하고, 이 단계도 실패하면 ONNX Runtime CPU로 전환합니다. `--lane-device cpu`와 `--lane-device coreml`은 각각 ONNX Runtime의 CPU와 Core ML을 직접 선택합니다. 설치와 다른 모델의 경로 지정은 [차로 인식 안내](../src/roadeye/lane/README.md)를 참고하세요.
+기본 경로는 [통합 설정](../configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 경로는 `--path lane`으로 켭니다. [차로 설정](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/configs/lane.toml)의 `auto`는 Apple Silicon에서 컴파일된 Core ML 모델을 먼저 실행합니다. 로드나 추론이 실패하면 별도 프로세스에서 `weights/roadeye-lane.onnx`를 ONNX Runtime Core ML로 실행하고, 이 단계도 실패하면 ONNX Runtime CPU로 전환합니다. `--lane-device cpu`와 `--lane-device coreml`은 각각 ONNX Runtime의 CPU와 Core ML을 직접 선택합니다. 설치와 다른 모델의 경로 지정은 [차로 인식 안내](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/src/roadeye/lane/README.md)를 참고하세요.
 
 영상은 차로 변경까지 추적하고, 이미지는 한 장씩 계산합니다. 차선을 찾지 못한 프레임(`status: "unavailable"`)은 통합 설정의 고정 사다리꼴로 대신 판정해 안은 녹색, 밖은 회색으로 표시하고, 사다리꼴은 `path.fallback_polygon`에 기록하며 화면에 노란 선으로 그립니다. 경로 모듈의 `status`·`reason`은 그대로 남아 차선 실패 구간은 문제 사례(`path_unavailable`)로도 모입니다. 0.5차로 여유는 경로 모듈이 넣은 다각형을 그대로 쓰며, 검출 차선은 결과 화면에 파란 선으로 함께 그립니다.
 
