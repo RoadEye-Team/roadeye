@@ -1,8 +1,12 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
 from scripts.lane_curvature import bottom_extension
+from scripts.lane_local_data import source_snapshot
 from scripts.prepare_lane_colab import (
     assign_lane_slots,
     intersections,
@@ -13,6 +17,22 @@ from scripts.prepare_lane_colab import (
 
 
 class ColabLaneDataTest(unittest.TestCase):
+    def test_prepared_index_invalidated_by_source_change(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work)
+            directory = source / "training" / "T1"
+            directory.mkdir(parents=True)
+            (directory / "image.png").write_bytes(b"image")
+            label = directory / "lane.json"
+            label.write_text("123")
+            (directory / "manifest.jsonl").write_text(json.dumps({
+                "image": {"path": "image.png"}, "label": {"path": "lane.json"},
+            }) + "\n")
+            before = source_snapshot(source, None, lambda: None)
+            self.assertEqual(before, source_snapshot(source, None, lambda: None))
+            label.write_text("4567")
+            self.assertNotEqual(before, source_snapshot(source, None, lambda: None))
+
     def test_interpolation_keeps_unobserved_gap(self):
         segments = [
             np.array([[20, 20], [30, 30]]),
