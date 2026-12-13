@@ -15,26 +15,36 @@ import numpy as np
 
 from .contract import validate_frame
 from .coreml import _verified_package
-from .coreml_native import CoreMLModel, load_bridge, read_regular_asset
+from .coreml_native import (
+    CoreMLModel,
+    IsolatedCoreMLModel,
+    load_bridge,
+    read_regular_asset,
+)
 
 BATCH = 4
 PIXELS = 3 * 128 * 128
 
 
 @contextmanager
-def open_night_verifier(directory, bridge_path, *, manifest_sha256):
+def open_night_verifier(directory, bridge_path, *, manifest_sha256, isolated=False):
     """Use one trusted verifier bundle per stream. No PyTorch inference fallback."""
     directory = Path(directory)
     manifest = read_regular_asset(directory / "files.json", 64 * 1024)
     if hashlib.sha256(manifest).hexdigest() != manifest_sha256:
         raise ValueError("Night verifier manifest checksum mismatch")
     hashes = json.loads(manifest)
-    bridge = load_bridge(Path(bridge_path))
+    bridge = None if isolated else load_bridge(Path(bridge_path))
     with ExitStack() as stack:
 
         def load(name):
             with _verified_package(directory / f"{name}.mlpackage", hashes) as snapshot:
-                model = CoreMLModel(bridge, snapshot, (BATCH, 8), 2)
+                if isolated:
+                    model = IsolatedCoreMLModel(
+                        bridge_path, snapshot, (BATCH, PIXELS + 3), (BATCH, 8), 2
+                    )
+                else:
+                    model = CoreMLModel(bridge, snapshot, (BATCH, 8), 2)
                 stack.callback(model.close)
                 return model
 

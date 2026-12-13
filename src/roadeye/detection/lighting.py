@@ -3,6 +3,8 @@
 import cv2
 import numpy as np
 
+NIGHT_RECALL_THRESHOLD = 0.10
+
 
 def feat(gray):
     g = (

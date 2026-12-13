@@ -12,6 +12,8 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import NDArray
 
+from roadeye.detection.verified import VerifiedNightDetector
+
 from .judge import JudgeConfig, display_level, judge_in_path
 from .path_stub import PathProvider, PathResult, unavailable_path
 from .risk_stub import RiskEstimator
@@ -69,7 +71,16 @@ class FrameProcessor:
         }
 
         try:
-            detections = [dict(d) for d in self.detector.detect(frame)]
+            if isinstance(self.detector, VerifiedNightDetector):
+                boxes, record["night_verification"] = self.detector.detect_frame(
+                    frame,
+                    timestamp_ms=identity["timestamp_ms"],
+                    video_id=identity["video_id"],
+                    frame_index=identity["frame_index"],
+                )
+            else:
+                boxes = self.detector.detect(frame)
+            detections = [dict(d) for d in boxes]
         except Exception as error:  # noqa: BLE001 - 계약상 처리 방식은 호출자가 정한다
             log.warning(
                 "detector failed on %s frame %d: %r",

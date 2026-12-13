@@ -99,8 +99,8 @@ def load_bridge(path):
     return lib
 
 
-# Only the optional 1280 paths use subprocesses. A native predict call cannot
-# be interrupted safely in a Python thread while the model handle is in use.
+# The 1280 auxiliary and night verifier models share this worker protocol.
+# A Python thread cannot safely interrupt a native prediction in progress.
 AUX_PREDICT_TIMEOUT = 1.0
 
 
@@ -113,8 +113,8 @@ def _stop_worker(process, channel, shared):
 
 
 class IsolatedCoreMLModel:
-    def __init__(self, bridge_path, package, height, output_shape, units):
-        self.input_shape = (1, 3, height, 1280)
+    def __init__(self, bridge_path, package, input_shape, output_shape, units):
+        self.input_shape = input_shape
         self.output_shape = output_shape
         self.input_bytes = math.prod(self.input_shape) * 4
         size = self.input_bytes + math.prod(output_shape) * 4
@@ -131,7 +131,7 @@ class IsolatedCoreMLModel:
                             __file__,
                             str(bridge_path),
                             str(package),
-                            str(height),
+                            ",".join(map(str, input_shape)),
                             ",".join(map(str, output_shape)),
                             str(units),
                             str(child.fileno()),
@@ -181,17 +181,22 @@ class IsolatedCoreMLModel:
             self.output_shape, np.float32, buffer=self.shared, offset=self.input_bytes
         ).copy()
 
+    @property
+    def cleanup_pending(self) -> bool:
+        """A closed worker can still own resources after an interrupted wait."""
+        return self._release.alive
+
     def close(self):
         self.closed = True
-        if self._release.alive:
+        if self.cleanup_pending:
             # Keep the GC fallback armed until every handle is actually released.
             # An interrupt or wait timeout can then be retried by close or by GC.
             _stop_worker(self.process, self.channel, self.shared)
             self._release.detach()
 
 
-def _serve(bridge_path, package, height, shape, units, channel_fd, store_fd):
-    input_shape = (1, 3, int(height), 1280)
+def _serve(bridge_path, package, inputs, shape, units, channel_fd, store_fd):
+    input_shape = tuple(map(int, inputs.split(",")))
     output_shape = tuple(map(int, shape.split(",")))
     with (
         socket.socket(fileno=int(channel_fd)) as channel,

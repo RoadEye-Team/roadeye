@@ -140,6 +140,7 @@
                 <select id="detectionConfig">
                   <option value="configs/detection-coreml.json">RoadEye 2차</option>
                   <option value="configs/detection-night-recall-1280-coreml.json">RoadEye 2차 + 1280 야간 보조</option>
+                  <option value="configs/detection-night-recall-1280-verified.json">RoadEye 2차 + 1280 Fast + 야간 검증·자전거 보정</option>
                 </select>
               </div>
               <div>
@@ -255,7 +256,7 @@
               <tr><td><code>--input</code></td><td>파일 또는 폴더 경로</td><td>파일 모드에서 필요</td></tr>
               <tr><td><code>--out</code></td><td>결과 폴더 경로</td><td>파일 모드에서 필요</td></tr>
               <tr><td><code>--fps</code></td><td>1 이상의 정수</td><td>카메라 전용, 기본 15</td></tr>
-              <tr><td><code>--detection-config</code></td><td>탐지 TOML/JSON 경로</td><td>2차 또는 2차 + 1280 야간 보조 Core ML 프로필</td></tr>
+              <tr><td><code>--detection-config</code></td><td>탐지 TOML/JSON 경로</td><td>2차, 1280 야간 보조 또는 1280 Fast + 야간 검증 Core ML 프로필</td></tr>
               <tr><td><code>--device</code></td><td>cpu / mps / cuda:0</td><td>이 화면에서는 mps로 고정</td></tr>
               <tr><td><code>--app-config</code></td><td>앱 TOML 경로</td><td>기본 configs/app.toml</td></tr>
               <tr><td><code>--path</code></td><td>static / lane / none</td><td>기본 static</td></tr>
@@ -324,11 +325,8 @@
     }
 
     function updateNotes() {
-      const detection = val('detectionConfig');
-      const objectText = detection.endsWith('detection-night-recall-1280-coreml.json')
-        ? '2차 + 1280 야간 보조 · Core ML'
-        : '2차 · Core ML';
-      $('objectSummary').textContent = objectText;
+      const option = $('detectionConfig').selectedOptions[0];
+      $('objectSummary').textContent = option.textContent.replace(/^RoadEye /, '') + ' · Core ML';
       const isLane = val('path') === 'lane';
       const lane = isLane ? (val('laneDevice') || '설정 파일 값') : '사용 안 함';
       $('laneSummary').textContent = lane;

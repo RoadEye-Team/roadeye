@@ -10,9 +10,11 @@
 
 파일 입력 기본값은 [2차 주야간 통합 모델](configs/detection-candidate-night-v2.json)입니다. 초기 배포 모델 F1 best는 Mac CPU에서 입력 640, confidence 0.15, NMS IoU 0.60으로 검증했습니다. [Mac 개발 영상 검증과 통합 호출 예제](docs/object-detection/handoffs/issue-20.md) · [최종 시험 결과와 F1 인수인계](docs/object-detection/handoffs/issue-21.md) · [확정 설정](configs/detection-final.toml) · [검증 비교·오류 사례와 재현 방법](docs/object-detection/handoffs/issue-19.md)
 
-통합 실행 프로그램은 같은 원본 프레임을 탐지기와 경로 모듈에 넣고, 내 경로 안 객체는 녹색, 밖은 회색으로 표시해 결과 영상과 프레임별 JSONL을 저장합니다. 경로 모듈이 병합되기 전까지는 고정 경로로 동작합니다. [실행 방법](#통합-실행-프로그램)
+통합 실행 프로그램은 같은 원본 프레임을 탐지기와 경로 모듈에 넣고, 내 경로 안 객체는 녹색, 밖은 회색으로 표시해 결과 영상과 프레임별 JSONL을 저장합니다. 기본값은 고정 경로이며, `--path lane`으로 차선 기반 경로를 선택할 수 있습니다. [실행 방법](#통합-실행-프로그램)
 
 객체 탐지와 추적 성능은 선행차와의 거리가 줄어드는 상황과 야간 주행 중 오탐이 발생하는 상황을 구분하여 평가했습니다. 경로 진입 여부와 충돌 예상 시간(TTC)의 표시 기준은 [선행차 추적 및 TTC 검증 기록](docs/object-detection/handoffs/logs/night-evaluation/field-report/tracking.md)에서 확인할 수 있습니다.
+
+Apple Silicon에서 야간 오탐 검증과 자전거 보정을 함께 사용하려면 [통합 앱 명령 생성 화면](app-configurator.html)에서 **RoadEye 2차 + 1280 Fast + 야간 검증·자전거 보정**을 선택합니다. 파일과 카메라 모두 같은 [검증 포함 설정](configs/detection-night-recall-1280-verified.json)을 사용합니다. [가중치 설치와 실행 예시](docs/object-detection/handoffs/night-verifier.md#통합-앱에서-실행)
 
 ## 객체 탐지 개발 환경
 

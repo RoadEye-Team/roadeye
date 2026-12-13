@@ -4,7 +4,7 @@ import hashlib
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -179,6 +179,34 @@ class NightVerifierTest(unittest.TestCase):
                 open_night_verifier(folder, "missing", manifest_sha256="bad"),
             ):
                 self.fail("unreachable")
+
+    def test_isolated_verifier_runs_both_precisions_outside_the_app(self):
+        module = "roadeye.detection.night_verifier."
+        with (
+            TemporaryDirectory() as folder,
+            patch(module + "load_bridge") as bridge,
+            patch(module + "_verified_package") as package,
+            patch(module + "IsolatedCoreMLModel") as worker,
+        ):
+            (Path(folder) / "files.json").write_bytes(b"{}")
+            models = [Mock(), Mock()]
+            worker.side_effect = models
+            with open_night_verifier(
+                folder,
+                "bridge",
+                manifest_sha256=hashlib.sha256(b"{}").hexdigest(),
+                isolated=True,
+            ):
+                bridge.assert_not_called()
+                self.assertEqual(
+                    [call.args[0].stem for call in package.call_args_list],
+                    ["fp16", "fp32"],
+                )
+                self.assertEqual(worker.call_count, 2)
+                for call in worker.call_args_list:
+                    self.assertEqual(call.args[2:], ((4, 3 * 128 * 128 + 3), (4, 8), 2))
+            for model in models:
+                model.close.assert_called_once_with()
 
     def test_release_first_model_when_second_fails(self):
         module = "roadeye.detection.night_verifier."
