@@ -2,7 +2,7 @@
 
 학습 코드와 실행 설정은 [train-colab.ipynb](../../notebooks/lane/train-colab.ipynb)에 있다. 로컬에서 데이터를 변환해 검증한 뒤 Colab에서 학습한다. 아래 표에는 기존 V1 및 V2 생성 기록을 보존했다. 현재 변환기는 `label_conversion_version: 3`인 V3 데이터셋을 생성한다.
 
-맥북에서 원본 이미지로 바로 학습하는 방법은 [macOS 차선 추가학습](local-training.md)에 있다.
+로컬 V3 학습은 [macOS 차선 추가학습](local-training.md)을 참고한다. Kaggle의 V2와 macOS의 V3에서 기록한 실험 조건과 손실은 [학습 이력](field-report/training.md)에 정리했다.
 
 ## 1. 생성한 데이터와 변환 기준
 

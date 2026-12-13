@@ -1,0 +1,38 @@
+model,clip,label,direction,crossing_text,crossing_from_ms,crossing_to_ms,status,confirmed_ms,transition_ms,delay_ms
+V2,autobahn_lane_both.mp4,autobahn_lane_both-1,right,~4.70s (f136~f147),4500,4900,FN,,,
+V2,autobahn_lane_both.mp4,autobahn_lane_both-2,left,9.81s (f294) ~ 9.85s,9810,9850,TP,10711,10077,881.0
+V2,autobahn_lane_both.mp4,,right,,,,FP,4104,3537,
+V2,day_1.mp4,day_1-1,right,9.79s (f294),9590,9990,TP,11093,10593,1303.0
+V2,day_1.mp4,day_1-2,left,~35.65s (f1069~f1075),35450,35850,FN,,,
+V2,day_1.mp4,day_1-3,left,~46.70s (f1399~f1411),46500,46900,FN,,,
+V2,day_1.mp4,day_1-4,left,~49.45s (f1483~f1495),49250,49650,TP,49300,48800,-150.0
+V2,day_1.mp4,day_1-5,left,~56.70s (f1699~f1711),56500,56900,TP,58719,58186,2019.0
+V2,day_1.mp4,,left,,,,FP,45436,44770,
+V2,day_3.mp4,day_3-1,left,~4.10s (f120~f126),3900,4300,FN,,,
+V2,day_3.mp4,day_3-2,left,~20.30s (f606~f612),20100,20500,TP,20553,20020,253.0
+V2,day_5.mp4,day_5-1,right,3.50s (f105),3300,3700,TP,4597,3664,1097.0
+V2,day_6.mp4,day_6-1,left,~58.65s (f1759~f1765),58450,58850,TP,59060,58560,410.0
+V2,night_5.mp4,night_5-1,left,~5.45s (f162~f167),5250,5650,FN,,,
+V2,night_6.mp4,night_6-1,left,~33.25s (f993~f999),33050,33450,FN,,,
+V2,night_6.mp4,night_6-2,left,~39.70s (f1185~f1191),39500,39900,FN,,,
+V2,rain_4.mp4,rain_4-1,left,~3.50s (f102~f108),3300,3700,FN,,,
+V2,rain_4.mp4,rain_4-2,left,~33.90s (f1013~f1021),33700,34100,TP,35276,34776,1376.0
+V3,autobahn_lane_both.mp4,autobahn_lane_both-1,right,~4.70s (f136~f147),4500,4900,FN,,,
+V3,autobahn_lane_both.mp4,autobahn_lane_both-2,left,9.81s (f294) ~ 9.85s,9810,9850,TP,10711,10143,881.0
+V3,autobahn_lane_both.mp4,,right,,,,FP,4137,3537,
+V3,day_1.mp4,day_1-1,right,9.79s (f294),9590,9990,TP,10793,10260,1003.0
+V3,day_1.mp4,day_1-2,left,~35.65s (f1069~f1075),35450,35850,FN,,,
+V3,day_1.mp4,day_1-3,left,~46.70s (f1399~f1411),46500,46900,TP,49167,48667,2467.0
+V3,day_1.mp4,day_1-4,left,~49.45s (f1483~f1495),49250,49650,FN,,,
+V3,day_1.mp4,day_1-5,left,~56.70s (f1699~f1711),56500,56900,TP,56687,56154,-13.0
+V3,day_1.mp4,,left,,,,FP,45403,44803,
+V3,day_1.mp4,,left,,,,FP,58619,58086,
+V3,day_3.mp4,day_3-1,left,~4.10s (f120~f126),3900,4300,FN,,,
+V3,day_3.mp4,day_3-2,left,~20.30s (f606~f612),20100,20500,TP,20553,20053,253.0
+V3,day_5.mp4,day_5-1,right,3.50s (f105),3300,3700,TP,4364,3664,864.0
+V3,day_6.mp4,day_6-1,left,~58.65s (f1759~f1765),58450,58850,TP,59027,58527,377.0
+V3,night_5.mp4,night_5-1,left,~5.45s (f162~f167),5250,5650,FN,,,
+V3,night_6.mp4,night_6-1,left,~33.25s (f993~f999),33050,33450,FN,,,
+V3,night_6.mp4,night_6-2,left,~39.70s (f1185~f1191),39500,39900,FN,,,
+V3,rain_4.mp4,rain_4-1,left,~3.50s (f102~f108),3300,3700,FN,,,
+V3,rain_4.mp4,rain_4-2,left,~33.90s (f1013~f1021),33700,34100,TP,35276,34776,1376.0

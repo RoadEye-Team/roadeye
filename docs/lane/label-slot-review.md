@@ -1,5 +1,7 @@
 # 차선 슬롯 변환 비교
 
+이 문서는 V1과 V2의 라벨 배정 검수를 기록한다. 후속 V3는 동일한 슬롯 규칙에 5장 보정과 하단 곡선 연장을 더했다. [V3 변환과 성능](field-report/training.md#2-라벨-문제와-수정)
+
 ## 확인한 원인
 
 프레임 ID는 원본 PNG 파일의 바이트로 계산한 SHA-256의 앞 8자리다. 예를 들어 `9864bf42`는 `0101_night_clear_smooth_10000514.png`에서 나온 값이다. 전체 해시는 `train-assets/training/T1/manifest.jsonl`의 `image.sha256`에 기록돼 있다. [비교 페이지 생성 스크립트](../../scripts/lane_audit/export_lane_slot_review.py)는 원본 PNG에서 해시를 다시 계산해 대조하고, [Colab 데이터 변환 스크립트](../../scripts/prepare_lane_colab.py)는 같은 전체 해시를 `labels.jsonl`의 이미지 ID로 쓴다. 이 문서에서 `690716`처럼 여섯 자리로 적은 값은 원본 JSON의 차선 주석 ID 끝 6자리다.
@@ -27,7 +29,7 @@
 
 ## 비교 페이지 다시 만들기
 
-`roadeye/`와 압축을 푼 `train-assets/`가 나란히 있는 프로젝트 최상위에서 실행한다. 기존 표본 ID와 순서를 재사용하며, `train-assets/`에서 지정된 이미지와 JSON만 읽어 새 결과 폴더를 만든다.
+`roadeye/`와 압축을 푼 `train-assets/`가 나란히 있는 프로젝트 최상위에서 실행한다. 기존 100장 비교를 재현하려면 별도 검수 목록 `lane-label-review-100/manifest.json`이 필요하다. 아래 명령은 `train-assets/`에서 목록에 해당하는 원본만 읽는다. 원본 묶음이 저장소 안 `datasets/`에 있다면 `--source datasets`를 사용한다.
 
 ```bash
 cd roadeye
