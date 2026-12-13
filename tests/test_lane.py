@@ -9,6 +9,7 @@ from roadeye.lane.config import LaneConfig, load_config
 from roadeye.lane.coreml import CoreMLLaneError, CoreMLLaneModel
 from roadeye.lane.detector import OUTPUT_SHAPES, LaneDetector, _decode, _preprocess
 from roadeye.lane.geometry import build_path_polygon, select_ego_lane
+from roadeye.lane.onnx_coreml import OnnxCoreMLError
 
 
 class LaneInferenceTest(unittest.TestCase):
@@ -103,6 +104,9 @@ class LaneBackendTest(unittest.TestCase):
         self.outputs = [np.zeros(shape, dtype=np.float32) for shape in OUTPUT_SHAPES.values()]
         self.native = self.enterContext(patch("roadeye.lane.detector.CoreMLLaneModel"))
         self.native.return_value.predict.return_value = self.outputs
+        self.onnx_coreml = self.enterContext(patch("roadeye.lane.detector.OnnxCoreMLWorker"))
+        self.onnx_coreml.side_effect = OnnxCoreMLError("provider unavailable")
+        self.onnx_coreml.return_value.predict.return_value = self.outputs
         self.session = Mock()
         self.session.run.return_value = self.outputs
 
@@ -119,6 +123,7 @@ class LaneBackendTest(unittest.TestCase):
         self.assertEqual(detector.detect(self.frame), [])
         self.native.assert_called_once()
         self.native.return_value.predict.assert_called_once()
+        self.onnx_coreml.assert_not_called()
         self.load_onnx.assert_not_called()
 
     def test_auto_falls_back_on_load_error(self):
@@ -128,6 +133,7 @@ class LaneBackendTest(unittest.TestCase):
         self.assertEqual(detector.detect(self.frame), [])
         self.load_onnx.assert_called_once_with(detector)
         self.session.run.assert_called_once()
+        self.onnx_coreml.assert_called_once_with(self.weights, OUTPUT_SHAPES)
         self.assertEqual(detector._onnx_device, "cpu")
 
     def test_inaccessible_compiled_directory_falls_back(self):
@@ -155,6 +161,36 @@ class LaneBackendTest(unittest.TestCase):
         self.load_onnx.assert_called_once_with(detector)
         self.assertEqual(self.session.run.call_count, 2)
         self.assertEqual(detector._onnx_device, "cpu")
+
+    def test_auto_uses_onnx_coreml_after_native_failure(self):
+        self.native.return_value.predict.side_effect = CoreMLLaneError("native failed")
+        self.onnx_coreml.side_effect = None
+        detector = LaneDetector(self.weights, coreml_weights=self.compiled)
+        with self.assertLogs("roadeye.lane.detector", level="WARNING"):
+            self.assertEqual(detector.detect(self.frame), [])
+        worker = self.onnx_coreml.return_value
+        self.assertIs(self.native.return_value.predict.call_args.args[0],
+                      worker.predict.call_args.args[0])
+        self.assertEqual(detector.detect(self.frame), [])
+        self.onnx_coreml.assert_called_once_with(self.weights, OUTPUT_SHAPES)
+        self.assertEqual(worker.predict.call_count, 2)
+        self.load_onnx.assert_not_called()
+
+    def test_auto_retries_worker_failure_on_cpu_and_keeps_using_cpu(self):
+        self.native.side_effect = CoreMLLaneError("native unavailable")
+        self.onnx_coreml.side_effect = None
+        worker = self.onnx_coreml.return_value
+        worker.predict.side_effect = BrokenPipeError("worker exited")
+        with self.assertLogs("roadeye.lane.detector", level="WARNING"):
+            detector = LaneDetector(self.weights, coreml_weights=self.compiled)
+            self.assertEqual(detector.detect(self.frame), [])
+        self.assertIs(worker.predict.call_args.args[0], self.session.run.call_args.args[1]["images"])
+        self.assertEqual(detector.detect(self.frame), [])
+        worker.close.assert_called_once()
+        worker.predict.assert_called_once()
+        self.onnx_coreml.assert_called_once_with(self.weights, OUTPUT_SHAPES)
+        self.load_onnx.assert_called_once_with(detector)
+        self.assertEqual(self.session.run.call_count, 2)
 
     def test_failed_onnx_initialization_is_not_retried_per_frame(self):
         self.native.return_value.predict.side_effect = CoreMLLaneError("inference failed")
@@ -190,6 +226,7 @@ class LaneBackendTest(unittest.TestCase):
                 self.assertEqual(detector.detect(self.frame), [])
                 self.assertEqual(detector._onnx_device, device)
         self.native.assert_not_called()
+        self.onnx_coreml.assert_not_called()
 
     def test_config_resolves_optional_compiled_model_relative_to_toml(self):
         with TemporaryDirectory() as directory:

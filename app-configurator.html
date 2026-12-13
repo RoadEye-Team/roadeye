@@ -334,7 +334,7 @@
       const laneNote = {
         cpu: '차로 인식은 ONNX Runtime CPU에서 실행합니다.',
         coreml: '차로 인식은 ONNX Runtime Core ML에서 실행합니다.',
-        auto: '차로 인식은 설정된 컴파일 모델을 먼저 시도하고, 실패하면 ONNX CPU로 전환합니다.',
+        auto: '차로 인식은 컴파일된 Core ML, ONNX Runtime Core ML, ONNX Runtime CPU 순으로 시도합니다.',
         '설정 파일 값': '차로 인식은 설정 파일의 장치를 사용합니다. 기본값 auto는 컴파일 모델을 먼저 시도합니다.',
       };
       $('accelNote').textContent = '객체 탐지는 Core ML 프로필과 MPS를 사용합니다.'

@@ -65,7 +65,7 @@ python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
 
 입력 파일마다 `--out/<파일명>/` 아래에 `overlay.mp4`(이미지는 `overlay.<확장자>`)와 `frames.jsonl`이 생기고, 실행 전체 기록은 `--out/run.json`에 남습니다. `--show`는 처리 중 화면을 띄우며 `q` 또는 `Esc`로 멈춥니다. `--path none`은 판정할 경로가 없는 경우처럼 모든 객체를 회색 "경로 판정 불가"로 표시하고, `--no-track`은 추적 ID를 붙이지 않습니다.
 
-기본 경로는 [통합 설정](configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 경로는 `--path lane`으로 켭니다. [차로 설정](configs/lane.toml)의 `auto`는 Apple Silicon에서 `weights/coreml/compiled_models/roadeye-lane.mlmodelc`를 먼저 열고, 로드나 추론이 실패하면 `weights/roadeye-lane.onnx`를 ONNX Runtime CPU에서 실행합니다. `--lane-device cpu`와 `--lane-device coreml`은 각각 ONNX Runtime의 CPU와 Core ML을 직접 선택합니다. 설치와 다른 모델의 경로 지정은 [차로 인식 안내](src/roadeye/lane/README.md)를 참고하세요.
+기본 경로는 [통합 설정](configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 경로는 `--path lane`으로 켭니다. [차로 설정](configs/lane.toml)의 `auto`는 Apple Silicon에서 컴파일된 Core ML 모델을 먼저 실행합니다. 로드나 추론이 실패하면 별도 프로세스에서 `weights/roadeye-lane.onnx`를 ONNX Runtime Core ML로 실행하고, 이 단계도 실패하면 ONNX Runtime CPU로 전환합니다. `--lane-device cpu`와 `--lane-device coreml`은 각각 ONNX Runtime의 CPU와 Core ML을 직접 선택합니다. 설치와 다른 모델의 경로 지정은 [차로 인식 안내](src/roadeye/lane/README.md)를 참고하세요.
 
 영상은 차로 변경까지 추적하고, 이미지는 한 장씩 계산합니다. 차선을 찾지 못한 프레임(`status: "unavailable"`)은 통합 설정의 고정 사다리꼴로 대신 판정해 안은 녹색, 밖은 회색으로 표시하고, 사다리꼴은 `path.fallback_polygon`에 기록하며 화면에 노란 선으로 그립니다. 경로 모듈의 `status`·`reason`은 그대로 남아 차선 실패 구간은 문제 사례(`path_unavailable`)로도 모입니다. 0.5차로 여유는 경로 모듈이 넣은 다각형을 그대로 쓰며, 검출 차선은 결과 화면에 파란 선으로 함께 그립니다.
 
