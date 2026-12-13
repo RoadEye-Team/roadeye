@@ -1,0 +1,40 @@
+{
+  "source_head": "e7894030e1fc0873433fc39c243ab8bab1cbff19",
+  "lane_config_sha256": "b33b7428f2f077e772ead5804279f18302ef3fc2110341375e0a9886707b13d4",
+  "annotation_sha256": "a82f88c5759ee78bb7dd73cc12e5d9f53035f57d361921be1791cb3fc9fa25bd",
+  "runner_sha256": "8dda69c31759adc1ed2296074db8aefeef5bee04e59c914658622b4929780b7c",
+  "weight_sha256": {
+    "public": "e5844bed657ee2cdbec8554a344921dd992037863a6a67ef5e4933756f030a26",
+    "v2": "71c6c01099924943f353877af90777935299f9e8981f97da3f0cda8275d72b6f",
+    "v3": "bfa06a2d8fa1cb1ebdf8e7b2dd17ca765699b26882048b9fdf9f7b29f9a4e2f9"
+  },
+  "input_sha256": {
+    "autobahn_lane_both.mp4": "c67913dc56101b4ea545a4085de67328b881f5bd89b56d64cd668f9276dd21ea",
+    "autobahn_lane_to_left.mp4": "cd7669e9f0a61537be4fadb8c59011b65ec5ac376753bd666ef6a40469343267",
+    "day_1.mp4": "1c34ff1d34105143fb720e824f0511c6d37ab0fb42cd02e340719fe8304ce674",
+    "day_3.mp4": "16fea733a487432d31d097c621a60021e0b205640ac18cf162d477b476c739e9",
+    "day_4.mp4": "dd875d50c52b313c8d66613444655aa797de2ab9f85db999541d1ff827a74016",
+    "day_5.mp4": "6cf9148d4b0e5f9402891df0387b0f711db02d16781f9ca28cf13fcbb3f03e75",
+    "day_6.mp4": "4a328f36629731bbc3113253170940ce9b95e8fb66a0acdc2aab103b0c9830c5",
+    "night_2.mp4": "9fdafaa12a41a5f10a1141a091f55e331a4c838ae4778518e859d6a65b6265d2",
+    "night_4.mp4": "31ccbe6bbe1cd116c4bff860a05cf69334ee3bc823ccb3888afcadf4cd76692a",
+    "night_5.mp4": "7b02faf20b8720de5762864b07619d112afd7e4298b34f8662ff01e8bbc14e45",
+    "night_6.mp4": "c84ac486bd0a56f219830b4e0ac021252260629452afc3d61a8c69e295a4e53f",
+    "rain_4.mp4": "d8f7a145c17616202ad6c16f6bd627e2fe17f4edff9d89c5869f6d827ec46e0b",
+    "autobahn.mp4": "cf11325d0b9c161a017b87f1338ac8a572fc77b633adddd555baf22f1ffad216",
+    "day_2.mp4": "789e782a669efbfad708f191735c01e3f88b54f7411c5a0fd82568643345a1a1",
+    "night_1.mp4": "5bd54bb7b1847fdac7a0677d3b70bf2eb64a2c18cfc449a2ae393d599c160fbd",
+    "night_3.mp4": "37c71ab08cd995a6a5b131c53f40ed7899f0b35045147a03468b765f3a6f851b",
+    "rain_1.mp4": "a508341be4fa9c4a5b6755830ea4ee34aa091d0acd71a1c8266a33cb60469ad8",
+    "rain_2.mp4": "aac6aca4ef5a0dcff933049bb8ad4a8dd6d8a77b865e0a07235e6190661d7bd5",
+    "rain_3.mp4": "4f1590983656aa33d2fb4c9c7d7433cf766edc7218c295f47a82e2833772f4f9",
+    "rain_5.mp4": "9d5ab60dc24d20cd2ddfac4cb47d62e1a17c97b1fb66efe3acadd785fd1a8b53",
+    "sample.mp4": "9fb81fe181c47fe015d2dc1391cd045047a476c9f9e1cd65f7bee08114c14ede"
+  },
+  "rate": 10,
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.14.6",
+  "ort": "1.32.0",
+  "opencv": "5.1.0",
+  "device": "coreml"
+}

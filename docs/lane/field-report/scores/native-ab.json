@@ -1,0 +1,51 @@
+{
+  "annotation_sha256": "a82f88c5759ee78bb7dd73cc12e5d9f53035f57d361921be1791cb3fc9fa25bd",
+  "matched_input_hashes": 21,
+  "models_sha256": {
+    "public": "e5844bed657ee2cdbec8554a344921dd992037863a6a67ef5e4933756f030a26",
+    "V2": "71c6c01099924943f353877af90777935299f9e8981f97da3f0cda8275d72b6f",
+    "V3": "bfa06a2d8fa1cb1ebdf8e7b2dd17ca765699b26882048b9fdf9f7b29f9a4e2f9"
+  },
+  "scoring_sha256": "a457f71e30f5c1303d3de65ece8730d34091a72c99494841a7b7798564aa35f4",
+  "results": {
+    "V2": {
+      "frames": 9978,
+      "unavailable": 1808,
+      "observed": 7538,
+      "held": 632,
+      "tp": 8,
+      "fp": 2,
+      "fn": 8,
+      "precision": 0.8,
+      "recall": 0.5,
+      "f1": 0.6153846153846154,
+      "median_delay_ms": 989.0,
+      "run_sha256": "859acc54216dd3a7fd50f6a259c5aed74da8dee8f1861eaa51dd81601666f5eb",
+      "common_median_ms": 1097.0
+    },
+    "V3": {
+      "frames": 9978,
+      "unavailable": 1648,
+      "observed": 7756,
+      "held": 574,
+      "tp": 8,
+      "fp": 3,
+      "fn": 8,
+      "precision": 0.7272727272727273,
+      "recall": 0.5,
+      "f1": 0.5925925925925926,
+      "median_delay_ms": 872.5,
+      "run_sha256": "74f1cffe6ca39319188ca1e0ba3c70b201aa143b132487bbd3b3d151d0a0d553",
+      "common_median_ms": 864.0
+    }
+  },
+  "common_tp": [
+    "autobahn_lane_both-2",
+    "day_1-1",
+    "day_1-5",
+    "day_3-2",
+    "day_5-1",
+    "day_6-1",
+    "rain_4-2"
+  ]
+}

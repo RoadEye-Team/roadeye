@@ -38,7 +38,7 @@ Apple Silicon에서 **2차 통합 모델과 야간 보조 모델을 모두 Core 
 
 ## 차로 인식 MP4 미리보기
 
-주행 영상에 현재 차로의 경계와 차로 변경 중의 경로를 표시할 수 있습니다. [설치·실행·통합 안내](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/src/roadeye/lane/README.md)
+주행 영상에 현재 차로의 경계와 차로 변경 중의 경로를 표시할 수 있습니다. [V3 평가 결과](lane/field-report/README.md) · [설치·실행·통합 안내](../src/roadeye/lane/README.md)
 
 ## 통합 실행 프로그램
 
@@ -64,11 +64,11 @@ python -m roadeye.app --input /path/to/videos --out runs/app/batch --show
 
 입력 파일마다 `--out/<파일명>/` 아래에 `overlay.mp4`(이미지는 `overlay.<확장자>`)와 `frames.jsonl`이 생기고, 실행 전체 기록은 `--out/run.json`에 남습니다. `--show`는 처리 중 화면을 띄우며 `q` 또는 `Esc`로 멈춥니다. `--path none`은 판정할 경로가 없는 경우처럼 모든 객체를 회색 "경로 판정 불가"로 표시하고, `--no-track`은 추적 ID를 붙이지 않습니다.
 
-기본 경로는 [통합 설정](../configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 경로는 `--path lane`으로 켭니다. [차로 설정](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/configs/lane.toml)의 `auto`는 Apple Silicon에서 컴파일된 Core ML 모델을 먼저 실행합니다. 로드나 추론이 실패하면 별도 프로세스에서 `weights/roadeye-lane.onnx`를 ONNX Runtime Core ML로 실행하고, 이 단계도 실패하면 ONNX Runtime CPU로 전환합니다. `--lane-device cpu`와 `--lane-device coreml`은 각각 ONNX Runtime의 CPU와 Core ML을 직접 선택합니다. 설치와 다른 모델의 경로 지정은 [차로 인식 안내](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/src/roadeye/lane/README.md)를 참고하세요.
+기본 경로는 [통합 설정](../configs/app.toml)의 고정 사다리꼴입니다. 차선을 따라가는 경로는 `--path lane`으로 켭니다. [차로 설정](../configs/lane.toml)의 `auto`는 Apple Silicon에서 컴파일된 Core ML 모델을 먼저 실행합니다. 로드나 추론이 실패하면 별도 프로세스에서 `weights/roadeye-lane.onnx`를 ONNX Runtime Core ML로 실행하고, 이 단계도 실패하면 ONNX Runtime CPU로 전환합니다. `--lane-device cpu`와 `--lane-device coreml`은 각각 ONNX Runtime의 CPU와 Core ML을 직접 선택합니다. 설치와 다른 모델의 경로 지정은 [차로 인식 안내](../src/roadeye/lane/README.md)를 참고하세요.
 
 영상은 차로 변경까지 추적하고, 이미지는 한 장씩 계산합니다. 차선을 찾지 못한 프레임(`status: "unavailable"`)은 통합 설정의 고정 사다리꼴로 대신 판정해 안은 녹색, 밖은 회색으로 표시하고, 사다리꼴은 `path.fallback_polygon`에 기록하며 화면에 노란 선으로 그립니다. 경로 모듈의 `status`·`reason`은 그대로 남아 차선 실패 구간은 문제 사례(`path_unavailable`)로도 모입니다. 0.5차로 여유는 경로 모듈이 넣은 다각형을 그대로 쓰며, 검출 차선은 결과 화면에 파란 선으로 함께 그립니다.
 
-영상의 `--path lane`은 차선 모델과 LK·도색 복구를 사용해 현재 차로의 경계를 이어줍니다. 목표 차로의 양쪽 경계가 모델에서 여러 프레임에 걸쳐 관측되면 경로를 보간합니다. 프레임 간격이 250ms를 넘으면 보간 이력을 초기화하고 해당 프레임의 기본 차로 추정 결과를 사용합니다. 시간 스무딩과 외곽선 평활화를 거친 `path.path_polygon` 하나를 화면과 차량 안팎 판정에서 함께 씁니다. 변경 중에는 화면에 진행·확정 문구를 띄우고, 보간 중에는 `path.path_transition`에 방향과 진행률을 기록합니다.
+영상의 `--path lane`은 차선 모델과 LK·도색 복구를 사용해 현재 차로의 경계를 이어줍니다. 목표 차로의 양쪽 경계가 모델에서 여러 프레임에 걸쳐 관측되면 경로를 보간합니다. 프레임 간격이 250ms를 넘으면 보간 이력을 초기화하고 해당 프레임의 기본 차로 추정 결과를 사용합니다. 시간 스무딩과 외곽선 평활화를 거친 `path.path_polygon` 하나를 화면과 차량 안팎 판정에서 함께 씁니다. 변경 중에는 진행 문구를 띄웁니다. 변경을 확정한 프레임에서 `path.lane_change.event`에 방향과 확정 시각을 기록합니다. `path.path_transition`은 경로 보간의 방향과 진행률을 담고, 경로를 재획득하는 경우에는 방향이 `reacquire`입니다.
 
 ```bash
 python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive-lane --path lane

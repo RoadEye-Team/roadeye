@@ -1,0 +1,2519 @@
+{
+  "complete_clips": 21,
+  "ground_truth": 22,
+  "summary": {
+    "public": {
+      "all": {
+        "tp": 9,
+        "fp": 3,
+        "fn": 13,
+        "frames": 8596,
+        "observed": 6307,
+        "held": 540,
+        "unavailable": 1749,
+        "precision": 0.75,
+        "recall": 0.4090909090909091,
+        "f1": 0.5294117647058824,
+        "delay_ms": 781.0,
+        "common_delay_ms": 789.0,
+        "nochange_minutes": 7.9688,
+        "fp_nochange": 0,
+        "fp_per_nochange_min": 0.0,
+        "max_gap_ms": 27515
+      },
+      "day": {
+        "tp": 6,
+        "fp": 2,
+        "fn": 4,
+        "frames": 2114,
+        "observed": 1353,
+        "held": 143,
+        "unavailable": 618
+      },
+      "night": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 7,
+        "frames": 2420,
+        "observed": 1512,
+        "held": 157,
+        "unavailable": 751
+      },
+      "rain": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 1,
+        "frames": 3139,
+        "observed": 2607,
+        "held": 157,
+        "unavailable": 375
+      },
+      "autobahn": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 1,
+        "frames": 903,
+        "observed": 817,
+        "held": 83,
+        "unavailable": 3
+      },
+      "other": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "frames": 20,
+        "observed": 18,
+        "held": 0,
+        "unavailable": 2
+      }
+    },
+    "v2": {
+      "all": {
+        "tp": 8,
+        "fp": 1,
+        "fn": 14,
+        "frames": 8596,
+        "observed": 6351,
+        "held": 593,
+        "unavailable": 1652,
+        "precision": 0.8888888888888888,
+        "recall": 0.36363636363636365,
+        "f1": 0.5161290322580645,
+        "delay_ms": 874.0,
+        "common_delay_ms": 989.0,
+        "nochange_minutes": 7.9688,
+        "fp_nochange": 0,
+        "fp_per_nochange_min": 0.0,
+        "max_gap_ms": 27515
+      },
+      "day": {
+        "tp": 5,
+        "fp": 1,
+        "fn": 5,
+        "frames": 2114,
+        "observed": 1426,
+        "held": 129,
+        "unavailable": 559
+      },
+      "night": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 7,
+        "frames": 2420,
+        "observed": 1387,
+        "held": 165,
+        "unavailable": 868
+      },
+      "rain": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 2,
+        "frames": 3139,
+        "observed": 2759,
+        "held": 166,
+        "unavailable": 214
+      },
+      "autobahn": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "frames": 903,
+        "observed": 761,
+        "held": 133,
+        "unavailable": 9
+      },
+      "other": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "frames": 20,
+        "observed": 18,
+        "held": 0,
+        "unavailable": 2
+      }
+    },
+    "v3": {
+      "all": {
+        "tp": 8,
+        "fp": 2,
+        "fn": 14,
+        "frames": 8596,
+        "observed": 6460,
+        "held": 444,
+        "unavailable": 1692,
+        "precision": 0.8,
+        "recall": 0.36363636363636365,
+        "f1": 0.5,
+        "delay_ms": 889.0,
+        "common_delay_ms": 889.0,
+        "nochange_minutes": 7.9688,
+        "fp_nochange": 0,
+        "fp_per_nochange_min": 0.0,
+        "max_gap_ms": 30213
+      },
+      "day": {
+        "tp": 5,
+        "fp": 2,
+        "fn": 5,
+        "frames": 2114,
+        "observed": 1439,
+        "held": 108,
+        "unavailable": 567
+      },
+      "night": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 7,
+        "frames": 2420,
+        "observed": 1364,
+        "held": 129,
+        "unavailable": 927
+      },
+      "rain": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 2,
+        "frames": 3139,
+        "observed": 2834,
+        "held": 112,
+        "unavailable": 193
+      },
+      "autobahn": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "frames": 903,
+        "observed": 805,
+        "held": 95,
+        "unavailable": 3
+      },
+      "other": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "frames": 20,
+        "observed": 18,
+        "held": 0,
+        "unavailable": 2
+      }
+    }
+  },
+  "common_tp": [
+    "autobahn_lane_both-2",
+    "autobahn_lane_to_left-1",
+    "day_1-5",
+    "day_5-1"
+  ],
+  "videos": {
+    "public": [
+      {
+        "clip": "autobahn_lane_both.mp4",
+        "input_fps": 29.970361903749286,
+        "source_frames": 451,
+        "frames": 151,
+        "duration_ms": 15048,
+        "clock_sha256": "bdfeef5236c2550b0ccd7f9a12ade74428f211f5767e2f89414d121c94f104e3",
+        "counts": {
+          "observed": 140,
+          "held": 10,
+          "unavailable": 1
+        },
+        "events": [
+          {
+            "direction": "right",
+            "transition_ms": 3604,
+            "confirmed_ms": 4104
+          },
+          {
+            "direction": "left",
+            "transition_ms": 10110,
+            "confirmed_ms": 10611
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "autobahn_lane_to_left.mp4",
+        "input_fps": 29.970494679295772,
+        "source_frames": 451,
+        "frames": 151,
+        "duration_ms": 15048,
+        "clock_sha256": "665b74d4c9dcf35dd7e5199f48770f891dcf8f6f75b7fba40e73512cd5826597",
+        "counts": {
+          "observed": 144,
+          "held": 6,
+          "unavailable": 1
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 6506,
+            "confirmed_ms": 7507
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "day_1.mp4",
+        "input_fps": 30.024284112960192,
+        "source_frames": 1883,
+        "frames": 627,
+        "duration_ms": 62716,
+        "clock_sha256": "33553440d951628d1edf10d4896eee4e3153b52281297fecb473cde89b9a40df",
+        "counts": {
+          "observed": 426,
+          "held": 46,
+          "unavailable": 155
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 45003,
+            "confirmed_ms": 45503
+          },
+          {
+            "direction": "left",
+            "transition_ms": 49100,
+            "confirmed_ms": 49691
+          },
+          {
+            "direction": "left",
+            "transition_ms": 56687,
+            "confirmed_ms": 57286
+          },
+          {
+            "direction": "left",
+            "transition_ms": 58485,
+            "confirmed_ms": 58985
+          }
+        ],
+        "max_gap_ms": 7096
+      },
+      {
+        "clip": "day_3.mp4",
+        "input_fps": 30.02029620779397,
+        "source_frames": 1062,
+        "frames": 354,
+        "duration_ms": 35376,
+        "clock_sha256": "a624224f1bd15489c41aa6b5eeac6b9c90dc7de0f73a8bcce832a123512486d5",
+        "counts": {
+          "observed": 336,
+          "held": 14,
+          "unavailable": 4
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 4397,
+            "confirmed_ms": 4897
+          }
+        ],
+        "max_gap_ms": 300
+      },
+      {
+        "clip": "day_4.mp4",
+        "input_fps": 30.020279859524877,
+        "source_frames": 526,
+        "frames": 176,
+        "duration_ms": 17521,
+        "clock_sha256": "b89e0941d54bbc2a7c0639005a29757216ce126d0d009e38201c4c8e9714e4d4",
+        "counts": {
+          "observed": 130,
+          "held": 10,
+          "unavailable": 36
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 7695,
+            "confirmed_ms": 8294
+          }
+        ],
+        "max_gap_ms": 2799
+      },
+      {
+        "clip": "day_5.mp4",
+        "input_fps": 30.02031987637891,
+        "source_frames": 196,
+        "frames": 66,
+        "duration_ms": 6529,
+        "clock_sha256": "49fa5541822d2c15c7ccef7a316c012685381a8e905cc650f82a7ac5bc166375",
+        "counts": {
+          "observed": 64,
+          "held": 0,
+          "unavailable": 2
+        },
+        "events": [
+          {
+            "direction": "right",
+            "transition_ms": 3698,
+            "confirmed_ms": 4297
+          }
+        ],
+        "max_gap_ms": 200
+      },
+      {
+        "clip": "day_6.mp4",
+        "input_fps": 30.020294953321606,
+        "source_frames": 1849,
+        "frames": 616,
+        "duration_ms": 61592,
+        "clock_sha256": "d72a6c0af3cc84b1850290925a48bd06a06438ae6af37e7ecf338ac4bcfbdef6",
+        "counts": {
+          "observed": 397,
+          "held": 73,
+          "unavailable": 146
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 57994,
+            "confirmed_ms": 58494
+          }
+        ],
+        "max_gap_ms": 10892
+      },
+      {
+        "clip": "night_2.mp4",
+        "input_fps": 29.945437038622018,
+        "source_frames": 1244,
+        "frames": 416,
+        "duration_ms": 41542,
+        "clock_sha256": "266c6c68b1e9596707961c45c9301a4dffc4fde8e0d6813e20d887898dfcd1d0",
+        "counts": {
+          "observed": 166,
+          "held": 15,
+          "unavailable": 235
+        },
+        "events": [],
+        "max_gap_ms": 14809
+      },
+      {
+        "clip": "night_4.mp4",
+        "input_fps": 29.90769693199798,
+        "source_frames": 398,
+        "frames": 133,
+        "duration_ms": 13308,
+        "clock_sha256": "a40bd6146ede036c1bdc23d42aff66bfb2d44fe034beaf15cb739021277749d7",
+        "counts": {
+          "observed": 100,
+          "held": 15,
+          "unavailable": 18
+        },
+        "events": [],
+        "max_gap_ms": 902
+      },
+      {
+        "clip": "night_5.mp4",
+        "input_fps": 29.90772497141924,
+        "source_frames": 293,
+        "frames": 98,
+        "duration_ms": 9797,
+        "clock_sha256": "90c57e998af2dbc635c0b2c516cedfce580a9df72e7cbd549d95124dfe08a8af",
+        "counts": {
+          "observed": 52,
+          "held": 18,
+          "unavailable": 28
+        },
+        "events": [],
+        "max_gap_ms": 2374
+      },
+      {
+        "clip": "night_6.mp4",
+        "input_fps": 29.920557084970547,
+        "source_frames": 1300,
+        "frames": 435,
+        "duration_ms": 43448,
+        "clock_sha256": "5d4e41d61e4b7e092d64cf9b243b131abf63af08a8afccca57cedfa09012f9f0",
+        "counts": {
+          "observed": 126,
+          "held": 13,
+          "unavailable": 296
+        },
+        "events": [],
+        "max_gap_ms": 20396
+      },
+      {
+        "clip": "rain_4.mp4",
+        "input_fps": 30.02029620779397,
+        "source_frames": 1770,
+        "frames": 590,
+        "duration_ms": 58960,
+        "clock_sha256": "95fb7b493f86c8826251247257a6d297a1204fd162fd7656e9c56086fc1eb678",
+        "counts": {
+          "observed": 578,
+          "held": 10,
+          "unavailable": 2
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 34010,
+            "confirmed_ms": 35809
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "autobahn.mp4",
+        "input_fps": 29.970096540694527,
+        "source_frames": 1799,
+        "frames": 601,
+        "duration_ms": 60026,
+        "clock_sha256": "da3f373833853f554eb0580dab566122348c4f3a8ea2534659e2acb056fdf70e",
+        "counts": {
+          "observed": 533,
+          "held": 67,
+          "unavailable": 1
+        },
+        "events": [],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "day_2.mp4",
+        "input_fps": 30.0202928435848,
+        "source_frames": 824,
+        "frames": 275,
+        "duration_ms": 27448,
+        "clock_sha256": "ec4bd4e99d84aecaae4bc395d4d2e7d51f6779cc01751f1043ea2754be5c2886",
+        "counts": {
+          "observed": 0,
+          "held": 0,
+          "unavailable": 275
+        },
+        "events": [],
+        "max_gap_ms": 27515
+      },
+      {
+        "clip": "night_1.mp4",
+        "input_fps": 29.990362758370782,
+        "source_frames": 1418,
+        "frames": 473,
+        "duration_ms": 47282,
+        "clock_sha256": "35f1f899689f9d098ae3d9329ff3224d8e274c5b444676af1b35593a1a4fb326",
+        "counts": {
+          "observed": 422,
+          "held": 37,
+          "unavailable": 14
+        },
+        "events": [],
+        "max_gap_ms": 1000
+      },
+      {
+        "clip": "night_3.mp4",
+        "input_fps": 29.926571202806098,
+        "source_frames": 2588,
+        "frames": 865,
+        "duration_ms": 86478,
+        "clock_sha256": "7fe44db3feca91615d21e5b227dbf0600eaa176b82c842bce2dc41c0a57bbf84",
+        "counts": {
+          "observed": 646,
+          "held": 59,
+          "unavailable": 160
+        },
+        "events": [],
+        "max_gap_ms": 6219
+      },
+      {
+        "clip": "rain_1.mp4",
+        "input_fps": 30.0254767896162,
+        "source_frames": 1450,
+        "frames": 483,
+        "duration_ms": 48292,
+        "clock_sha256": "6d5807e7ecaf102c503f978f389523e59c18f16667eabad4b7d8a57a50db04c1",
+        "counts": {
+          "observed": 347,
+          "held": 23,
+          "unavailable": 113
+        },
+        "events": [],
+        "max_gap_ms": 5896
+      },
+      {
+        "clip": "rain_2.mp4",
+        "input_fps": 30.02383067972383,
+        "source_frames": 2125,
+        "frames": 708,
+        "duration_ms": 70777,
+        "clock_sha256": "5be8e0b9714868dc312234879d7a88be5d2f23ac6c266bf9bf1680c03ab70ccb",
+        "counts": {
+          "observed": 598,
+          "held": 39,
+          "unavailable": 71
+        },
+        "events": [],
+        "max_gap_ms": 2298
+      },
+      {
+        "clip": "rain_3.mp4",
+        "input_fps": 30.017705931262935,
+        "source_frames": 2903,
+        "frames": 967,
+        "duration_ms": 96710,
+        "clock_sha256": "417759ba3f7af8f4df99d13ecaad7bf4b96d38dc7865d7e93b752af9027a2d62",
+        "counts": {
+          "observed": 746,
+          "held": 50,
+          "unavailable": 171
+        },
+        "events": [],
+        "max_gap_ms": 5996
+      },
+      {
+        "clip": "rain_5.mp4",
+        "input_fps": 30.013899111144315,
+        "source_frames": 1174,
+        "frames": 391,
+        "duration_ms": 39115,
+        "clock_sha256": "4ce001a515f7fd9b44c4180d46ca95a3da0d83bd5848bd6ad50efd0d16ad8bbc",
+        "counts": {
+          "observed": 338,
+          "held": 35,
+          "unavailable": 18
+        },
+        "events": [],
+        "max_gap_ms": 1699
+      },
+      {
+        "clip": "sample.mp4",
+        "input_fps": 12.0,
+        "source_frames": 24,
+        "frames": 20,
+        "duration_ms": 2000,
+        "clock_sha256": "51467b0190963193ec1915dfa5be0d8cd52deeb427c8988b839bdd62206e42b0",
+        "counts": {
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        },
+        "events": [],
+        "max_gap_ms": 183
+      }
+    ],
+    "v2": [
+      {
+        "clip": "autobahn_lane_both.mp4",
+        "input_fps": 29.970361903749286,
+        "source_frames": 451,
+        "frames": 151,
+        "duration_ms": 15048,
+        "clock_sha256": "bdfeef5236c2550b0ccd7f9a12ade74428f211f5767e2f89414d121c94f104e3",
+        "counts": {
+          "observed": 129,
+          "held": 19,
+          "unavailable": 3
+        },
+        "events": [
+          {
+            "direction": "right",
+            "transition_ms": 4905,
+            "confirmed_ms": 5405
+          },
+          {
+            "direction": "left",
+            "transition_ms": 10210,
+            "confirmed_ms": 10711
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "autobahn_lane_to_left.mp4",
+        "input_fps": 29.970494679295772,
+        "source_frames": 451,
+        "frames": 151,
+        "duration_ms": 15048,
+        "clock_sha256": "665b74d4c9dcf35dd7e5199f48770f891dcf8f6f75b7fba40e73512cd5826597",
+        "counts": {
+          "observed": 145,
+          "held": 5,
+          "unavailable": 1
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 6607,
+            "confirmed_ms": 7107
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "day_1.mp4",
+        "input_fps": 30.024284112960192,
+        "source_frames": 1883,
+        "frames": 627,
+        "duration_ms": 62716,
+        "clock_sha256": "33553440d951628d1edf10d4896eee4e3153b52281297fecb473cde89b9a40df",
+        "counts": {
+          "observed": 422,
+          "held": 65,
+          "unavailable": 140
+        },
+        "events": [
+          {
+            "direction": "right",
+            "transition_ms": 10493,
+            "confirmed_ms": 10993
+          },
+          {
+            "direction": "left",
+            "transition_ms": 48900,
+            "confirmed_ms": 49400
+          },
+          {
+            "direction": "left",
+            "transition_ms": 58186,
+            "confirmed_ms": 58785
+          }
+        ],
+        "max_gap_ms": 6121
+      },
+      {
+        "clip": "day_3.mp4",
+        "input_fps": 30.02029620779397,
+        "source_frames": 1062,
+        "frames": 354,
+        "duration_ms": 35376,
+        "clock_sha256": "a624224f1bd15489c41aa6b5eeac6b9c90dc7de0f73a8bcce832a123512486d5",
+        "counts": {
+          "observed": 341,
+          "held": 9,
+          "unavailable": 4
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 20086,
+            "confirmed_ms": 20586
+          }
+        ],
+        "max_gap_ms": 300
+      },
+      {
+        "clip": "day_4.mp4",
+        "input_fps": 30.020279859524877,
+        "source_frames": 526,
+        "frames": 176,
+        "duration_ms": 17521,
+        "clock_sha256": "b89e0941d54bbc2a7c0639005a29757216ce126d0d009e38201c4c8e9714e4d4",
+        "counts": {
+          "observed": 158,
+          "held": 13,
+          "unavailable": 5
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 7595,
+            "confirmed_ms": 8095
+          }
+        ],
+        "max_gap_ms": 300
+      },
+      {
+        "clip": "day_5.mp4",
+        "input_fps": 30.02031987637891,
+        "source_frames": 196,
+        "frames": 66,
+        "duration_ms": 6529,
+        "clock_sha256": "49fa5541822d2c15c7ccef7a316c012685381a8e905cc650f82a7ac5bc166375",
+        "counts": {
+          "observed": 54,
+          "held": 11,
+          "unavailable": 1
+        },
+        "events": [
+          {
+            "direction": "right",
+            "transition_ms": 3698,
+            "confirmed_ms": 4597
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "day_6.mp4",
+        "input_fps": 30.020294953321606,
+        "source_frames": 1849,
+        "frames": 616,
+        "duration_ms": 61592,
+        "clock_sha256": "d72a6c0af3cc84b1850290925a48bd06a06438ae6af37e7ecf338ac4bcfbdef6",
+        "counts": {
+          "observed": 451,
+          "held": 31,
+          "unavailable": 134
+        },
+        "events": [],
+        "max_gap_ms": 11292
+      },
+      {
+        "clip": "night_2.mp4",
+        "input_fps": 29.945437038622018,
+        "source_frames": 1244,
+        "frames": 416,
+        "duration_ms": 41542,
+        "clock_sha256": "266c6c68b1e9596707961c45c9301a4dffc4fde8e0d6813e20d887898dfcd1d0",
+        "counts": {
+          "observed": 187,
+          "held": 29,
+          "unavailable": 200
+        },
+        "events": [],
+        "max_gap_ms": 5784
+      },
+      {
+        "clip": "night_4.mp4",
+        "input_fps": 29.90769693199798,
+        "source_frames": 398,
+        "frames": 133,
+        "duration_ms": 13308,
+        "clock_sha256": "a40bd6146ede036c1bdc23d42aff66bfb2d44fe034beaf15cb739021277749d7",
+        "counts": {
+          "observed": 93,
+          "held": 16,
+          "unavailable": 24
+        },
+        "events": [],
+        "max_gap_ms": 1304
+      },
+      {
+        "clip": "night_5.mp4",
+        "input_fps": 29.90772497141924,
+        "source_frames": 293,
+        "frames": 98,
+        "duration_ms": 9797,
+        "clock_sha256": "90c57e998af2dbc635c0b2c516cedfce580a9df72e7cbd549d95124dfe08a8af",
+        "counts": {
+          "observed": 57,
+          "held": 10,
+          "unavailable": 31
+        },
+        "events": [],
+        "max_gap_ms": 2708
+      },
+      {
+        "clip": "night_6.mp4",
+        "input_fps": 29.920557084970547,
+        "source_frames": 1300,
+        "frames": 435,
+        "duration_ms": 43448,
+        "clock_sha256": "5d4e41d61e4b7e092d64cf9b243b131abf63af08a8afccca57cedfa09012f9f0",
+        "counts": {
+          "observed": 113,
+          "held": 13,
+          "unavailable": 309
+        },
+        "events": [],
+        "max_gap_ms": 19994
+      },
+      {
+        "clip": "rain_4.mp4",
+        "input_fps": 30.02029620779397,
+        "source_frames": 1770,
+        "frames": 590,
+        "duration_ms": 58960,
+        "clock_sha256": "95fb7b493f86c8826251247257a6d297a1204fd162fd7656e9c56086fc1eb678",
+        "counts": {
+          "observed": 552,
+          "held": 25,
+          "unavailable": 13
+        },
+        "events": [],
+        "max_gap_ms": 899
+      },
+      {
+        "clip": "autobahn.mp4",
+        "input_fps": 29.970096540694527,
+        "source_frames": 1799,
+        "frames": 601,
+        "duration_ms": 60026,
+        "clock_sha256": "da3f373833853f554eb0580dab566122348c4f3a8ea2534659e2acb056fdf70e",
+        "counts": {
+          "observed": 487,
+          "held": 109,
+          "unavailable": 5
+        },
+        "events": [],
+        "max_gap_ms": 401
+      },
+      {
+        "clip": "day_2.mp4",
+        "input_fps": 30.0202928435848,
+        "source_frames": 824,
+        "frames": 275,
+        "duration_ms": 27448,
+        "clock_sha256": "ec4bd4e99d84aecaae4bc395d4d2e7d51f6779cc01751f1043ea2754be5c2886",
+        "counts": {
+          "observed": 0,
+          "held": 0,
+          "unavailable": 275
+        },
+        "events": [],
+        "max_gap_ms": 27515
+      },
+      {
+        "clip": "night_1.mp4",
+        "input_fps": 29.990362758370782,
+        "source_frames": 1418,
+        "frames": 473,
+        "duration_ms": 47282,
+        "clock_sha256": "35f1f899689f9d098ae3d9329ff3224d8e274c5b444676af1b35593a1a4fb326",
+        "counts": {
+          "observed": 233,
+          "held": 45,
+          "unavailable": 195
+        },
+        "events": [],
+        "max_gap_ms": 10293
+      },
+      {
+        "clip": "night_3.mp4",
+        "input_fps": 29.926571202806098,
+        "source_frames": 2588,
+        "frames": 865,
+        "duration_ms": 86478,
+        "clock_sha256": "7fe44db3feca91615d21e5b227dbf0600eaa176b82c842bce2dc41c0a57bbf84",
+        "counts": {
+          "observed": 704,
+          "held": 52,
+          "unavailable": 109
+        },
+        "events": [],
+        "max_gap_ms": 5717
+      },
+      {
+        "clip": "rain_1.mp4",
+        "input_fps": 30.0254767896162,
+        "source_frames": 1450,
+        "frames": 483,
+        "duration_ms": 48292,
+        "clock_sha256": "6d5807e7ecaf102c503f978f389523e59c18f16667eabad4b7d8a57a50db04c1",
+        "counts": {
+          "observed": 467,
+          "held": 14,
+          "unavailable": 2
+        },
+        "events": [],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "rain_2.mp4",
+        "input_fps": 30.02383067972383,
+        "source_frames": 2125,
+        "frames": 708,
+        "duration_ms": 70777,
+        "clock_sha256": "5be8e0b9714868dc312234879d7a88be5d2f23ac6c266bf9bf1680c03ab70ccb",
+        "counts": {
+          "observed": 648,
+          "held": 26,
+          "unavailable": 34
+        },
+        "events": [],
+        "max_gap_ms": 1299
+      },
+      {
+        "clip": "rain_3.mp4",
+        "input_fps": 30.017705931262935,
+        "source_frames": 2903,
+        "frames": 967,
+        "duration_ms": 96710,
+        "clock_sha256": "417759ba3f7af8f4df99d13ecaad7bf4b96d38dc7865d7e93b752af9027a2d62",
+        "counts": {
+          "observed": 791,
+          "held": 54,
+          "unavailable": 122
+        },
+        "events": [],
+        "max_gap_ms": 3198
+      },
+      {
+        "clip": "rain_5.mp4",
+        "input_fps": 30.013899111144315,
+        "source_frames": 1174,
+        "frames": 391,
+        "duration_ms": 39115,
+        "clock_sha256": "4ce001a515f7fd9b44c4180d46ca95a3da0d83bd5848bd6ad50efd0d16ad8bbc",
+        "counts": {
+          "observed": 301,
+          "held": 47,
+          "unavailable": 43
+        },
+        "events": [],
+        "max_gap_ms": 1799
+      },
+      {
+        "clip": "sample.mp4",
+        "input_fps": 12.0,
+        "source_frames": 24,
+        "frames": 20,
+        "duration_ms": 2000,
+        "clock_sha256": "51467b0190963193ec1915dfa5be0d8cd52deeb427c8988b839bdd62206e42b0",
+        "counts": {
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        },
+        "events": [],
+        "max_gap_ms": 183
+      }
+    ],
+    "v3": [
+      {
+        "clip": "autobahn_lane_both.mp4",
+        "input_fps": 29.970361903749286,
+        "source_frames": 451,
+        "frames": 151,
+        "duration_ms": 15048,
+        "clock_sha256": "bdfeef5236c2550b0ccd7f9a12ade74428f211f5767e2f89414d121c94f104e3",
+        "counts": {
+          "observed": 131,
+          "held": 19,
+          "unavailable": 1
+        },
+        "events": [
+          {
+            "direction": "right",
+            "transition_ms": 4004,
+            "confirmed_ms": 4504
+          },
+          {
+            "direction": "left",
+            "transition_ms": 10210,
+            "confirmed_ms": 10711
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "autobahn_lane_to_left.mp4",
+        "input_fps": 29.970494679295772,
+        "source_frames": 451,
+        "frames": 151,
+        "duration_ms": 15048,
+        "clock_sha256": "665b74d4c9dcf35dd7e5199f48770f891dcf8f6f75b7fba40e73512cd5826597",
+        "counts": {
+          "observed": 147,
+          "held": 3,
+          "unavailable": 1
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 6607,
+            "confirmed_ms": 7107
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "day_1.mp4",
+        "input_fps": 30.024284112960192,
+        "source_frames": 1883,
+        "frames": 627,
+        "duration_ms": 62716,
+        "clock_sha256": "33553440d951628d1edf10d4896eee4e3153b52281297fecb473cde89b9a40df",
+        "counts": {
+          "observed": 421,
+          "held": 50,
+          "unavailable": 156
+        },
+        "events": [
+          {
+            "direction": "right",
+            "transition_ms": 10393,
+            "confirmed_ms": 10893
+          },
+          {
+            "direction": "left",
+            "transition_ms": 44803,
+            "confirmed_ms": 45503
+          },
+          {
+            "direction": "left",
+            "transition_ms": 48700,
+            "confirmed_ms": 49200
+          },
+          {
+            "direction": "left",
+            "transition_ms": 58186,
+            "confirmed_ms": 58785
+          }
+        ],
+        "max_gap_ms": 7321
+      },
+      {
+        "clip": "day_3.mp4",
+        "input_fps": 30.02029620779397,
+        "source_frames": 1062,
+        "frames": 354,
+        "duration_ms": 35376,
+        "clock_sha256": "a624224f1bd15489c41aa6b5eeac6b9c90dc7de0f73a8bcce832a123512486d5",
+        "counts": {
+          "observed": 345,
+          "held": 8,
+          "unavailable": 1
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 20086,
+            "confirmed_ms": 20586
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "day_4.mp4",
+        "input_fps": 30.020279859524877,
+        "source_frames": 526,
+        "frames": 176,
+        "duration_ms": 17521,
+        "clock_sha256": "b89e0941d54bbc2a7c0639005a29757216ce126d0d009e38201c4c8e9714e4d4",
+        "counts": {
+          "observed": 160,
+          "held": 13,
+          "unavailable": 3
+        },
+        "events": [
+          {
+            "direction": "left",
+            "transition_ms": 7595,
+            "confirmed_ms": 8095
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "day_5.mp4",
+        "input_fps": 30.02031987637891,
+        "source_frames": 196,
+        "frames": 66,
+        "duration_ms": 6529,
+        "clock_sha256": "49fa5541822d2c15c7ccef7a316c012685381a8e905cc650f82a7ac5bc166375",
+        "counts": {
+          "observed": 56,
+          "held": 9,
+          "unavailable": 1
+        },
+        "events": [
+          {
+            "direction": "right",
+            "transition_ms": 3797,
+            "confirmed_ms": 4397
+          }
+        ],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "day_6.mp4",
+        "input_fps": 30.020294953321606,
+        "source_frames": 1849,
+        "frames": 616,
+        "duration_ms": 61592,
+        "clock_sha256": "d72a6c0af3cc84b1850290925a48bd06a06438ae6af37e7ecf338ac4bcfbdef6",
+        "counts": {
+          "observed": 457,
+          "held": 28,
+          "unavailable": 131
+        },
+        "events": [],
+        "max_gap_ms": 11592
+      },
+      {
+        "clip": "night_2.mp4",
+        "input_fps": 29.945437038622018,
+        "source_frames": 1244,
+        "frames": 416,
+        "duration_ms": 41542,
+        "clock_sha256": "266c6c68b1e9596707961c45c9301a4dffc4fde8e0d6813e20d887898dfcd1d0",
+        "counts": {
+          "observed": 209,
+          "held": 20,
+          "unavailable": 187
+        },
+        "events": [],
+        "max_gap_ms": 6185
+      },
+      {
+        "clip": "night_4.mp4",
+        "input_fps": 29.90769693199798,
+        "source_frames": 398,
+        "frames": 133,
+        "duration_ms": 13308,
+        "clock_sha256": "a40bd6146ede036c1bdc23d42aff66bfb2d44fe034beaf15cb739021277749d7",
+        "counts": {
+          "observed": 94,
+          "held": 16,
+          "unavailable": 23
+        },
+        "events": [],
+        "max_gap_ms": 1103
+      },
+      {
+        "clip": "night_5.mp4",
+        "input_fps": 29.90772497141924,
+        "source_frames": 293,
+        "frames": 98,
+        "duration_ms": 9797,
+        "clock_sha256": "90c57e998af2dbc635c0b2c516cedfce580a9df72e7cbd549d95124dfe08a8af",
+        "counts": {
+          "observed": 56,
+          "held": 6,
+          "unavailable": 36
+        },
+        "events": [],
+        "max_gap_ms": 2608
+      },
+      {
+        "clip": "night_6.mp4",
+        "input_fps": 29.920557084970547,
+        "source_frames": 1300,
+        "frames": 435,
+        "duration_ms": 43448,
+        "clock_sha256": "5d4e41d61e4b7e092d64cf9b243b131abf63af08a8afccca57cedfa09012f9f0",
+        "counts": {
+          "observed": 143,
+          "held": 27,
+          "unavailable": 265
+        },
+        "events": [],
+        "max_gap_ms": 19894
+      },
+      {
+        "clip": "rain_4.mp4",
+        "input_fps": 30.02029620779397,
+        "source_frames": 1770,
+        "frames": 590,
+        "duration_ms": 58960,
+        "clock_sha256": "95fb7b493f86c8826251247257a6d297a1204fd162fd7656e9c56086fc1eb678",
+        "counts": {
+          "observed": 568,
+          "held": 10,
+          "unavailable": 12
+        },
+        "events": [],
+        "max_gap_ms": 699
+      },
+      {
+        "clip": "autobahn.mp4",
+        "input_fps": 29.970096540694527,
+        "source_frames": 1799,
+        "frames": 601,
+        "duration_ms": 60026,
+        "clock_sha256": "da3f373833853f554eb0580dab566122348c4f3a8ea2534659e2acb056fdf70e",
+        "counts": {
+          "observed": 527,
+          "held": 73,
+          "unavailable": 1
+        },
+        "events": [],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "day_2.mp4",
+        "input_fps": 30.0202928435848,
+        "source_frames": 824,
+        "frames": 275,
+        "duration_ms": 27448,
+        "clock_sha256": "ec4bd4e99d84aecaae4bc395d4d2e7d51f6779cc01751f1043ea2754be5c2886",
+        "counts": {
+          "observed": 0,
+          "held": 0,
+          "unavailable": 275
+        },
+        "events": [],
+        "max_gap_ms": 27515
+      },
+      {
+        "clip": "night_1.mp4",
+        "input_fps": 29.990362758370782,
+        "source_frames": 1418,
+        "frames": 473,
+        "duration_ms": 47282,
+        "clock_sha256": "35f1f899689f9d098ae3d9329ff3224d8e274c5b444676af1b35593a1a4fb326",
+        "counts": {
+          "observed": 150,
+          "held": 9,
+          "unavailable": 314
+        },
+        "events": [],
+        "max_gap_ms": 30213
+      },
+      {
+        "clip": "night_3.mp4",
+        "input_fps": 29.926571202806098,
+        "source_frames": 2588,
+        "frames": 865,
+        "duration_ms": 86478,
+        "clock_sha256": "7fe44db3feca91615d21e5b227dbf0600eaa176b82c842bce2dc41c0a57bbf84",
+        "counts": {
+          "observed": 712,
+          "held": 51,
+          "unavailable": 102
+        },
+        "events": [],
+        "max_gap_ms": 5416
+      },
+      {
+        "clip": "rain_1.mp4",
+        "input_fps": 30.0254767896162,
+        "source_frames": 1450,
+        "frames": 483,
+        "duration_ms": 48292,
+        "clock_sha256": "6d5807e7ecaf102c503f978f389523e59c18f16667eabad4b7d8a57a50db04c1",
+        "counts": {
+          "observed": 474,
+          "held": 8,
+          "unavailable": 1
+        },
+        "events": [],
+        "max_gap_ms": 100
+      },
+      {
+        "clip": "rain_2.mp4",
+        "input_fps": 30.02383067972383,
+        "source_frames": 2125,
+        "frames": 708,
+        "duration_ms": 70777,
+        "clock_sha256": "5be8e0b9714868dc312234879d7a88be5d2f23ac6c266bf9bf1680c03ab70ccb",
+        "counts": {
+          "observed": 649,
+          "held": 29,
+          "unavailable": 30
+        },
+        "events": [],
+        "max_gap_ms": 1099
+      },
+      {
+        "clip": "rain_3.mp4",
+        "input_fps": 30.017705931262935,
+        "source_frames": 2903,
+        "frames": 967,
+        "duration_ms": 96710,
+        "clock_sha256": "417759ba3f7af8f4df99d13ecaad7bf4b96d38dc7865d7e93b752af9027a2d62",
+        "counts": {
+          "observed": 813,
+          "held": 45,
+          "unavailable": 109
+        },
+        "events": [],
+        "max_gap_ms": 3498
+      },
+      {
+        "clip": "rain_5.mp4",
+        "input_fps": 30.013899111144315,
+        "source_frames": 1174,
+        "frames": 391,
+        "duration_ms": 39115,
+        "clock_sha256": "4ce001a515f7fd9b44c4180d46ca95a3da0d83bd5848bd6ad50efd0d16ad8bbc",
+        "counts": {
+          "observed": 330,
+          "held": 20,
+          "unavailable": 41
+        },
+        "events": [],
+        "max_gap_ms": 2298
+      },
+      {
+        "clip": "sample.mp4",
+        "input_fps": 12.0,
+        "source_frames": 24,
+        "frames": 20,
+        "duration_ms": 2000,
+        "clock_sha256": "51467b0190963193ec1915dfa5be0d8cd52deeb427c8988b839bdd62206e42b0",
+        "counts": {
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        },
+        "events": [],
+        "max_gap_ms": 183
+      }
+    ]
+  },
+  "sensitivity": {
+    "0/1500": {
+      "public": {
+        "all": {
+          "tp": 8,
+          "fp": 4,
+          "fn": 14,
+          "frames": 8596,
+          "observed": 6307,
+          "held": 540,
+          "unavailable": 1749,
+          "precision": 0.6666666666666666,
+          "recall": 0.36363636363636365,
+          "f1": 0.47058823529411764,
+          "delay_ms": 683.5,
+          "common_delay_ms": 797.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 6,
+          "fp": 2,
+          "fn": 4,
+          "frames": 2114,
+          "observed": 1353,
+          "held": 143,
+          "unavailable": 618
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1512,
+          "held": 157,
+          "unavailable": 751
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2607,
+          "held": 157,
+          "unavailable": 375
+        },
+        "autobahn": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 1,
+          "frames": 903,
+          "observed": 817,
+          "held": 83,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v2": {
+        "all": {
+          "tp": 7,
+          "fp": 2,
+          "fn": 15,
+          "frames": 8596,
+          "observed": 6351,
+          "held": 593,
+          "unavailable": 1652,
+          "precision": 0.7777777777777778,
+          "recall": 0.3181818181818182,
+          "f1": 0.45161290322580644,
+          "delay_ms": 867.0,
+          "common_delay_ms": 881.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 4,
+          "fp": 2,
+          "fn": 6,
+          "frames": 2114,
+          "observed": 1426,
+          "held": 129,
+          "unavailable": 559
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1387,
+          "held": 165,
+          "unavailable": 868
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2759,
+          "held": 166,
+          "unavailable": 214
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 761,
+          "held": 133,
+          "unavailable": 9
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v3": {
+        "all": {
+          "tp": 6,
+          "fp": 4,
+          "fn": 16,
+          "frames": 8596,
+          "observed": 6460,
+          "held": 444,
+          "unavailable": 1692,
+          "precision": 0.6,
+          "recall": 0.2727272727272727,
+          "f1": 0.375,
+          "delay_ms": 874.0,
+          "common_delay_ms": 881.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 30213
+        },
+        "day": {
+          "tp": 3,
+          "fp": 4,
+          "fn": 7,
+          "frames": 2114,
+          "observed": 1439,
+          "held": 108,
+          "unavailable": 567
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1364,
+          "held": 129,
+          "unavailable": 927
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2834,
+          "held": 112,
+          "unavailable": 193
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 805,
+          "held": 95,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      }
+    },
+    "0/2000": {
+      "public": {
+        "all": {
+          "tp": 9,
+          "fp": 3,
+          "fn": 13,
+          "frames": 8596,
+          "observed": 6307,
+          "held": 540,
+          "unavailable": 1749,
+          "precision": 0.75,
+          "recall": 0.4090909090909091,
+          "f1": 0.5294117647058824,
+          "delay_ms": 781.0,
+          "common_delay_ms": 789.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 6,
+          "fp": 2,
+          "fn": 4,
+          "frames": 2114,
+          "observed": 1353,
+          "held": 143,
+          "unavailable": 618
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1512,
+          "held": 157,
+          "unavailable": 751
+        },
+        "rain": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "frames": 3139,
+          "observed": 2607,
+          "held": 157,
+          "unavailable": 375
+        },
+        "autobahn": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 1,
+          "frames": 903,
+          "observed": 817,
+          "held": 83,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v2": {
+        "all": {
+          "tp": 8,
+          "fp": 1,
+          "fn": 14,
+          "frames": 8596,
+          "observed": 6351,
+          "held": 593,
+          "unavailable": 1652,
+          "precision": 0.8888888888888888,
+          "recall": 0.36363636363636365,
+          "f1": 0.5161290322580645,
+          "delay_ms": 874.0,
+          "common_delay_ms": 989.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 5,
+          "fp": 1,
+          "fn": 5,
+          "frames": 2114,
+          "observed": 1426,
+          "held": 129,
+          "unavailable": 559
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1387,
+          "held": 165,
+          "unavailable": 868
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2759,
+          "held": 166,
+          "unavailable": 214
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 761,
+          "held": 133,
+          "unavailable": 9
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v3": {
+        "all": {
+          "tp": 7,
+          "fp": 3,
+          "fn": 15,
+          "frames": 8596,
+          "observed": 6460,
+          "held": 444,
+          "unavailable": 1692,
+          "precision": 0.7,
+          "recall": 0.3181818181818182,
+          "f1": 0.4375,
+          "delay_ms": 881.0,
+          "common_delay_ms": 889.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 30213
+        },
+        "day": {
+          "tp": 4,
+          "fp": 3,
+          "fn": 6,
+          "frames": 2114,
+          "observed": 1439,
+          "held": 108,
+          "unavailable": 567
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1364,
+          "held": 129,
+          "unavailable": 927
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2834,
+          "held": 112,
+          "unavailable": 193
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 805,
+          "held": 95,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      }
+    },
+    "0/2500": {
+      "public": {
+        "all": {
+          "tp": 9,
+          "fp": 3,
+          "fn": 13,
+          "frames": 8596,
+          "observed": 6307,
+          "held": 540,
+          "unavailable": 1749,
+          "precision": 0.75,
+          "recall": 0.4090909090909091,
+          "f1": 0.5294117647058824,
+          "delay_ms": 781.0,
+          "common_delay_ms": 789.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 6,
+          "fp": 2,
+          "fn": 4,
+          "frames": 2114,
+          "observed": 1353,
+          "held": 143,
+          "unavailable": 618
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1512,
+          "held": 157,
+          "unavailable": 751
+        },
+        "rain": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "frames": 3139,
+          "observed": 2607,
+          "held": 157,
+          "unavailable": 375
+        },
+        "autobahn": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 1,
+          "frames": 903,
+          "observed": 817,
+          "held": 83,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v2": {
+        "all": {
+          "tp": 8,
+          "fp": 1,
+          "fn": 14,
+          "frames": 8596,
+          "observed": 6351,
+          "held": 593,
+          "unavailable": 1652,
+          "precision": 0.8888888888888888,
+          "recall": 0.36363636363636365,
+          "f1": 0.5161290322580645,
+          "delay_ms": 874.0,
+          "common_delay_ms": 989.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 5,
+          "fp": 1,
+          "fn": 5,
+          "frames": 2114,
+          "observed": 1426,
+          "held": 129,
+          "unavailable": 559
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1387,
+          "held": 165,
+          "unavailable": 868
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2759,
+          "held": 166,
+          "unavailable": 214
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 761,
+          "held": 133,
+          "unavailable": 9
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v3": {
+        "all": {
+          "tp": 8,
+          "fp": 2,
+          "fn": 14,
+          "frames": 8596,
+          "observed": 6460,
+          "held": 444,
+          "unavailable": 1692,
+          "precision": 0.8,
+          "recall": 0.36363636363636365,
+          "f1": 0.5,
+          "delay_ms": 889.0,
+          "common_delay_ms": 889.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 30213
+        },
+        "day": {
+          "tp": 5,
+          "fp": 2,
+          "fn": 5,
+          "frames": 2114,
+          "observed": 1439,
+          "held": 108,
+          "unavailable": 567
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1364,
+          "held": 129,
+          "unavailable": 927
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2834,
+          "held": 112,
+          "unavailable": 193
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 805,
+          "held": 95,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      }
+    },
+    "200/1500": {
+      "public": {
+        "all": {
+          "tp": 8,
+          "fp": 4,
+          "fn": 14,
+          "frames": 8596,
+          "observed": 6307,
+          "held": 540,
+          "unavailable": 1749,
+          "precision": 0.6666666666666666,
+          "recall": 0.36363636363636365,
+          "f1": 0.47058823529411764,
+          "delay_ms": 683.5,
+          "common_delay_ms": 781.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 6,
+          "fp": 2,
+          "fn": 4,
+          "frames": 2114,
+          "observed": 1353,
+          "held": 143,
+          "unavailable": 618
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1512,
+          "held": 157,
+          "unavailable": 751
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2607,
+          "held": 157,
+          "unavailable": 375
+        },
+        "autobahn": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 1,
+          "frames": 903,
+          "observed": 817,
+          "held": 83,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v2": {
+        "all": {
+          "tp": 8,
+          "fp": 1,
+          "fn": 14,
+          "frames": 8596,
+          "observed": 6351,
+          "held": 593,
+          "unavailable": 1652,
+          "precision": 0.8888888888888888,
+          "recall": 0.36363636363636365,
+          "f1": 0.5161290322580645,
+          "delay_ms": 786.0,
+          "common_delay_ms": 867.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 5,
+          "fp": 1,
+          "fn": 5,
+          "frames": 2114,
+          "observed": 1426,
+          "held": 129,
+          "unavailable": 559
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1387,
+          "held": 165,
+          "unavailable": 868
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2759,
+          "held": 166,
+          "unavailable": 214
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 761,
+          "held": 133,
+          "unavailable": 9
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v3": {
+        "all": {
+          "tp": 8,
+          "fp": 2,
+          "fn": 14,
+          "frames": 8596,
+          "observed": 6460,
+          "held": 444,
+          "unavailable": 1692,
+          "precision": 0.8,
+          "recall": 0.36363636363636365,
+          "f1": 0.5,
+          "delay_ms": 576.5,
+          "common_delay_ms": 867.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 30213
+        },
+        "day": {
+          "tp": 5,
+          "fp": 2,
+          "fn": 5,
+          "frames": 2114,
+          "observed": 1439,
+          "held": 108,
+          "unavailable": 567
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1364,
+          "held": 129,
+          "unavailable": 927
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2834,
+          "held": 112,
+          "unavailable": 193
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 805,
+          "held": 95,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      }
+    },
+    "200/2000": {
+      "public": {
+        "all": {
+          "tp": 9,
+          "fp": 3,
+          "fn": 13,
+          "frames": 8596,
+          "observed": 6307,
+          "held": 540,
+          "unavailable": 1749,
+          "precision": 0.75,
+          "recall": 0.4090909090909091,
+          "f1": 0.5294117647058824,
+          "delay_ms": 781.0,
+          "common_delay_ms": 683.5,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 6,
+          "fp": 2,
+          "fn": 4,
+          "frames": 2114,
+          "observed": 1353,
+          "held": 143,
+          "unavailable": 618
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1512,
+          "held": 157,
+          "unavailable": 751
+        },
+        "rain": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "frames": 3139,
+          "observed": 2607,
+          "held": 157,
+          "unavailable": 375
+        },
+        "autobahn": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 1,
+          "frames": 903,
+          "observed": 817,
+          "held": 83,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v2": {
+        "all": {
+          "tp": 9,
+          "fp": 0,
+          "fn": 13,
+          "frames": 8596,
+          "observed": 6351,
+          "held": 593,
+          "unavailable": 1652,
+          "precision": 1.0,
+          "recall": 0.4090909090909091,
+          "f1": 0.5806451612903226,
+          "delay_ms": 867.0,
+          "common_delay_ms": 874.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 6,
+          "fp": 0,
+          "fn": 4,
+          "frames": 2114,
+          "observed": 1426,
+          "held": 129,
+          "unavailable": 559
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1387,
+          "held": 165,
+          "unavailable": 868
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2759,
+          "held": 166,
+          "unavailable": 214
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 761,
+          "held": 133,
+          "unavailable": 9
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v3": {
+        "all": {
+          "tp": 9,
+          "fp": 1,
+          "fn": 13,
+          "frames": 8596,
+          "observed": 6460,
+          "held": 444,
+          "unavailable": 1692,
+          "precision": 0.9,
+          "recall": 0.4090909090909091,
+          "f1": 0.5625,
+          "delay_ms": 867.0,
+          "common_delay_ms": 874.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 30213
+        },
+        "day": {
+          "tp": 6,
+          "fp": 1,
+          "fn": 4,
+          "frames": 2114,
+          "observed": 1439,
+          "held": 108,
+          "unavailable": 567
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1364,
+          "held": 129,
+          "unavailable": 927
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2834,
+          "held": 112,
+          "unavailable": 193
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 805,
+          "held": 95,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      }
+    },
+    "200/2500": {
+      "public": {
+        "all": {
+          "tp": 9,
+          "fp": 3,
+          "fn": 13,
+          "frames": 8596,
+          "observed": 6307,
+          "held": 540,
+          "unavailable": 1749,
+          "precision": 0.75,
+          "recall": 0.4090909090909091,
+          "f1": 0.5294117647058824,
+          "delay_ms": 781.0,
+          "common_delay_ms": 683.5,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 6,
+          "fp": 2,
+          "fn": 4,
+          "frames": 2114,
+          "observed": 1353,
+          "held": 143,
+          "unavailable": 618
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1512,
+          "held": 157,
+          "unavailable": 751
+        },
+        "rain": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "frames": 3139,
+          "observed": 2607,
+          "held": 157,
+          "unavailable": 375
+        },
+        "autobahn": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 1,
+          "frames": 903,
+          "observed": 817,
+          "held": 83,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v2": {
+        "all": {
+          "tp": 9,
+          "fp": 0,
+          "fn": 13,
+          "frames": 8596,
+          "observed": 6351,
+          "held": 593,
+          "unavailable": 1652,
+          "precision": 1.0,
+          "recall": 0.4090909090909091,
+          "f1": 0.5806451612903226,
+          "delay_ms": 867.0,
+          "common_delay_ms": 874.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 27515
+        },
+        "day": {
+          "tp": 6,
+          "fp": 0,
+          "fn": 4,
+          "frames": 2114,
+          "observed": 1426,
+          "held": 129,
+          "unavailable": 559
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1387,
+          "held": 165,
+          "unavailable": 868
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2759,
+          "held": 166,
+          "unavailable": 214
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 761,
+          "held": 133,
+          "unavailable": 9
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      },
+      "v3": {
+        "all": {
+          "tp": 9,
+          "fp": 1,
+          "fn": 13,
+          "frames": 8596,
+          "observed": 6460,
+          "held": 444,
+          "unavailable": 1692,
+          "precision": 0.9,
+          "recall": 0.4090909090909091,
+          "f1": 0.5625,
+          "delay_ms": 867.0,
+          "common_delay_ms": 874.0,
+          "nochange_minutes": 7.9688,
+          "fp_nochange": 0,
+          "fp_per_nochange_min": 0.0,
+          "max_gap_ms": 30213
+        },
+        "day": {
+          "tp": 6,
+          "fp": 1,
+          "fn": 4,
+          "frames": 2114,
+          "observed": 1439,
+          "held": 108,
+          "unavailable": 567
+        },
+        "night": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 7,
+          "frames": 2420,
+          "observed": 1364,
+          "held": 129,
+          "unavailable": 927
+        },
+        "rain": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "frames": 3139,
+          "observed": 2834,
+          "held": 112,
+          "unavailable": 193
+        },
+        "autobahn": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "frames": 903,
+          "observed": 805,
+          "held": 95,
+          "unavailable": 3
+        },
+        "other": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "frames": 20,
+          "observed": 18,
+          "held": 0,
+          "unavailable": 2
+        }
+      }
+    }
+  }
+}

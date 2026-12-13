@@ -1,0 +1,101 @@
+{
+  "audit": {
+    "unique_images": 641,
+    "overlap": 1,
+    "matching_training_hashes": 0
+  },
+  "onnx_sha256": {
+    "public": "e5844bed657ee2cdbec8554a344921dd992037863a6a67ef5e4933756f030a26",
+    "V2": "71c6c01099924943f353877af90777935299f9e8981f97da3f0cda8275d72b6f",
+    "V3": "bfa06a2d8fa1cb1ebdf8e7b2dd17ca765699b26882048b9fdf9f7b29f9a4e2f9"
+  },
+  "config_sha256": "b33b7428f2f077e772ead5804279f18302ef3fc2110341375e0a9886707b13d4",
+  "scores": {
+    "public": {
+      "all": {
+        "n": 242,
+        "valid": 208,
+        "mean_iou": 0.7637065422136422,
+        "missing": 31,
+        "max_abs_iou_delta_vs_archive": 0.0
+      },
+      "day": {
+        "n": 120,
+        "valid": 104,
+        "mean_iou": 0.8063670433122169,
+        "missing": 12,
+        "max_abs_iou_delta_vs_archive": 0.0
+      },
+      "night": {
+        "n": 82,
+        "valid": 64,
+        "mean_iou": 0.6463913683511611,
+        "missing": 16,
+        "max_abs_iou_delta_vs_archive": 0.0
+      },
+      "rain": {
+        "n": 40,
+        "valid": 40,
+        "mean_iou": 0.8404935175373176,
+        "missing": 3,
+        "max_abs_iou_delta_vs_archive": 0.0
+      }
+    },
+    "V2": {
+      "all": {
+        "n": 242,
+        "valid": 208,
+        "mean_iou": 0.8288398167148263,
+        "missing": 23,
+        "max_abs_iou_delta_vs_archive": 0.0
+      },
+      "day": {
+        "n": 120,
+        "valid": 104,
+        "mean_iou": 0.8718275622875838,
+        "missing": 8,
+        "max_abs_iou_delta_vs_archive": 0.0
+      },
+      "night": {
+        "n": 82,
+        "valid": 64,
+        "mean_iou": 0.7184110468885957,
+        "missing": 13,
+        "max_abs_iou_delta_vs_archive": 0.0
+      },
+      "rain": {
+        "n": 40,
+        "valid": 40,
+        "mean_iou": 0.8937577099476257,
+        "missing": 2,
+        "max_abs_iou_delta_vs_archive": 0.0
+      }
+    },
+    "V3": {
+      "all": {
+        "n": 242,
+        "valid": 208,
+        "mean_iou": 0.8456950087062525,
+        "missing": 19
+      },
+      "day": {
+        "n": 120,
+        "valid": 104,
+        "mean_iou": 0.8751248895772465,
+        "missing": 7
+      },
+      "night": {
+        "n": 82,
+        "valid": 64,
+        "mean_iou": 0.7224631097486683,
+        "missing": 12
+      },
+      "rain": {
+        "n": 40,
+        "valid": 40,
+        "mean_iou": 0.9663483567738024,
+        "missing": 0
+      }
+    }
+  }
+}

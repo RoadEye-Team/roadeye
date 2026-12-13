@@ -17,7 +17,7 @@ KITTI 주행 영상에서 같은 앞차를 8.5초 동안 추적했습니다. 첫
 ## 영상 처리 과정
 
 - **탐지와 추적** 주간과 야간에 맞춰 YOLO 모델의 탐지 결과를 조합합니다. 연속된 프레임에서 같은 물체에 같은 ID를 부여해 위치와 크기 변화를 기록합니다.
-- **주행 경로** 기본값은 화면 하단의 고정 사다리꼴입니다. `--path lane`을 켜면 UFLDv2로 차선을 찾고 차로를 바꿀 때 경로도 함께 옮깁니다. 차로를 추정할 수 없는 구간에는 고정 경로를 노란 선으로 표시합니다.
+- **주행 경로** 기본값은 화면 하단의 고정 사다리꼴입니다. `--path lane`을 켜면 UFLDv2 기반의 V3 모델로 차선을 검출해 자차로를 찾습니다. 영상에서는 경계를 추적해 변경 방향과 확정 시각을 기록하고 주행 경로를 옮깁니다. 차로를 추정할 수 없는 구간에는 고정 경로를 노란 선으로 표시합니다.
 - **충돌 예상 시간(TTC)** 경로 안에 있는 물체가 지금처럼 다가온다고 가정했을 때 충돌까지 남은 시간입니다. 영상 기반 추정 모드에서는 물체의 특징점 사이가 벌어지거나 탐지 박스가 커지는 속도로 TTC를 구합니다. 이때 화면에는 추정값만 표시하고 위험 등급은 매기지 않습니다.
 
 [거리 추정 기능](docs/usage.md#거리-추정과-ttc-산출-조건)을 켜면 카메라 초점거리, 물체 종류별 대표 높이, 화면 속 박스 높이로 거리를 구합니다. 거리가 줄어들 때는 **거리 ÷ 상대접근속도**로 TTC를 계산합니다. 이 값이 1.3초 미만이면 빨간색, 1.3초 이상 2초 미만이면 주황색으로 표시합니다.
@@ -27,7 +27,8 @@ KITTI 주행 영상에서 같은 앞차를 8.5초 동안 추적했습니다. 첫
 | 평가 항목 | 평가 자료 | 결과 |
 | --- | --- | --- |
 | [객체 탐지](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/field-report/README.md) | AI Hub 597 주간 360장, 야간 160장 | F1 점수는 사전 학습 모델 YOLO11n이 60.63%, RoadEye 주야간 통합 모델이 71.44%였습니다. |
-| 차로 변경 | 차로 변경 구간을 수작업으로 표시한 영상 21편 | 차로 변경 22건 중 9건을 감지했습니다. 오탐은 3건이었습니다. |
+| [자차로 경계](docs/lane/field-report/README.md#61-정지영상의-자차로-경계) | AI Hub 71258 검증 표본 중 좌우 주석이 충분한 208장 | 평균 자차로 IoU는 공개 UFLDv2 76.37%, V2 82.88%, V3 84.57%였습니다. |
+| [차로 변경](docs/lane/field-report/README.md#62-개발-영상-21편과-차로-변경-이벤트) | 개발 영상 21편, 10fps. 변경 12편, 무변경 9편 | V3가 수동 변경 22건 중 8건을 감지했습니다. 미매칭 확정은 2건이었고 F1은 50.00%였습니다. |
 | [거리 추정](docs/ttc/role1-kitti-distance-validation.md) | KITTI 주행 영상 4개 구간, 1,917프레임 | 기준 객체 11,014건 중 거리를 구한 6,003건의 평균 절대 오차는 3.84m였습니다. |
 | [앞차 추적과 접근속도](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/field-report/tracking.md) | KITTI 0011 앞차 접근 구간 | 86프레임 동안 같은 ID를 유지했고, 접근속도를 구한 81프레임의 평균 절대 오차는 0.332m/s였습니다. |
 
@@ -63,7 +64,7 @@ python -m roadeye.app \
 
 ### 차선 인식과 카메라 입력
 
-- **차선 인식** `python -m pip install -e '.[lane]'`을 실행하고 [차로 모델](src/roadeye/lane/README.md)을 별도로 준비한 뒤 분석 명령에 `--path lane`을 붙입니다.
+- **차선 인식** `python -m pip install -e '.[lane]'`을 실행하고 [차로 모듈 사용법](src/roadeye/lane/README.md)에 따라 V3 가중치를 준비한 뒤 분석 명령에 `--path lane`을 붙입니다.
 - **macOS 카메라** `python -m roadeye.app --camera`로 실행합니다. 기본 모델은 배포 ZIP에 포함된 F1입니다. 결과는 화면에만 표시하며 `q` 또는 `Esc`로 종료합니다.
 
 [실행 설정 페이지](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/app-configurator.html)를 내려받아 브라우저에서 열면 모델과 옵션에 맞는 명령을 만들 수 있습니다. [상세 사용법](docs/usage.md)에는 Core ML 설정, 거리 입력, 출력 필드와 추적 API 예제를 정리했습니다.
@@ -94,7 +95,7 @@ python -m unittest discover -s tests -v
 | --- | --- |
 | 김성원 | [데이터셋 구축](scripts/dataset/README.md), [단안 카메라 거리 추정](src/roadeye/distance) |
 | 신준하 | [객체 탐지](src/roadeye/detection), [객체 추적과 상대접근속도 추정](src/roadeye/tracking) |
-| 박시후 | [차선 인식과 주행 경로 추정](src/roadeye/lane), 차로 변경 판정, 카메라 입력 |
+| 박시후 | [차선 라벨 검수·모델 학습, 자차로 추정과 변경 감지](docs/lane/README.md), 카메라 입력 |
 | 고근형 | [통합 앱](src/roadeye/app), 경로 안팎 판정, TTC 계산과 위험 표시, 문제 장면 수집 |
 
 [데이터 출처](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/datasets.md) · [실험 기록](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/docs/object-detection/handoffs/logs/night-evaluation/README.md) · [협업 규칙](CONTRIBUTING.md) · [코딩 컨벤션](docs/coding-convention.md)

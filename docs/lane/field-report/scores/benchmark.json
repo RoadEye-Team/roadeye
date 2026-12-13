@@ -1,0 +1,144 @@
+{
+  "video": "test-videos/day_1.mp4",
+  "compiled_model": "lane-local-v3-fp16.mlmodelc",
+  "requested_frames": 0,
+  "warmup_runs_per_backend": 12,
+  "onnxruntime_version": "1.32.0",
+  "opencv_version": "5.1.0",
+  "backends": {
+    "compiled": {
+      "video_decode": {
+        "mean_ms": 0.363076082375138,
+        "p95_ms": 0.5385247022786639
+      },
+      "preprocess": {
+        "mean_ms": 4.250500321862623,
+        "p95_ms": 4.8210829991148785
+      },
+      "inference": {
+        "mean_ms": 8.481881135879421,
+        "p95_ms": 9.685445800278101
+      },
+      "lane_decode": {
+        "mean_ms": 0.22665173131570077,
+        "p95_ms": 0.23816280518076383
+      },
+      "pipeline": {
+        "mean_ms": 13.322109271432884,
+        "p95_ms": 14.576558401313376
+      },
+      "providers": [
+        "Core ML (ALL)"
+      ],
+      "frames": 1883,
+      "total_seconds": 25.086612874998536,
+      "pipeline_fps": 75.05995366463397,
+      "inference_fps": 117.89837466241711,
+      "load_seconds": 3.2402495839996845,
+      "first_inference_and_lane_decode_ms": 15.488124998228159,
+      "lane_count_histogram": {
+        "0": 289,
+        "1": 104,
+        "2": 164,
+        "3": 518,
+        "4": 808
+      }
+    },
+    "ort-coreml": {
+      "video_decode": {
+        "mean_ms": 0.30954217838425885,
+        "p95_ms": 0.38638779951725155
+      },
+      "preprocess": {
+        "mean_ms": 4.631609285264031,
+        "p95_ms": 5.522679401474306
+      },
+      "inference": {
+        "mean_ms": 16.910660839672218,
+        "p95_ms": 18.60487079757149
+      },
+      "lane_decode": {
+        "mean_ms": 0.23075240297009056,
+        "p95_ms": 0.3136872044706251
+      },
+      "pipeline": {
+        "mean_ms": 22.082564706290597,
+        "p95_ms": 24.625579103303604
+      },
+      "providers": [
+        "CoreMLExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "frames": 1883,
+      "total_seconds": 41.582873832994665,
+      "pipeline_fps": 45.283065513040626,
+      "inference_fps": 59.134294601545754,
+      "load_seconds": 1.5392643329978455,
+      "first_inference_and_lane_decode_ms": 81.98066700424533,
+      "lane_count_histogram": {
+        "0": 289,
+        "1": 103,
+        "2": 165,
+        "3": 518,
+        "4": 808
+      }
+    },
+    "ort-cpu": {
+      "video_decode": {
+        "mean_ms": 0.34851349968486306,
+        "p95_ms": 0.43437079802970385
+      },
+      "preprocess": {
+        "mean_ms": 5.389093118970146,
+        "p95_ms": 6.556575596914626
+      },
+      "inference": {
+        "mean_ms": 58.693784895883844,
+        "p95_ms": 65.38807980396086
+      },
+      "lane_decode": {
+        "mean_ms": 0.25947102550180395,
+        "p95_ms": 0.32621700011077326
+      },
+      "pipeline": {
+        "mean_ms": 64.69086254004065,
+        "p95_ms": 72.55922469703364
+      },
+      "providers": [
+        "CPUExecutionProvider"
+      ],
+      "frames": 1883,
+      "total_seconds": 121.81453650000185,
+      "pipeline_fps": 15.457925253444374,
+      "inference_fps": 17.037579051579094,
+      "load_seconds": 0.3173514170048293,
+      "first_inference_and_lane_decode_ms": 205.39049999933923,
+      "lane_count_histogram": {
+        "0": 289,
+        "1": 103,
+        "2": 165,
+        "3": 518,
+        "4": 808
+      }
+    }
+  },
+  "comparison_to_ort_cpu": {
+    "compiled": {
+      "matching_lane_count_frames": 1882,
+      "matching_lane_and_point_count_frames": 1860,
+      "compared_points": 197915,
+      "point_distance_mean_px": 0.17858638989494915,
+      "point_distance_p95_px": 0.016308753358339343,
+      "point_distance_max_px": 683.5017055529313
+    },
+    "ort-coreml": {
+      "matching_lane_count_frames": 1883,
+      "matching_lane_and_point_count_frames": 1883,
+      "compared_points": 200880,
+      "point_distance_mean_px": 3.729240463132292e-05,
+      "point_distance_p95_px": 9.928024719556547e-05,
+      "point_distance_max_px": 0.0002811078377362719
+    }
+  },
+  "errors": {}
+}
