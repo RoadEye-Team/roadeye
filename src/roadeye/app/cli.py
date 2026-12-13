@@ -124,12 +124,12 @@ def parse_args(argv=None) -> argparse.Namespace:
         "--lane-config",
         type=Path,
         default=Path("configs/lane.toml"),
-        help="--path lane에서 쓸 경로 모듈 설정 (ONNX 위치 포함)",
+        help="--path lane에서 쓸 경로 모듈 설정 (모델 위치 포함)",
     )
     parser.add_argument(
         "--lane-device",
         choices=LANE_DEVICES,
-        help="경로 모듈 설정의 추론 장치를 바꿀 때 지정",
+        help="auto: 컴파일된 모델 우선, cpu/coreml: ONNX Runtime 실행 장치",
     )
     parser.add_argument(
         "--tracker",
@@ -335,10 +335,12 @@ def _path_record(path: PathProvider, args: argparse.Namespace) -> dict | None:
     if not isinstance(path, FallbackPath) or not isinstance(path.primary, LanePath):
         return None
     lane = path.primary
+    coreml_weights = getattr(lane.config, "coreml_weights", None)
     return {
         "lane_config": str(args.lane_config),
         "weights": lane.weights.name,
         "weights_sha256": _sha256(lane.weights),
+        "coreml_weights": str(coreml_weights) if coreml_weights is not None else None,
         "device": lane.config.device,
         "margin_ratio": lane.config.margin_ratio,
         "fallback": "app.toml path_stub polygon_ratio when lane status is unavailable",

@@ -163,11 +163,16 @@
                 <input id="laneConfig" type="text" placeholder="기본값: configs/lane.toml">
               </div>
               <div id="laneDeviceField">
-                <label for="laneDevice">--lane-device <small>macOS 하드웨어 가속을 위한 기본 설정입니다. --path lane일 때 적용됩니다.</small></label>
-                <input id="laneDevice" class="locked" type="text" value="coreml" readonly aria-readonly="true">
+                <label for="laneDevice">--lane-device <small>--path lane일 때 적용됩니다.</small></label>
+                <select id="laneDevice">
+                  <option value="" selected>설정 파일 값 (기본 auto)</option>
+                  <option value="auto">auto · 컴파일된 Core ML 우선</option>
+                  <option value="cpu">cpu · ONNX Runtime CPU</option>
+                  <option value="coreml">coreml · ONNX Runtime Core ML</option>
+                </select>
               </div>
             </div>
-            <div id="accelNote" class="note">객체 탐지와 차로 감지는 macOS에서 사용할 수 있는 하드웨어 가속 경로로 고정되어 있습니다. 카메라/파일 입력과 무관하게 동일합니다.</div>
+            <div id="accelNote" class="note"></div>
           </div>
 
           <div class="section">
@@ -255,7 +260,7 @@
               <tr><td><code>--app-config</code></td><td>앱 TOML 경로</td><td>기본 configs/app.toml</td></tr>
               <tr><td><code>--path</code></td><td>static / lane / none</td><td>기본 static</td></tr>
               <tr><td><code>--lane-config</code></td><td>차로 TOML 경로</td><td><code>--path lane</code>일 때 사용, 기본 configs/lane.toml</td></tr>
-              <tr><td><code>--lane-device</code></td><td>auto / cpu / coreml</td><td>이 화면에서는 coreml로 고정, lane에서만 적용</td></tr>
+              <tr><td><code>--lane-device</code></td><td>auto / cpu / coreml</td><td>생략하면 차로 설정 파일의 장치를 사용합니다.</td></tr>
               <tr><td><code>--tracker</code></td><td>role2 / bytetrack</td><td>기본 role2</td></tr>
               <tr><td><code>--distance</code></td><td>none / role1 / replay</td><td>기본 none</td></tr>
               <tr><td><code>--distance-config</code></td><td>거리 보정 TOML 경로</td><td><code>role1</code>일 때 필요</td></tr>
@@ -301,6 +306,7 @@
       if (camera) $('show').checked = false;
       const isLane = val('path') === 'lane';
       $('laneConfigField').classList.toggle('hidden', !isLane);
+      $('laneDeviceField').classList.toggle('hidden', !isLane);
       const distance = val('distance');
       $('distanceConfigField').classList.toggle('hidden', distance !== 'role1');
       const replay = distance === 'replay';
@@ -323,13 +329,19 @@
         ? '2차 + 1280 야간 보조 · Core ML'
         : '2차 · Core ML';
       $('objectSummary').textContent = objectText;
-      const lane = val('path') === 'lane' ? (val('laneDevice') || 'auto') : '사용 안 함';
+      const isLane = val('path') === 'lane';
+      const lane = isLane ? (val('laneDevice') || '설정 파일 값') : '사용 안 함';
       $('laneSummary').textContent = lane;
       const distance = val('distance');
       $('ttcSummary').textContent = val('tracker') === 'role2' ? distance : 'bytetrack · TTC 없음';
-      $('accelNote').textContent = val('path') === 'lane'
-        ? '객체 탐지는 Core ML 프로필과 MPS, 차로 감지는 CoreMLExecutionProvider로 고정됩니다. Core ML을 초기화할 수 없으면 CPU로 내리지 않고 실행 오류가 납니다.'
-        : '객체 탐지는 Core ML 프로필과 MPS로 고정됩니다. 차로 감지는 --path lane을 선택했을 때만 CoreMLExecutionProvider로 실행됩니다.';
+      const laneNote = {
+        cpu: '차로 인식은 ONNX Runtime CPU에서 실행합니다.',
+        coreml: '차로 인식은 ONNX Runtime Core ML에서 실행합니다.',
+        auto: '차로 인식은 컴파일된 Core ML, ONNX Runtime Core ML, ONNX Runtime CPU 순으로 시도합니다.',
+        '설정 파일 값': '차로 인식은 설정 파일의 장치를 사용합니다. 기본값 auto는 컴파일 모델을 먼저 시도합니다.',
+      };
+      $('accelNote').textContent = '객체 탐지는 Core ML 프로필과 MPS를 사용합니다.'
+        + (isLane ? ' ' + laneNote[lane] : '');
     }
 
     function validate() {
