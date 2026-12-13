@@ -25,6 +25,7 @@ class VerifiedNightDetector:
 
         assets = config.resolve().parent.parent / "weights/coreml"
         self._lock = Lock()
+        self._closed = False
         self._previous = None
         with ExitStack() as stack:
             self._verifier = stack.enter_context(
@@ -41,9 +42,12 @@ class VerifiedNightDetector:
 
     def close(self) -> None:
         with self._lock:
-            # ExitStack drops interrupted callbacks, so close the fast detector directly.
-            self._fast.close()
-            self._resources.close()
+            # Block inference but allow a retry if fast shutdown is interrupted.
+            self._closed = True
+            try:
+                self._fast.close()
+            finally:
+                self._resources.close()
 
     def detect(
         self, frame: NDArray[np.uint8], *, conf: float | None = None
@@ -65,6 +69,8 @@ class VerifiedNightDetector:
     ) -> tuple[list[dict], dict]:
         """Verify before path judgement. Only consecutive night frames share evidence."""
         with self._lock:
+            if self._closed:
+                raise RuntimeError("Detector has been closed")
             # Consume continuity before inference. A failed frame breaks the streak.
             previous, self._previous = self._previous, None
             key = (video_id, frame.shape[:2])

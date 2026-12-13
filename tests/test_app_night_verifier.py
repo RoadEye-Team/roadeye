@@ -16,7 +16,7 @@ from roadeye.app.path_stub import StaticPath
 from roadeye.app.pipeline import FrameProcessor
 from roadeye.app.risk_stub import NoRisk
 from roadeye.app.role2 import NoDistance, Role2Tracking
-from roadeye.detection.candidate import load_detector
+from roadeye.detection.candidate import load_detector, open_detector
 from roadeye.detection.night_verifier import NightVerifier
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -170,6 +170,22 @@ class VerifiedAppTests(unittest.TestCase):
             fast_recall=True,
         )
         self.fast.close.assert_called_once_with()
+
+    def test_cli_releases_verifier_on_first_interrupted_fast_close(self):
+        resource = MagicMock()
+        self.open_verifier.return_value = resource
+        self.fast.close.side_effect = [KeyboardInterrupt, None]
+        with self.assertRaises(KeyboardInterrupt), open_detector(PROFILE) as detector:
+            pass
+
+        resource.__exit__.assert_called_once()
+        with self.assertRaisesRegex(RuntimeError, "closed"):
+            detector.detect(self.frame)
+        self.predict.assert_not_called()
+
+        detector.close()
+        self.assertEqual(self.fast.close.call_count, 2)
+        resource.__exit__.assert_called_once()
 
     def test_verifier_load_failure_never_falls_back_to_fast(self):
         self.open_verifier.side_effect = ValueError("checksum mismatch")
