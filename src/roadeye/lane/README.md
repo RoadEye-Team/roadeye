@@ -1,6 +1,6 @@
 # 차로 인식 MP4 미리보기
 
-저장소 루트에서 `python -m pip install -e '.[lane]'`을 실행합니다. 기본 설정은 `weights/roadeye-lane.onnx`와 `weights/coreml/compiled_models/roadeye-lane.mlmodelc`를 사용합니다. 모델 파일은 팀 가중치에서 준비하고, `--video`로 영상 경로를 지정합니다. 다른 모델을 쓰려면 `--weights`로 ONNX 파일을 지정하거나 `--config`로 별도 설정을 선택합니다.
+저장소 루트에서 `python -m pip install -e '.[lane]'`을 실행합니다. 기본 설정은 `weights/roadeye-lane.onnx`와 `weights/coreml/compiled_models/roadeye-lane.mlmodelc`를 사용합니다. 모델 파일은 [차로 가중치 폴더](https://drive.google.com/drive/folders/1JNrZzfBZSZEbnv2VXaQF78eJQCEq0tsJ?usp=drive_link)에서 준비하고, `--video`로 영상 경로를 지정합니다. 다른 모델을 쓰려면 `--weights`로 ONNX 파일을 지정하거나 `--config`로 별도 설정을 선택합니다.
 
 ```bash
 python -m roadeye.lane.example --video test-videos/autobahn_lane_both.mp4 \
