@@ -1,6 +1,6 @@
 # CSV에서 표의 수치 다시 계산하기
 
-[개발 기록](../README.md)
+[개발 기록](../README.md) · [데이터셋별 장수·해상도와 라벨](../datasets.md)
 
 저장소 루트에서 Python 3.11 이상으로 아래 명령을 실행한다. 저장된 CSV만으로 학습 이미지 수와 정오탐 집계를 다시 계산하고, 앞차가 17번 프레임에서 경로에 들어왔는지 확인할 수 있다. 속도 비교에 사용한 두 실행의 입력 박스 수도 프레임별로 대조한다.
 
@@ -20,6 +20,37 @@ def totals(rows, keys):
     return tuple(sum(int(row[k]) for row in rows) for k in keys.split())
 
 sources = read("training/sources.csv")
+sizes = read("training/dataset-sizes.csv")
+columns = "images vehicle pedestrian motorcycle bicycle"
+for row in sources:
+    group = [r for r in sizes if (r["stage"], r["source"]) == (row["stage"], row["source"])]
+    assert totals(group, columns) == totals([row], columns)
+
+def stages(*names):
+    return [r for r in sizes if r["stage"] in names]
+
+# 재사용한 사진을 빼고 새로 추가된 묶음만 합친다.
+unique = stages("v15_full", "recovered597", "front_train")
+assert totals(unique, columns) == (38211, 131826, 32489, 3841, 8482)
+assert sum(totals(unique, "image_bytes label_bytes")) == 21150272833
+assert totals(stages("v11_train","add12","add13","add14"), "images") == (6023,)
+for group, expected in [(("v11_val_night","internal_night"), (409,674)),
+                        (("v11_test_night","front_dark"), (502,801))]:
+    images, *boxes = totals(stages(*group), "images pedestrian motorcycle bicycle")
+    assert (images, sum(boxes)) == expected
+
+for run in read("training/expansion.csv"):
+    group = stages(run["stage"])
+    if run["stage"] == "v11_val":
+        night = stages("v11_val_night")
+        expected = totals(night, columns)
+        if run["light"] == "day":
+            expected = tuple(a-b for a,b in zip(totals(group, columns), expected))
+    else:
+        expected = totals(group, columns)
+    assert totals([run], "images gt_vehicle gt_pedestrian gt_motorcycle gt_bicycle") == expected
+print("확대 학습", totals(unique, columns), "야간 검증기 학습 409장 / 평가 502장")
+
 epochs = read("training/epochs.csv")
 for run in read("training/settings.csv"):
     name = run["stage"]

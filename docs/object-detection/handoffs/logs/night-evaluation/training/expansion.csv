@@ -1,0 +1,6 @@
+stage,light,images,gt_vehicle,gt_pedestrian,gt_motorcycle,gt_bicycle,A_tp,v15_tp,A_motorcycle_tp,v15_motorcycle_tp,A_fp,v15_fp
+v11_val,day,360,1087,267,120,89,1134,1194,65,68,536,481
+v11_val,night,160,285,43,40,80,205,224,20,7,214,255
+day_general,day,100,535,121,9,14,203,241,0,0,129,140
+night_general,night,100,515,55,9,0,172,300,1,2,45,122
+night_moto,night,86,361,149,95,9,138,231,10,20,85,125
