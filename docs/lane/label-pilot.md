@@ -1,5 +1,7 @@
 # 차선 라벨 검수 파일럿
 
+초기 공개 가중치를 기준으로 주석의 의미를 비교한 기록이다. 현재 V3의 라벨 변환과 실험 결과는 [학습 이력](field-report/training.md)에 있다.
+
 ## 8장 검수 결과
 
 공개 CULane 가중치를 기준 모델로 둔다. 전체 추가학습을 다시 돌리기 전에 내 차로 좌우 경계와 바깥 경계의 표기 의미를 확인한다. 짧게 보이는 경계와 한 경계에 속한 두 줄을 구분하는 것이 먼저다.
@@ -30,7 +32,7 @@
 
 ## 재생성
 
-`roadeye/`와 압축을 푼 `train-assets/`가 나란히 있는 프로젝트 최상위에서 아래 명령을 실행한다. 이 명령은 `train-assets/`에서 검수에 필요한 파일을 읽어 비교 이미지와 검수 결과를 `lane-label-pilot/`에 저장한다. [검수 노트북](../../notebooks/lane/audit/audit-labels-colab.ipynb)에서도 원본 주석과 변환 결과를 나란히 볼 수 있다.
+`roadeye/`와 압축을 푼 `train-assets/`가 나란히 있는 프로젝트 최상위에서 아래 명령을 실행한다. 원본 묶음이 저장소 안 `datasets/`에 있으면 `--source datasets`를 사용한다. 이 명령은 지정한 원본 폴더에서 검수에 필요한 파일을 읽어 비교 이미지와 검수 결과를 `lane-label-pilot/`에 저장한다. [검수 노트북](../../notebooks/lane/audit/audit-labels-colab.ipynb)에서도 원본 주석과 변환 결과를 나란히 볼 수 있다.
 
 ```bash
 cd roadeye

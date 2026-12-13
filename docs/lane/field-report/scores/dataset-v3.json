@@ -1,0 +1,43 @@
+{
+  "training": {
+    "matched_candidates": 79595,
+    "eligible": 76084,
+    "selected": 76084,
+    "excluded": {
+      "no_ego_row_anchor": 3294,
+      "crossing_slots": 7,
+      "conflicting_duplicate": 210
+    },
+    "source_manifest_exclusions": {
+      "missing_2d_label": 3
+    },
+    "conditions": {
+      "light/clear": 42744,
+      "light/foggy": 43,
+      "light/rainy": 7157,
+      "night/clear": 16823,
+      "night/foggy": 5170,
+      "night/rainy": 4147
+    }
+  },
+  "validation": {
+    "matched_candidates": 18790,
+    "eligible": 18346,
+    "selected": 9395,
+    "excluded": {
+      "crossing_slots": 5,
+      "no_ego_row_anchor": 409,
+      "camera_or_dimensions": 30
+    },
+    "source_manifest_exclusions": {
+      "missing_image": 29,
+      "missing_2d_label": 62,
+      "image_ex_without_matching_2d_label": 29
+    },
+    "conditions": {
+      "light/clear": 9273,
+      "light/rainy": 40,
+      "night/clear": 82
+    }
+  }
+}

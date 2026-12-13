@@ -1,0 +1,159 @@
+{
+  "day_5": [
+    {
+      "frame": 78,
+      "timestamp_ms": 2598.2333333333336,
+      "v2": {
+        "status": "ok",
+        "observation": "observed",
+        "reason": null,
+        "change_state": "approaching",
+        "event": null,
+        "path_width_at_85pct_px": 1177
+      },
+      "v3": {
+        "status": "ok",
+        "observation": "observed",
+        "reason": null,
+        "change_state": "approaching",
+        "event": null,
+        "path_width_at_85pct_px": 1175
+      }
+    },
+    {
+      "frame": 105,
+      "timestamp_ms": 3497.633333333333,
+      "v2": {
+        "status": "ok",
+        "observation": "held",
+        "reason": null,
+        "change_state": "unknown",
+        "event": null,
+        "path_width_at_85pct_px": 1184
+      },
+      "v3": {
+        "status": "ok",
+        "observation": "held",
+        "reason": null,
+        "change_state": "unknown",
+        "event": null,
+        "path_width_at_85pct_px": 1176
+      }
+    },
+    {
+      "frame": 131,
+      "timestamp_ms": 4363.711111111112,
+      "v2": {
+        "status": "ok",
+        "observation": "observed",
+        "reason": null,
+        "change_state": "keep",
+        "event": null,
+        "path_width_at_85pct_px": 1182
+      },
+      "v3": {
+        "status": "ok",
+        "observation": "observed",
+        "reason": null,
+        "change_state": "keep",
+        "event": {
+          "direction": "right",
+          "transition_ms": 3664,
+          "confirmed_ms": 4364
+        },
+        "path_width_at_85pct_px": 1228
+      }
+    }
+  ],
+  "day_5_v3_app": {
+    "boxes": 1563,
+    "recomputed_matches": 1563,
+    "fallback_boxes": 36,
+    "out_to_in": 120,
+    "in_to_out": 122
+  },
+  "night_6": [
+    {
+      "frame": 995,
+      "timestamp_ms": 33250.34444444445,
+      "v2": {
+        "status": "unavailable",
+        "observation": "unavailable",
+        "reason": "no_valid_boundary_pair",
+        "change_state": "unknown",
+        "event": null,
+        "path_width_at_85pct_px": null
+      },
+      "v3": {
+        "status": "ok",
+        "observation": "held",
+        "reason": null,
+        "change_state": "unknown",
+        "event": null,
+        "path_width_at_85pct_px": 1160
+      }
+    },
+    {
+      "frame": 1188,
+      "timestamp_ms": 39703.53333333333,
+      "v2": {
+        "status": "unavailable",
+        "observation": "unavailable",
+        "reason": "no_valid_boundary_pair",
+        "change_state": "keep",
+        "event": null,
+        "path_width_at_85pct_px": null
+      },
+      "v3": {
+        "status": "ok",
+        "observation": "held",
+        "reason": null,
+        "change_state": "keep",
+        "event": null,
+        "path_width_at_85pct_px": 1609
+      }
+    }
+  ],
+  "rain_5": [
+    {
+      "frame": 210,
+      "timestamp_ms": 6995.266666666666,
+      "v2": {
+        "status": "ok",
+        "observation": "observed",
+        "reason": null,
+        "change_state": "keep",
+        "event": null,
+        "path_width_at_85pct_px": 1920
+      },
+      "v3": {
+        "status": "ok",
+        "observation": "observed",
+        "reason": null,
+        "change_state": "keep",
+        "event": null,
+        "path_width_at_85pct_px": 1549
+      }
+    },
+    {
+      "frame": 293,
+      "timestamp_ms": 9760.055555555557,
+      "v2": {
+        "status": "unavailable",
+        "observation": "unavailable",
+        "reason": "no_lane_detected",
+        "change_state": "unknown",
+        "event": null,
+        "path_width_at_85pct_px": null
+      },
+      "v3": {
+        "status": "unavailable",
+        "observation": "unavailable",
+        "reason": "no_lane_detected",
+        "change_state": "unknown",
+        "event": null,
+        "path_width_at_85pct_px": null
+      }
+    }
+  ]
+}
