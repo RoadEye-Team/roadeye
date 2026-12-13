@@ -38,7 +38,7 @@ Apple Silicon에서 **2차 통합 모델과 야간 보조 모델을 모두 Core 
 
 ## 차로 인식 MP4 미리보기
 
-주행 영상에 현재 차로의 경계와 차로 변경 중의 경로를 표시할 수 있습니다. [설치·실행·통합 안내](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/src/roadeye/lane/README.md)
+차로 미리보기와 아래 `--path lane` 예제에는 차로 모델이 필요합니다. [차선 인식과 카메라 입력](../README.md#차선-인식과-카메라-입력)을 참고해 `weights/roadeye-lane.onnx`를 준비하세요. [차로 미리보기 실행 예제](../src/roadeye/lane/README.md)에서는 현재 차로의 경계와 차로 변경 중의 경로를 확인할 수 있습니다.
 
 ## 통합 실행 프로그램
 
