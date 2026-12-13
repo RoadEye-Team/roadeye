@@ -1,3 +1,5 @@
+import hashlib
+import os
 import socket
 import subprocess
 import sys
@@ -8,6 +10,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
+from roadeye.detection.candidate import load_detector
 from roadeye.detection.coreml_native import IsolatedCoreMLModel, read_regular_asset
 
 
@@ -48,7 +51,7 @@ class AuxiliaryModelTest(unittest.TestCase):
                     if worker.poll() is None:
                         worker.kill()
 
-    def test_close_can_reap_worker_after_interrupted_shutdown(self):
+    def make_worker(self):
         from weakref import finalize
 
         from roadeye.detection.coreml_native import _stop_worker
@@ -56,10 +59,15 @@ class AuxiliaryModelTest(unittest.TestCase):
         model = IsolatedCoreMLModel.__new__(IsolatedCoreMLModel)
         model.process, model.channel, model.shared = Mock(), Mock(), Mock()
         model.process.poll.return_value = None
-        model.process.wait.side_effect = [KeyboardInterrupt, 0]
         model._release = finalize(
             model, _stop_worker, model.process, model.channel, model.shared
         )
+        self.addCleanup(model.close)
+        return model
+
+    def test_close_can_reap_worker_after_interrupted_shutdown(self):
+        model = self.make_worker()
+        model.process.wait.side_effect = [KeyboardInterrupt, 0]
         with self.assertRaises(KeyboardInterrupt):
             model.close()
         self.assertTrue(model._release.alive)
@@ -71,6 +79,43 @@ class AuxiliaryModelTest(unittest.TestCase):
         self.assertEqual(model.process.wait.call_count, 2)
         model.channel.close.assert_called_once()
         model.shared.close.assert_called_once()
+
+    def test_verified_close_retries_only_unreleased_workers(self):
+        config = Path(__file__).resolve().parents[1] / "configs"
+        profile = config / "detection-night-recall-1280-verified.json"
+        module = "roadeye.detection.night_verifier."
+        errors = (KeyboardInterrupt(), subprocess.TimeoutExpired("worker", 1))
+        for index, error in enumerate(errors):
+            with self.subTest(worker=index):
+                workers = [self.make_worker(), self.make_worker()]
+                failed, other = workers[index], workers[1 - index]
+                failed.process.wait.side_effect = [error, 0]
+                with (
+                    patch("roadeye.detection.coreml.CoreMLDetector"),
+                    patch.dict(
+                        os.environ,
+                        ROADEYE_VERIFIER_MANIFEST_SHA256=hashlib.sha256(
+                            b"{}"
+                        ).hexdigest(),
+                    ),
+                    patch(module + "read_regular_asset", return_value=b"{}"),
+                    patch(module + "_verified_package"),
+                    patch(module + "IsolatedCoreMLModel", side_effect=workers),
+                ):
+                    detector = load_detector(profile)
+
+                with self.assertRaises(type(error)):
+                    detector.close()
+                self.assertTrue(failed.cleanup_pending)
+                self.assertFalse(other.cleanup_pending)
+                detector.close()
+                detector.close()
+                self.assertEqual(failed.process.wait.call_count, 2)
+                self.assertEqual(other.process.wait.call_count, 1)
+                for worker in workers:
+                    self.assertFalse(worker.cleanup_pending)
+                    worker.channel.close.assert_called_once()
+                    worker.shared.close.assert_called_once()
 
     def test_unresponsive_worker_is_reaped_and_cannot_supply_a_late_result(self):
         # Real subprocess and socket, with no hardware or native model required.

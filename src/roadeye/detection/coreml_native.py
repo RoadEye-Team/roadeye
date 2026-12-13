@@ -181,9 +181,14 @@ class IsolatedCoreMLModel:
             self.output_shape, np.float32, buffer=self.shared, offset=self.input_bytes
         ).copy()
 
+    @property
+    def cleanup_pending(self) -> bool:
+        """A closed worker can still own resources after an interrupted wait."""
+        return self._release.alive
+
     def close(self):
         self.closed = True
-        if self._release.alive:
+        if self.cleanup_pending:
             # Keep the GC fallback armed until every handle is actually released.
             # An interrupt or wait timeout can then be retried by close or by GC.
             _stop_worker(self.process, self.channel, self.shared)

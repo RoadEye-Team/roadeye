@@ -48,7 +48,17 @@ class VerifiedNightDetector:
             try:
                 self._fast.close()
             finally:
-                self._resources.close()
+                self._close_verifier()
+
+    def _close_verifier(self) -> None:
+        try:
+            self._resources.close()
+        except BaseException:
+            # ExitStack consumes even failed callbacks. Re-arm only unfinished workers.
+            for worker in (self._verifier.model, self._verifier.reference):
+                if worker.cleanup_pending:
+                    self._resources.callback(worker.close)
+            raise
 
     def detect(
         self, frame: NDArray[np.uint8], *, conf: float | None = None
