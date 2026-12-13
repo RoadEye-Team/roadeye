@@ -2,7 +2,7 @@
 
 AI Hub 원본에서 v1.1의 YOLO 데이터셋을 생성·검증하고, 팀에서 전달한 v1.4 보강본을 연결하는 도구입니다. 자료의 출처는 [AI Hub 597 교통사고 영상](https://aihub.or.kr/aihubdata/data/view.do?dataSetSn=597)과 [AI Hub 71932 상용 자율주행차 야간 도심도로](https://aihub.or.kr/aihubdata/data/view.do?dataSetSn=71932)입니다.
 
-확대 학습에 사용한 AI Hub 71624와 외부 검증 자료, 해상도별 용량, 실제 정답 박스 예시는 [객체 탐지 데이터 기록](../../docs/object-detection/handoffs/logs/night-evaluation/datasets.md)에 정리했습니다. 아래 준비 절차는 v1.1~v1.4에 해당합니다.
+아래 절차는 v1.1~v1.4 데이터셋의 구성과 검증에 해당합니다. 확대 학습에 사용한 AI Hub 71624의 구성, 외부 평가 자료, 해상도별 용량 및 정답 박스 사례는 [객체 탐지 데이터셋의 구성과 선정 근거](../../docs/object-detection/handoffs/logs/night-evaluation/datasets.md)에 기술했습니다.
 
 ## 데이터 버전
 
@@ -56,7 +56,7 @@ python scripts/dataset/prepare_v1_4.py --base "$DATASET" --addon "$ADDON"
 
 `$ADDON/ready_…`에 생성된 `data_v1_4.yaml`, `data_focus.yaml`, `data_v1_3.yaml` 중 비교할 설정을 기존 학습 코드에 지정합니다. `val_day.yaml`과 `val_night.yaml`로 주간 360장과 야간 160장을 따로 검증할 수 있습니다. 경로를 옮기면 연결 명령을 다시 실행합니다. 모델과 임계값 선택에는 검증 분할을 사용합니다.
 
-v1.4에서는 신규 3,578장의 원본과 변환 좌표를 대조했고, 기존 보강분 485장을 포함한 전체 보강분의 파일을 확인했습니다. 장면 유사도 검사와 별도 진단 9장 제외 기록은 다음 파일에서 확인할 수 있습니다. v1.4 분할에서 71932는 학습에만 포함되며, 독립적인 71932 터널 시험이나 v1.4 학습 성능은 이 기록에서 측정하지 않았습니다. [v1.4 검증 기록](validation_v1_4.json)
+v1.4에서 추가한 이미지 3,578장의 원본 좌표와 변환 좌표를 대조하고 기존 보강분 485장을 포함한 전체 보강 자료의 파일을 확인했습니다. [v1.4 검증 기록](validation_v1_4.json)에는 장면 유사도 검사 결과와 진단용 이미지 9장의 제외 내역이 포함되어 있습니다. AI Hub 71932는 v1.4 분할에서 학습용으로만 사용했습니다. 71932 터널 영상의 독립 시험과 v1.4 학습 성능 평가는 이 검증의 범위에 포함되지 않습니다.
 
 ## 팀 작업 연결
 

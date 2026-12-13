@@ -12,21 +12,21 @@
 
 통합 실행 프로그램은 같은 원본 프레임을 탐지기와 경로 모듈에 넣고, 내 경로 안 객체는 녹색, 밖은 회색으로 표시해 결과 영상과 프레임별 JSONL을 저장합니다. 경로 모듈이 병합되기 전까지는 고정 경로로 동작합니다. [실행 방법](#통합-실행-프로그램)
 
-다음 목표는 앞차에 가까워지는 장면과 차량에 가려졌던 보행자가 앞으로 나오는 장면에서 위험 경고를 시연하는 것입니다. 팀은 모델 학습과 경고 기능 개발을 병행합니다. 경고 기능은 기존 YOLO의 탐지 결과로 먼저 개발하고, 자체 학습 모델도 같은 형식으로 연결합니다.
+객체 탐지와 추적 성능은 선행차와의 거리가 줄어드는 상황과 야간 주행 중 오탐이 발생하는 상황을 구분하여 평가했습니다. 경로 진입 여부와 충돌 예상 시간(TTC)의 표시 기준은 [선행차 추적 및 TTC 검증 기록](docs/object-detection/handoffs/logs/night-evaluation/field-report/tracking.md)에서 확인할 수 있습니다.
 
 ## 객체 탐지 개발 환경
 
 체크아웃한 저장소 루트에서 실행합니다. Mac 검증 환경은 Apple M4 Pro, Python 3.13.7입니다. 패키지는 Python 3.11 이상을 사용합니다.
 
-2차 탐지 모델은 `configs/detection-candidate-night-v2.json`을 지정해 실행할 수 있습니다. [2차 모델 설치·실행, 4번 담당자 통합 샘플 및 고정 시험 520장 비교](docs/object-detection/handoffs/phase2.md)
+파일 입력의 기본 탐지 설정은 `configs/detection-candidate-night-v2.json`입니다. [2차 모델 설치·실행 방법, 통합 검증 예제 및 고정 시험 520장 비교](docs/object-detection/handoffs/phase2.md)
 
-야간 보행자·이륜차·자전거 재현율을 우선하는 설정은 같은 2차 가중치를 설치한 뒤 파일 입력에 다음과 같이 적용합니다.
+야간 보행자·이륜차·자전거 재현율을 우선하는 설정은 같은 2차 모델의 가중치를 설치한 뒤 파일 입력에 다음과 같이 적용합니다.
 
 ```sh
 python -m roadeye.app --input night.mp4 --out runs/night-recall --detection-config configs/detection-night-recall-1280.json
 ```
 
-Apple Silicon에서 **2차와 야간 보조 모델을 모두 Core ML로 실행**하려면 추가 모델을 설치하고 위 명령의 설정을 `configs/detection-night-recall-1280-coreml.json`으로 바꿉니다. [Core ML 보조 모델 설치 및 지원 입력](docs/object-detection/handoffs/coreml.md#1280-야간-보조-탐지-함께-사용)
+Apple Silicon에서 **2차 통합 모델과 야간 보조 모델을 모두 Core ML로 실행**하려면 추가 모델을 설치하고 위 명령의 설정을 `configs/detection-night-recall-1280-coreml.json`으로 바꿉니다. [Core ML 보조 모델 설치 및 지원 입력](docs/object-detection/handoffs/coreml.md#1280-야간-보조-탐지-함께-사용)
 
 야간 확률 0.10 이상에서 YOLO26m과 quality1을 1280픽셀로 추가 실행합니다. 보행자와 이륜차는 각각 0.037, 0.033 초과를 채택합니다. 자전거는 YOLO26m에서 0.005 초과, quality1에서 0.003 초과를 채택합니다. YOLO26m의 하한만 0.003으로 낮춘 비교에서 고정 야간 160장의 자전거 정탐은 62개로 같고 오탐은 533→593개, 외부 야간 342장의 정탐은 55→57개, 오탐은 1,949→1,991개였습니다. 장치를 생략하면 2차 모델은 CPU, 보조 모델은 MPS 지원 환경에서 MPS를 사용합니다. `--device cpu`는 두 모델 경로 모두 CPU로 실행합니다. 고정 야간 테스트 160장의 클래스별 재현율은 각각 70.89%, 50.00%(4/8), 53.45%였고 네 클래스 전체에서 프레임당 평균 6.76개의 오탐이 발생했습니다. [야간 클래스별 운영 지표와 AP](docs/object-detection/handoffs/logs/night-recall-1280/metrics.csv)
 
@@ -99,7 +99,17 @@ python -m roadeye.app --input /path/to/drive.mp4 --out runs/app/drive-lane --pat
 
 기본 설정은 거리나 속도를 구하지 못한 경우에도 연속된 원본 프레임에서 객체 내부 특징점의 크기 변화를 측정합니다. 좌우 이동은 팽창과 분리하고, 새로 검출한 객체는 현재 특징점을 직전 영상으로 역추적합니다. 특징점이 부족하면 확인된 동일 객체의 잘리지 않은 박스에서 폭과 높이의 변화를 여러 프레임에 걸쳐 확인합니다. 숫자 TTC는 첫 줄에 `TTC: 1.8s`, 클래스와 탐지 신뢰도는 다음 줄에 `V: 93%`처럼 표시합니다. 영상 기반 TTC의 `risk`는 비워 둡니다. 첫 관측이나 속도 준비 중에는 `TTC: ...`를 표시합니다. 측정값 만료, 거리 불일치, 입력 부족 등으로 계산할 수 없거나 접근 추세가 없으면 `TTC: N/A`를 표시합니다. 프레임 로그의 `ttc_speed_source`, `image_ttc_status`, `image_expansion`에서 계산 방법과 근거를 확인할 수 있습니다. `--no-ttc-diagnostic-continuity`로 영상 추정을 끄고, `--no-ttc-diagnostic`으로 검증된 경고용 속도만 쓸 수 있습니다.
 
-거리는 1번 담당입니다. `--distance role1 --distance-config <카메라 설정 TOML>`은 [1번 거리 실행기](docs/ttc/role1-distance-runner.md)로 현재 프레임 박스에서 거리를 계산합니다. 설정의 `image_width`·`image_height`는 입력 영상과 같아야 하며(인코딩 패딩 1 px은 허용, 예: KITTI 1242×375 → MP4 1242×376), 다르면 거리를 붙이지 않고 경고를 남기며, 영상 TTC도 구할 수 없는 경로 안 객체의 `ttc_reason`에 `distance_size_mismatch`를 남깁니다. 추적 ID는 그대로 붙습니다. KITTI 0011은 `configs/distance-kitti-0011.toml`, 국내 1920×1080 블랙박스는 `configs/distance-blackbox-1080p-assumed.toml`(수평 화각 100도 가정, 검증 안 됨)을 씁니다. 설정 경로와 SHA-256은 `run.json`의 `ttc.distance_config`에 남습니다. `--distance none`(기본)은 거리를 보내지 않고, `--distance replay --distance-replay <1번 거리 응답 JSONL> --distance-replay-requests <그 응답의 탐지 요청 JSONL>`은 저장된 응답을 같은 프레임에 다시 넣습니다. 재생은 저장된 탐지와 지금 탐지가 인덱스마다 같은 클래스이고 박스가 겹칠(IoU 0.5 이상) 때만 하며, 탐지 순서나 개수가 다른 프레임은 거리 없음으로 처리합니다. 2번 코어는 검증된 범퍼 거리 프로필이 있을 때만 경고용 속도(`closing_speed_mps`)를 주고 카메라 광축 거리에는 진단용 속도만 줍니다. 기본 설정은 진단용 속도로도 TTC를 계산하고 계산 출처를 `ttc_speed_source`에 기록합니다. 앱 자체 추적만 쓰려면 `--tracker bytetrack`(TTC 없음)을 지정합니다. 2번은 촬영시각으로 ID와 속도를 잇기 때문에, 영상 중간에 디코더 시각을 얻지 못한 프레임(`timestamp_ms: null`, `tracking_status: "clock_unavailable"`)이 있으면 그때까지의 ID가 끝나고 다음 프레임부터 새 ID가 붙습니다. 시각을 쓰지 않는 `bytetrack` 모드에는 이 단절이 없으므로, ID 연속성으로 평가할 때는 이 차이를 고려합니다.
+#### 거리 추정과 TTC 산출 조건
+
+기본 설정인 `--distance none`에서는 거리값을 입력하지 않습니다. `--distance role1 --distance-config <카메라 설정 TOML>`을 지정하면 [거리 추정 실행기](docs/ttc/role1-distance-runner.md)가 현재 프레임의 탐지 박스를 기준으로 거리를 계산합니다. 설정 경로와 SHA-256은 `run.json`의 `ttc.distance_config`에 기록됩니다.
+
+- KITTI 0011에는 `configs/distance-kitti-0011.toml`을 사용합니다. 국내 1920×1080 블랙박스용 `configs/distance-blackbox-1080p-assumed.toml`은 수평 화각을 100도로 가정한 미검증 설정입니다.
+- `image_width`와 `image_height`는 영상 해상도와 일치해야 합니다. 단, KITTI 원본 1242×375를 MP4 1242×376으로 저장할 때 발생하는 1 px 인코딩 패딩은 허용합니다. 크기가 일치하지 않으면 추적 ID는 유지하되 거리값을 연결하지 않고 경고를 기록합니다. 영상 기반 TTC도 산출할 수 없는 경로 내 객체에는 `ttc_reason`을 `distance_size_mismatch`로 기록합니다.
+- `--distance replay --distance-replay <1번 거리 응답 JSONL> --distance-replay-requests <그 응답의 탐지 요청 JSONL>`을 지정하면 저장된 거리 응답을 동일한 프레임에 적용합니다. 각 인덱스의 클래스가 일치하고 박스 간 IoU가 0.5 이상이어야 합니다. 탐지 순서나 개수가 다르면 해당 프레임은 거리값이 없는 것으로 처리합니다.
+
+Role2 추적 모듈은 검증된 범퍼 거리 프로필이 있는 경우에만 경고용 속도(`closing_speed_mps`)를 반환합니다. 카메라 광축 거리에는 진단용 속도만 반환합니다. 기본 설정에서는 진단용 속도로도 TTC를 계산하며 계산에 사용한 속도의 출처를 `ttc_speed_source`에 기록합니다.
+
+Role2는 촬영 시각을 기준으로 ID와 속도 이력을 연결합니다. 디코더에서 촬영 시각을 제공하지 않는 프레임(`timestamp_ms: null`, `tracking_status: "clock_unavailable"`)에서는 기존 추적을 종료하고 다음 프레임부터 새 ID를 부여합니다. `--tracker bytetrack`은 TTC를 계산하지 않으며, 촬영 시각 누락으로 추적이 중단되지 않습니다. 두 방식의 ID 연속성을 비교할 때는 이 차이를 고려해야 합니다.
 
 ## 객체 추적과 거리·경로 응답 연결
 
@@ -110,7 +120,7 @@ python -m roadeye.tracking.example --run-id demo --jsonl "$CLIPS/01_vehicle_appr
 python -m roadeye.tracking.example --run-id demo --video "$CLIPS/01_vehicle_approach_input.mp4" --device mps
 ```
 
-아래 예시는 같은 시간에 차량 두 대를 탐지하고, 1번이 첫 차량의 거리만 응답한 경우입니다. 1번과 3번에는 각 `observation`과 프레임 문맥을 보내고, 응답에는 실제 처리한 관측의 토큰을 그대로 돌려받습니다.
+다음 예제에서는 두 차량을 동시에 탐지한 후 거리 추정 모듈이 첫 번째 차량의 거리만 반환한 경우를 다룹니다. 거리 및 경로 모듈에 각 `observation`과 프레임 문맥을 전달하며, 응답에는 실제 처리한 관측의 토큰이 포함됩니다.
 
 ```python
 from dataclasses import asdict
@@ -186,13 +196,13 @@ view = core.view(context, display_ms=0.0)
 assert [r["path_status"] for r in view["objects"]] == ["in_path", "out_of_path"]
 ```
 
-1번 실행기의 광축 응답은 원본 요청에 넣은 프레임 문맥과 탐지로 `optical_distance_batch(context, detections, response, method_id=..., calibration_id=...)`를 호출해 변환합니다. 실행기를 호출하기 전에 각 탐지의 `Observation.capture(context, index, detection).detection_token`을 요청에 넣습니다(`roadeye.tracking.contract.Observation`). 응답의 프레임·토큰·인덱스·클래스를 대조합니다. `valid=false`인 객체는 `distance=None`과 실행기의 `distance_reason`을 유지합니다.
+거리 추정 실행기의 광축 응답은 원본 요청에 넣은 프레임 문맥과 탐지로 `optical_distance_batch(context, detections, response, method_id=..., calibration_id=...)`를 호출해 변환합니다. 실행기를 호출하기 전에 각 탐지의 `Observation.capture(context, index, detection).detection_token`을 요청에 넣습니다(`roadeye.tracking.contract.Observation`). 응답의 프레임·토큰·인덱스·클래스를 대조합니다. `valid=false`인 객체는 `distance=None`과 실행기의 `distance_reason`을 유지합니다.
 
 거리 수집 마감에는 `distances=None`으로 한 번 확정합니다. 최근 64프레임의 동일 입력은 수신 확인만 반환합니다. 충돌·역순·종료한 구간은 예외로 거절합니다. 탐색이나 재시작 시 `core.reset(run_id, video_id, 새_구간, profile=검증_프로파일)`로 전환합니다.
 
 표시 루프는 새 입력이 없어도 현재 화면의 `FrameContext`와 같은 재생 시계의 단조 비감소 `display_ms`로 매번 조회합니다. `speed_timestamp_ms`의 점속도와 `interval_timestamp_ms`의 거리·속도 범위를 구분합니다. 경로 기한 `valid_until_ms`를 생략하면 촬영시각에만 경로를 인정합니다. 속도 기한은 프로파일의 `max_age_ms`이며 기본 프로파일이 없으면 촬영시각 이후 만료됩니다. 소실 이벤트는 `lost_tracks`의 `kind`, 마지막 관측시각 `last_seen_ms`, 마지막으로 경고용 속도가 유효했던 관측시각 `last_valid_ms`로 전달합니다. 경로 또는 속도가 불명인 경우 경계 판정은 `unknown`입니다.
 
-차량 박스의 하단 이동률을 함께 보려면 구간을 시작할 때 `FrameDelivery(*context.scope, image_size_px=(width, height))`를 사용합니다. 영상·탐색 위치·크롭을 바꿀 때는 새 구간의 `reset`에도 원본 ROI 크기를 지정합니다. 통제 입력과 KITTI 0011 전체 프레임을 재생하는 명령, 실제 응답 및 단위는 [4번용 프레임 조회 예시](examples/README.md)에 있습니다.
+차량 박스의 하단 이동률을 함께 보려면 구간을 시작할 때 `FrameDelivery(*context.scope, image_size_px=(width, height))`를 사용합니다. 영상·탐색 위치·크롭을 바꿀 때는 새 구간의 `reset`에도 원본 ROI 크기를 지정합니다. 통제 입력과 KITTI 0011 전체 프레임을 재생하는 명령, 실제 응답 및 단위는 [통합 프로그램의 프레임 조회 예제](examples/README.md)에 있습니다.
 
 ## 팀 작업
 

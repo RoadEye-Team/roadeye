@@ -1,22 +1,22 @@
-# 통합 프로그램에서 추적 결과 읽기
+# 객체 추적 결과 조회 및 상대접근속도 검증 예제
 
 저장소 루트에서 Python 3.11 이상과 NumPy·SciPy를 사용한다. 새 환경은 `python -m pip install numpy scipy`로 준비한다. 아래 명령은 각각 한 줄에 하나의 전체 `view`를 출력한다.
 
-**통제 입력**. 시험용 범퍼 거리와 경로 응답 두 세트를 재생한다.
+**통제 입력 실험**에서는 시험용 범퍼 거리와 경로 응답 두 세트를 재생한다.
 
 ```sh
 PYTHONPATH=src python examples/tracking_delivery.py
 ```
 
-**KITTI 0011**. 팀에서 받은 1번 최종 ZIP의 위치를 지정한다. 1242×375 CPU 탐지 배열과 러너의 실제 응답을 읽는다. 정상 조회 86줄 외에 지연·시각 반올림 예시 3줄이 포함된다.
+**KITTI 0011 재생 실험**에서는 거리 추정 모듈의 최종 배포 ZIP 경로를 지정한다. CPU에서 처리한 1242×375 입력의 탐지 배열과 거리 모듈의 응답을 사용한다. 출력에는 정상 조회 결과 86행과 지연 및 시각 반올림 예시 3행이 포함된다.
 
 ```sh
 PYTHONPATH=src python examples/tracking_delivery.py --role1-zip ../RoadEye_TTC_Role1_Final_Handoff.zip
 ```
 
-## 한 프레임 처리
+## 프레임별 처리 절차
 
-하나의 `(run_id, video_id, segment_id)`에서 `FrameDelivery` 한 개를 유지한다. 탐지를 받은 순서와 숫자 표현을 보존해 원본 인덱스와 토큰을 발급한 뒤 1번에 전송한다. [실행 예시](tracking_delivery.py)의 `camera_views`가 같은 절차로 저장된 응답을 연결한다.
+하나의 `(run_id, video_id, segment_id)`에서 `FrameDelivery` 한 개를 유지한다. 탐지를 받은 순서와 숫자 표현을 보존해 원본 인덱스와 토큰을 발급한 뒤 거리 추정 모듈에 전송한다. [실행 예시](tracking_delivery.py)의 `camera_views`가 같은 절차로 저장된 응답을 연결한다.
 
 ```python
 from roadeye.tracking import FrameContext, FrameDelivery, optical_distance_batch
@@ -45,9 +45,9 @@ ack = core.accept(ctx, detections, batch)  # 경로가 있으면 네 번째 인�
 view = core.view(ctx, display_ms=ctx.timestamp_ms)
 ```
 
-`ack`의 `accepted`와 `replay`는 프레임 확정 확인이다. 앱은 매 표시시각에 같은 `ctx`와 영상 시계로 조회해 `objects` 전체와 `lost_tracks`를 함께 소비한다. 2번 모드에서는 화면과 기록에 제공된 `track_id`를 그대로 사용하고 ByteTrack 중복 호출을 생략한다. 프레임 안에서는 프레임 키·`detection_index`·`detection_token`으로 연결한다. 동일 ID의 연속성은 같은 구간 안에서만 유효하다. 거리 응답 행 순서는 자유이며, 불완전한 러너 응답·틀린 토큰은 변환 오류다. 기한에 확정한 프레임을 나중에 도착한 거리로 수정하면 `conflicting_frame`이다.
+`ack`의 `accepted`와 `replay`는 프레임 확정 상태를 나타낸다. 앱은 매 표시시각에 같은 `ctx`와 영상 시계로 조회해 `objects` 전체와 `lost_tracks`를 함께 처리한다. Role2 추적 모드에서는 화면과 기록에 제공된 `track_id`를 그대로 사용하고 ByteTrack 중복 호출을 생략한다. 프레임 안에서는 프레임 키·`detection_index`·`detection_token`으로 연결한다. 동일 ID의 연속성은 같은 구간 안에서만 유효하다. 거리 응답 행 순서는 자유이며, 불완전한 러너 응답·틀린 토큰은 변환 오류다. 기한에 확정한 프레임을 나중에 도착한 거리로 수정하면 `conflicting_frame`이다.
 
-## 실제 0011 조회 표본
+## KITTI 0011 추적 결과 조회 사례
 
 공통 키는 `run_id="role1-kitti-0011-validation"`, `video_id="front_approach.mp4"`, `segment_id=0`이다. 표의 순번과 촬영시각이 나머지 프레임 키다. 객체 필드는 `view["objects"]` 각 원소에서 읽는다. 전체 토큰은 재생 출력에서 표본을 찾을 때 쓸 수 있다.
 
@@ -60,7 +60,7 @@ view = core.view(ctx, display_ms=ctx.timestamp_ms)
 | 5 / 500.0 | 3 / 2 | `e08b84d3c739dce64cc317d89238c31f209fc408037d59b33dd13198f29e7f32` | 마지막 관측. 6번(600.0000000000001 ms)의 `lost_tracks`에 `kind=track_unobserved, track_id=2, last_seen_index=5, last_seen_ms=500.0, last_valid_ms=null`이 나온다. 소실 이벤트 자체에는 현재 탐지 토큰이 없다. |
 | 7 / 700.0000000000001 | 3 / 4 | `7cd95b44689d2e9dcb41405dc91be66c50ebb11b878103c0561126d0c26719f6` | 원본 시각에 `observed`. 키의 촬영시각만 700으로 바꾸면 `frame_unavailable`, 표시시각만 700으로 바꾸면 `clock_unavailable`. 두 경우 모두 `objects=[]`. |
 
-총 657개 중 거리 유효 626개다. 앞차 ID 4가 86프레임 유지됐고, 신원 보류 1회와 워밍업 4회 뒤 광축 진단 속도 81개를 얻었다. 전체 경고용 속도는 0개다. `range_provenance`에 거리 기준축·방법·보정·출처가 있다. 여기서는 `camera_optical_z`, `role1_bbox_height_v1`, `kitti_tracking_0011_p2`, `measured`다.
+이 예제의 CPU 실행에서 전체 탐지 657건 중 626건에 유효한 거리값이 반환되었다. 선행차의 추적 ID는 86프레임 동안 4로 유지되었다. 첫 프레임에서 객체 대응을 보류하고 다음 4프레임에서 관측값을 누적한 후 광축 기준의 진단용 속도 81개를 산출하였다. 경고용 속도가 산출된 사례는 없었다. `range_provenance`에는 거리 기준축, 방법, 보정 정보, 출처가 각각 `camera_optical_z`, `role1_bbox_height_v1`, `kitti_tracking_0011_p2`, `measured`로 기록된다.
 
 ## 시각과 단위
 
@@ -80,8 +80,8 @@ view = core.view(ctx, display_ms=ctx.timestamp_ms)
 
 첫 행은 속도 범위가 0을 포함해 접근 방향이 미확정이다. `outside`는 해당 TTC 임계 미만이 아님을 나타낸다. 경로 안팎은 `path_status`에서 읽는다. 둘째 행은 2초 미만만 확정되며 1.3초 미만 여부는 불명이다. 두 행 모두 박스 이동률은 +0.1 영상높이/초다. 앱의 최종 TTC와 위험 등급에는 경로와 검증된 거리·속도의 현재 유효 범위를 사용한다.
 
-## 1번에 인계할 박스 높이 평활화 비교
+## 박스 높이 평활화에 따른 접근속도 오차 비교
 
-0011 앞차의 현재 높이와 직전 두 높이(총 3개)로 평균을 내고, 1번의 같은 초점거리·대표 차고로 광축 깊이를 다시 계산한 오프라인 비교다. 고정 5관측 기울기를 KITTI 기준 깊이의 변화율과 대조했다. 공통 79개 창의 속도 MAE는 원래 높이에서 0.4001 m/s, 평균 높이에서 0.3579 m/s였다. 최초 출력은 500 ms에서 700.0000000000001 ms로 늦어졌다. 이 창은 모두 접근 장면이다.
+KITTI 0011의 선행차에 대해 현재 프레임과 직전 두 프레임의 박스 높이를 평균하였다. 거리 모듈의 초점거리와 대표 차량 높이를 동일하게 유지한 상태에서 광축 깊이를 다시 계산하고, 5개 관측값으로 산출한 기울기를 KITTI 정답 깊이의 변화율과 비교하였다. 두 방법 모두 속도를 산출한 79개 구간은 모두 접근 상황이었다. 평균 절대 오차(MAE)는 평활화 전 0.4001 m/s에서 평활화 후 0.3579 m/s로 감소하였다. 최초 속도 출력 시점은 500 ms에서 700 ms로 늦어졌다.
 
-별도 네 주행(0004·0008·0015·0020)의 공통 2,997개 창에서 원래 높이와 평균 높이의 MAE는 각각 2.327, 2.038 m/s였다. 평균 높이 기반 속도와 하단 이동률의 방향이 일치한 2,329개 창 중 199개에서 둘 다 기준과 반대였다. 0004의 44번 프레임에서 기준 차량은 −4.144 m/s로 이탈했고 하단 이동률은 +0.001823 영상높이/초였다. 수치는 겹치는 관측 창의 결과다. 운영 거리 모델과 보정은 1번이 관리한다.
+별도 네 주행(0004·0008·0015·0020)의 공통 관측 구간 2,997개에서 원래 높이와 평균 높이의 MAE는 각각 2.327, 2.038 m/s였다. 평균 높이 기반 속도와 하단 이동률의 방향이 일치한 2,329개 구간 중 199개에서는 두 방법의 판정이 모두 정답과 달랐다. 0004의 44번 프레임에서 기준 차량은 −4.144 m/s로 이탈했고 하단 이동률은 +0.001823 영상높이/초였다. 수치는 겹치는 관측 창의 결과다. 운영 거리 모델과 보정은 거리 추정 모듈에서 관리한다.
