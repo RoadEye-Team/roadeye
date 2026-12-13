@@ -1,11 +1,15 @@
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 
 import numpy as np
 
-from roadeye.lane.config import LaneConfig
-from roadeye.lane.detector import OUTPUT_SHAPES, _decode, _preprocess
+from roadeye.lane.config import LaneConfig, load_config
+from roadeye.lane.coreml import CoreMLLaneError, CoreMLLaneModel
+from roadeye.lane.detector import OUTPUT_SHAPES, LaneDetector, _decode, _preprocess
 from roadeye.lane.geometry import build_path_polygon, select_ego_lane
+from roadeye.lane.onnx_coreml import OnnxCoreMLError
 
 
 class LaneInferenceTest(unittest.TestCase):
@@ -90,3 +94,149 @@ class LaneInferenceTest(unittest.TestCase):
             [[10, 400], [0, 430], [0, 700], [310, 700], [170, 400]],
             atol=1e-12,
         )
+
+
+class LaneBackendTest(unittest.TestCase):
+    def setUp(self):
+        self.weights = Path("test.onnx")
+        self.compiled = Path("test.mlmodelc")
+        self.frame = np.zeros((20, 30, 3), dtype=np.uint8)
+        self.outputs = [np.zeros(shape, dtype=np.float32) for shape in OUTPUT_SHAPES.values()]
+        self.native = self.enterContext(patch("roadeye.lane.detector.CoreMLLaneModel"))
+        self.native.return_value.predict.return_value = self.outputs
+        self.onnx_coreml = self.enterContext(patch("roadeye.lane.detector.OnnxCoreMLWorker"))
+        self.onnx_coreml.side_effect = OnnxCoreMLError("provider unavailable")
+        self.onnx_coreml.return_value.predict.return_value = self.outputs
+        self.session = Mock()
+        self.session.run.return_value = self.outputs
+
+        def load_onnx(detector):
+            detector._input_name = "images"
+            detector._session = self.session
+
+        self.load_onnx = self.enterContext(
+            patch.object(LaneDetector, "_load_onnx", autospec=True, side_effect=load_onnx)
+        )
+
+    def test_auto_uses_compiled_and_accepts_no_lanes(self):
+        detector = LaneDetector(self.weights, coreml_weights=self.compiled)
+        self.assertEqual(detector.detect(self.frame), [])
+        self.native.assert_called_once()
+        self.native.return_value.predict.assert_called_once()
+        self.onnx_coreml.assert_not_called()
+        self.load_onnx.assert_not_called()
+
+    def test_auto_falls_back_on_load_error(self):
+        self.native.side_effect = CoreMLLaneError("missing compiled model")
+        with self.assertLogs("roadeye.lane.detector", level="WARNING"):
+            detector = LaneDetector(self.weights, coreml_weights=self.compiled)
+        self.assertEqual(detector.detect(self.frame), [])
+        self.load_onnx.assert_called_once_with(detector)
+        self.session.run.assert_called_once()
+        self.onnx_coreml.assert_called_once_with(self.weights, OUTPUT_SHAPES)
+        self.assertEqual(detector._onnx_device, "cpu")
+
+    def test_inaccessible_compiled_directory_falls_back(self):
+        self.native.side_effect = CoreMLLaneModel
+        with (
+            patch("roadeye.lane.coreml.sys.platform", "darwin"),
+            patch("roadeye.lane.coreml.platform.machine", return_value="arm64"),
+            patch.object(Path, "is_dir", side_effect=PermissionError("denied")),
+            self.assertLogs("roadeye.lane.detector", level="WARNING") as logs,
+        ):
+            detector = LaneDetector(self.weights, coreml_weights=self.compiled)
+        self.assertIn("denied", logs.output[0])
+        self.load_onnx.assert_called_once_with(detector)
+
+    def test_auto_retries_same_tensor_on_prediction_error_and_stays_on_onnx(self):
+        self.native.return_value.predict.side_effect = CoreMLLaneError("inference failed")
+        detector = LaneDetector(self.weights, coreml_weights=self.compiled)
+        with self.assertLogs("roadeye.lane.detector", level="WARNING"):
+            self.assertEqual(detector.detect(self.frame), [])
+        native_input = self.native.return_value.predict.call_args.args[0]
+        onnx_input = self.session.run.call_args.args[1]["images"]
+        self.assertIs(native_input, onnx_input)
+        self.assertEqual(detector.detect(self.frame), [])
+        self.native.return_value.predict.assert_called_once()
+        self.load_onnx.assert_called_once_with(detector)
+        self.assertEqual(self.session.run.call_count, 2)
+        self.assertEqual(detector._onnx_device, "cpu")
+
+    def test_auto_uses_onnx_coreml_after_native_failure(self):
+        self.native.return_value.predict.side_effect = CoreMLLaneError("native failed")
+        self.onnx_coreml.side_effect = None
+        detector = LaneDetector(self.weights, coreml_weights=self.compiled)
+        with self.assertLogs("roadeye.lane.detector", level="WARNING"):
+            self.assertEqual(detector.detect(self.frame), [])
+        worker = self.onnx_coreml.return_value
+        self.assertIs(self.native.return_value.predict.call_args.args[0],
+                      worker.predict.call_args.args[0])
+        self.assertEqual(detector.detect(self.frame), [])
+        self.onnx_coreml.assert_called_once_with(self.weights, OUTPUT_SHAPES)
+        self.assertEqual(worker.predict.call_count, 2)
+        self.load_onnx.assert_not_called()
+
+    def test_auto_retries_worker_failure_on_cpu_and_keeps_using_cpu(self):
+        self.native.side_effect = CoreMLLaneError("native unavailable")
+        self.onnx_coreml.side_effect = None
+        worker = self.onnx_coreml.return_value
+        worker.predict.side_effect = BrokenPipeError("worker exited")
+        with self.assertLogs("roadeye.lane.detector", level="WARNING"):
+            detector = LaneDetector(self.weights, coreml_weights=self.compiled)
+            self.assertEqual(detector.detect(self.frame), [])
+        self.assertIs(worker.predict.call_args.args[0], self.session.run.call_args.args[1]["images"])
+        self.assertEqual(detector.detect(self.frame), [])
+        worker.close.assert_called_once()
+        worker.predict.assert_called_once()
+        self.onnx_coreml.assert_called_once_with(self.weights, OUTPUT_SHAPES)
+        self.load_onnx.assert_called_once_with(detector)
+        self.assertEqual(self.session.run.call_count, 2)
+
+    def test_failed_onnx_initialization_is_not_retried_per_frame(self):
+        self.native.return_value.predict.side_effect = CoreMLLaneError("inference failed")
+        self.load_onnx.side_effect = ValueError("corrupt ONNX")
+        detector = LaneDetector(self.weights, coreml_weights=self.compiled)
+        with self.assertLogs("roadeye.lane.detector", level="WARNING"):
+            with self.assertRaisesRegex(RuntimeError, "corrupt ONNX"):
+                detector.detect(self.frame)
+        with self.assertRaisesRegex(RuntimeError, "corrupt ONNX"):
+            detector.detect(self.frame)
+        self.load_onnx.assert_called_once_with(detector)
+        self.session.run.assert_not_called()
+
+    def test_auto_retries_invalid_native_output(self):
+        invalid = [self.outputs[0].copy(), *self.outputs[1:]]
+        invalid[0][0, 0, 0, 0] = np.nan
+        self.native.return_value.predict.return_value = invalid
+        # The ONNX result has a weak lane but no strong lanes.
+        self.outputs[2][0, 1, :36, 1] = 1
+        detector = LaneDetector(self.weights, coreml_weights=self.compiled)
+        weak = []
+        with self.assertLogs("roadeye.lane.detector", level="WARNING"):
+            self.assertEqual(detector.detect(self.frame, weak_candidates=weak), [])
+        self.assertEqual([len(points) for points in weak], [36])
+        self.session.run.assert_called_once()
+
+    def test_explicit_onnx_devices_bypass_compiled(self):
+        for device in ("cpu", "coreml"):
+            with self.subTest(device=device):
+                detector = LaneDetector(
+                    self.weights, coreml_weights=self.compiled, device=device
+                )
+                self.assertEqual(detector.detect(self.frame), [])
+                self.assertEqual(detector._onnx_device, device)
+        self.native.assert_not_called()
+        self.onnx_coreml.assert_not_called()
+
+    def test_config_resolves_optional_compiled_model_relative_to_toml(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "lane.toml"
+            path.write_text('weights = "lane.onnx"\n', encoding="utf-8")
+            self.assertIsNone(load_config(path).coreml_weights)
+            path.write_text(
+                'weights = "lane.onnx"\ncoreml_weights = "lane.mlmodelc"\n',
+                encoding="utf-8",
+            )
+            config = load_config(path)
+            self.assertEqual(config.weights, path.parent / "lane.onnx")
+            self.assertEqual(config.coreml_weights, path.parent / "lane.mlmodelc")

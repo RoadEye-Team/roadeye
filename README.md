@@ -37,7 +37,7 @@ AI Hub 시험 이미지 520장에서 YOLO11n을 주야간 통합 모델로 바�
 
 ## 실행 방법
 
-Python 3.11 이상이 필요합니다. 아래 명령은 macOS에서 저장소 루트를 기준으로 실행합니다. 카메라 입력, 영상 기반 TTC, 야간 검증은 [시연 버전](https://github.com/RoadEye-Team/roadeye/tree/3428097677d6b2f55621d37b875ecee0c9e89563)에서 지원합니다. 설치한 버전의 도움말(`python -m roadeye.app --help`)에 `--camera`가 없다면 [`dev` 브랜치](https://github.com/RoadEye-Team/roadeye/tree/dev)를 사용하세요.
+Python 3.11 이상이 필요합니다. 아래 명령은 macOS에서 저장소 루트를 기준으로 실행합니다.
 
 ```bash
 python3 -m venv .venv
@@ -63,18 +63,13 @@ python -m roadeye.app \
 
 ### 차선 인식과 카메라 입력
 
-**차선 인식**을 사용하려면 `python -m pip install -e '.[lane]'`을 실행한 뒤 아래 표에서 실행할 버전에 맞는 모델을 준비합니다. 파일 경로는 저장소 루트 기준입니다.
+**차선 인식**을 사용하려면 `python -m pip install -e '.[lane]'`을 실행하고 [차로 모델 안내](src/roadeye/lane/README.md)에 따라 팀 가중치에서 `weights/roadeye-lane.onnx`를 준비합니다. 영상 분석 명령에 `--path lane`을 붙이면 [차로 설정](configs/lane.toml)에 지정된 모델을 사용합니다.
 
-| 실행 버전 | 기본 ONNX 모델 | 준비 방법 |
-| --- | --- | --- |
-| `main` | `weights/ufldv2_culane_res18.onnx` | [main 차선 모델 안내](src/roadeye/lane/README.md) |
-| 시연 버전 `3428097` | `weights/roadeye-lane.onnx` | [시연 버전 차선 모델 안내](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/src/roadeye/lane/README.md) |
+Apple Silicon의 자동 모드에서는 `weights/coreml/compiled_models/roadeye-lane.mlmodelc`를 먼저 시도합니다. 이 모델을 불러오거나 실행할 수 없으면 ONNX 모델로 전환합니다.
 
-분석 명령에 `--path lane`을 붙이면 `configs/lane.toml`의 모델을 사용합니다. 시연 버전의 Apple Silicon 자동 모드는 [시연 설정](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/configs/lane.toml)에 지정된 `weights/coreml/compiled_models/roadeye-lane.mlmodelc`를 먼저 시도하고, 실패하면 ONNX 모델로 전환합니다.
+**macOS 카메라**는 `python -m roadeye.app --camera`로 실행합니다. 기본 탐지 모델은 배포 ZIP에 포함된 F1입니다. 결과는 화면에만 표시하며 `q` 또는 `Esc`로 종료합니다.
 
-**macOS 카메라**는 시연 버전에서 `python -m roadeye.app --camera`로 실행합니다. 기본 탐지 모델은 배포 ZIP에 포함된 F1입니다. 결과는 화면에만 표시하며 `q` 또는 `Esc`로 종료합니다.
-
-[실행 설정 페이지](https://github.com/RoadEye-Team/roadeye/blob/3428097677d6b2f55621d37b875ecee0c9e89563/app-configurator.html)를 내려받아 브라우저에서 열면 모델과 옵션에 맞는 명령을 만들 수 있습니다. [상세 사용법](docs/usage.md)에는 Core ML 설정, 거리 입력, 출력 필드와 추적 API 예제를 정리했습니다.
+[실행 설정 페이지](app-configurator.html)를 로컬 브라우저에서 열면 모델과 옵션에 맞는 명령을 만들 수 있습니다. [상세 사용법](docs/usage.md)에는 Core ML 설정, 거리 입력, 출력 필드와 추적 API 예제를 정리했습니다.
 
 ### 객체 탐지 개발 환경
 

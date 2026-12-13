@@ -44,6 +44,7 @@ class FakeVideoEstimator:
                 f"UFLDv2 CULane ONNX model not found: {config.weights}"
             )
         self.config = config
+        self.detector = object()
         self.calls = []
         self.resets = 0
         FakeVideoEstimator.instances.append(self)
@@ -66,8 +67,9 @@ class FakeVideoEstimator:
 class FakeImageEstimator:
     instances: ClassVar[list["FakeImageEstimator"]] = []
 
-    def __init__(self, config):
+    def __init__(self, config, *, detector):
         self.frames = 0
+        self.detector = detector
         FakeImageEstimator.instances.append(self)
 
     def estimate_path(self, frame):
@@ -157,6 +159,8 @@ class LanePathTests(unittest.TestCase):
             result = path.estimate(self.frame, 0, None)
         self.assertEqual(len(FakeImageEstimator.instances), 1)
         self.assertEqual(FakeImageEstimator.instances[0].frames, 2)
+        self.assertIs(FakeImageEstimator.instances[0].detector,
+                      FakeVideoEstimator.instances[0].detector)
         self.assertEqual(FakeVideoEstimator.instances[0].calls, [])
         self.assertEqual(result["status"], "unavailable")
 

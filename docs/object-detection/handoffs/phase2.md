@@ -1,15 +1,15 @@
-# 2차 객체 탐지 모델
+# 2차 주야간 통합 모델의 설치 및 고정 시험 결과
 
 | 자료 | SHA-256 |
 | --- | --- |
 | [배포 모델 ZIP](https://drive.google.com/file/d/1k3KR20jkZYdWD1m7do6qkzJoWYGqjhpu/view?usp=drive_link) | `2205bf49c9af59162337ef24dc920194522fa50f9d2d593bd101f770104ca328` |
-| [4번 담당자용 영상·JSONL ZIP](https://drive.google.com/file/d/1JQo9400jCI8BIjTv_26tpTbC9IGSNQ5k/view?usp=drive_link) | `98e1f7084198eb0a6781330efecf15e4964d56bb3121c7154456bad812f39a9e` |
+| [통합 검증용 영상·JSONL ZIP](https://drive.google.com/file/d/1JQo9400jCI8BIjTv_26tpTbC9IGSNQ5k/view?usp=drive_link) | `98e1f7084198eb0a6781330efecf15e4964d56bb3121c7154456bad812f39a9e` |
 
-원본 프레임이 포함된 HTML 보고서, 클래스별 지표 CSV와 배포 검증 기록은 Drive에서 내려받을 수 있습니다. [HTML 비교 보고서](https://drive.google.com/file/d/1Qq30nDeH7anTBZNTZmx2yZf8TgcBwqN9/view?usp=drive_link) · [공유 폴더](https://drive.google.com/drive/folders/1BBlHcw3wGh3FabKY9ssnsJZSGUxk6bOF)
+원본 프레임을 포함한 HTML 보고서, 클래스별 지표 CSV와 배포 검증 기록은 Drive에서 내려받을 수 있다. [HTML 비교 보고서](https://drive.google.com/file/d/1Qq30nDeH7anTBZNTZmx2yZf8TgcBwqN9/view?usp=drive_link) · [공유 폴더](https://drive.google.com/drive/folders/1BBlHcw3wGh3FabKY9ssnsJZSGUxk6bOF)
 
 ## 설치와 실행
 
-두 ZIP을 `~/Downloads`에 저장한 뒤 저장소 루트에서 실행합니다. 탐지기를 시작할 때는 한 커밋에서 체크아웃한 설정 파일 전체를 사용하고, 로딩이 끝날 때까지 해당 체크아웃의 브랜치와 설정을 고정합니다. 기존 가상 환경을 사용 중이라면 설치 명령부터 실행합니다. 모델 ZIP 안의 실행 코드는 별도 폴더에서 재현할 때 사용할 수 있습니다.
+두 ZIP을 `~/Downloads`에 저장한 뒤 저장소 루트에서 실행한다. 탐지기를 시작할 때는 한 커밋에서 체크아웃한 설정 파일 전체를 사용하고, 로딩이 끝날 때까지 해당 체크아웃의 브랜치와 설정을 고정한다. 기존 가상 환경을 사용 중이라면 설치 명령부터 실행한다. 모델 ZIP 안의 실행 코드는 별도 폴더에서 재현할 때 사용할 수 있다.
 
 ```sh
 python3 -m venv .venv
@@ -28,7 +28,7 @@ printf '%s  %s\n' \
   unzip "$CLIPS_ZIP" -d "$RUN_DIR"
 ```
 
-해시 검사와 압축 풀기가 모두 성공하면 같은 셸에서 아래처럼 실행합니다. 체크포인트 6개와 조명 분류 파라미터는 실행 시 각각의 설정에 기록된 SHA-256으로 검증합니다. Ultralytics가 처음 실행될 때 설정을 만드는 메시지는 JSONL과 분리합니다.
+해시 검사와 압축 풀기가 모두 성공하면 같은 셸에서 다음 명령을 실행한다. 체크포인트 6개와 조명 분류 파라미터는 실행 시 각각의 설정에 기록된 SHA-256으로 검증한다. Ultralytics가 처음 실행될 때 설정을 만드는 메시지는 JSONL과 분리한다.
 
 ```sh
 SAMPLE="$RUN_DIR/RoadEye_Task4_Phase2_Clips/02_night_pedestrian_input.mp4"
@@ -40,9 +40,9 @@ cmp "$RUN_DIR/night.jsonl" "$RUN_DIR/RoadEye_Task4_Phase2_Clips/02_night_pedestr
 python -m unittest discover -s tests -v
 ```
 
-`--device mps`는 Apple Silicon에서 검증했습니다. 위 `cmp`는 같은 MPS 환경에서 생성한 기준 JSONL과 비교합니다. CPU에서는 `--device cpu`를 지정하거나 장치 옵션을 생략하고, 같은 CPU 환경에서 전달 ZIP으로 생성한 JSONL을 비교 대상으로 사용합니다. 기존 CLI 기본값은 `configs/detection.toml`의 YOLO11n이며 F1은 기존 `--config configs/detection-final.toml`로 선택합니다. Python에서는 `ObjectDetector(load_config(path))`로 기존 TOML 설정을 계속 사용할 수 있습니다. 2차 설정을 Python에서 읽을 때는 `roadeye.detection.candidate.load_detector(path)`를 사용하고 프레임마다 `detect(frame_bgr)`를 호출합니다.
+`--device mps`는 Apple Silicon에서 검증하였다. 위 `cmp`는 같은 MPS 환경에서 생성한 기준 JSONL과 비교한다. CPU에서는 `--device cpu`를 지정하거나 장치 옵션을 생략하고, 같은 CPU 환경에서 전달 ZIP으로 생성한 JSONL을 비교 대상으로 사용한다. 기존 탐지 전용 CLI의 기본값은 `configs/detection.toml`의 YOLO11n이며 F1은 기존 `--config configs/detection-final.toml`로 선택한다. Python에서는 `ObjectDetector(load_config(path))`로 기존 TOML 설정을 계속 사용할 수 있다. 2차 설정을 Python에서 읽을 때는 `roadeye.detection.candidate.load_detector(path)`를 사용하고 프레임마다 `detect(frame_bgr)`를 호출한다.
 
-4번 담당자는 ZIP 안의 `*_input.mp4`를 입력하고, 같은 이름의 `*_detections.jsonl`을 0부터 시작하는 `frame_index`로 연결해 `*_preview.mp4`와 비교합니다. JSONL의 `bbox_xyxy`는 입력 프레임의 원본 픽셀 좌표입니다.
+통합 검증 시에는 ZIP의 `*_input.mp4`를 입력하고, 같은 이름의 `*_detections.jsonl`을 0부터 시작하는 `frame_index`로 연결해 `*_preview.mp4`와 비교한다. JSONL의 `bbox_xyxy`는 입력 프레임의 원본 픽셀 좌표이다.
 
 | 확인할 입력 | 프레임 | 확인할 구간 |
 | --- | ---: | --- |
@@ -50,9 +50,9 @@ python -m unittest discover -s tests -v
 | `02_night_pedestrian_input.mp4` | 36 | 0–2.0초 · 오른쪽에서 화면 중앙 쪽으로 들어오는 보행자 |
 | `03_motorcycle_input.mp4` | 72 | 0–1.5초 · 왼쪽에서 들어와 방향을 트는 오토바이 |
 
-## 기존 가중치 해시가 다를 때
+## 가중치 해시 불일치 시 복구 절차
 
-설치 명령의 `unzip -n`은 이미 있는 가중치를 보존합니다. 탐지기가 해시 불일치로 중단되면 오류에 나온 파일을 확인하세요. 아래는 `weights/f1-best.pt`를 복구하는 예입니다. 위에서 해시를 확인한 모델 ZIP을 사용하고, 다른 파일에서 오류가 났다면 해당 파일명과 설정의 SHA-256을 넣습니다.
+설치 명령의 `unzip -n`은 이미 있는 가중치를 보존한다. 탐지기가 해시 불일치로 중단되면 오류 메시지에서 해당 파일을 확인한다. 아래는 `weights/f1-best.pt`를 복구하는 예이다. 위에서 해시를 확인한 모델 ZIP을 사용하고, 다른 파일에서 오류가 났다면 해당 파일명과 설정의 SHA-256을 지정한다.
 
 ```sh
 WEIGHT=weights/f1-best.pt
@@ -66,11 +66,11 @@ if ! printf '%s  %s\n' "$EXPECTED" "$WEIGHT" | shasum -a 256 -c -; then
 fi
 ```
 
-교체가 성공하면 기존 파일은 `$REPAIR_DIR/original`에 있습니다. 위의 샘플 실행 명령으로 다시 확인합니다.
+교체가 성공하면 기존 파일은 `$REPAIR_DIR/original`에 있다. 위의 샘플 실행 명령으로 다시 확인한다.
 
-## 기본 YOLO11n과 2차 모델 비교
+## 기준 모델 YOLO11n과 2차 통합 모델의 성능 비교
 
-팀 고정 시험 520장(주간 360장, 야간 160장), 주행 장면 13개, 정답 객체 2,067개에 대해 동일한 이미지·정답·클래스와 COCO 평가기를 사용했습니다. B0는 공식 COCO 사전학습 YOLO11n, 입력 640, NMS IoU 0.70, 운영 confidence 0.25입니다. 2차는 위 배포 ZIP과 `configs/detection-candidate-night-v2.json`으로 CPU에서 실행한 결과입니다. AP는 점수 하한 0.001에서 수집한 예측으로 계산했고, 정탐·오탐·미탐은 각 모델의 운영 임계값에서 IoU 0.50을 적용해 집계했습니다.
+고정 시험 이미지 520장(주간 360장, 야간 160장)은 주행 장면 13개와 정답 객체 2,067개로 구성된다. 두 모델에 동일한 이미지, 정답, 클래스 정의와 COCO 평가기를 적용하였다. 기준 모델 B0는 COCO로 사전 학습한 YOLO11n으로, 입력 크기 640, NMS IoU 0.70, 신뢰도 임계값 0.25로 설정하였다. 2차 모델은 배포 ZIP과 `configs/detection-candidate-night-v2.json`을 사용하여 CPU에서 실행하였다. AP는 점수 하한 0.001에서 수집한 예측으로 계산하고, 정탐·오탐·미탐은 각 모델의 운영 임계값에서 IoU 0.50을 적용하여 집계하였다.
 
 | 지표 | 기본 YOLO11n (B0) | RoadEye 2차 |
 | --- | ---: | ---: |
@@ -83,8 +83,8 @@ fi
 | 주간 차량 오탐 | 620 | 48 |
 | 주간 차량 미탐 | 140 | 331 |
 
-주간 차량 정답은 1,191개이며 재현율은 88.25%에서 72.21%로 낮아졌습니다. 야간 오토바이 정답 8개는 한 장면에서 나왔습니다. 영상에서 이어지는 같은 객체도 프레임별로 집계했습니다. [배포 ZIP 기준 비교 보고서](https://drive.google.com/file/d/1Qq30nDeH7anTBZNTZmx2yZf8TgcBwqN9/view?usp=drive_link)
+주간 차량 정답 1,191개에 대한 재현율은 YOLO11n의 88.25%에서 2차 모델의 72.21%로 하락하였다. 야간 이륜차 정답 8개는 단일 장면에서 관측되었다. 동일한 객체가 여러 프레임에 걸쳐 등장한 경우 프레임별로 집계하였다. [배포 ZIP 기준 비교 보고서](https://drive.google.com/file/d/1Qq30nDeH7anTBZNTZmx2yZf8TgcBwqN9/view?usp=drive_link)
 
-PR 코드에서는 클래스별 임계값을 통과한 후보에 최종 300개 상한을 적용합니다. 야간 오토바이에는 다른 클래스에서 실제로 남긴 검출을 제외한 자리를 배정합니다. 배포 ZIP과 비교해 고정 시험 520장의 운영 출력과 AP 계산용 출력은 모두 일치했습니다. 후보가 300개를 넘는 장면에서는 ZIP이 누락하던 검출이 남을 수 있습니다.
+클래스별 임계값을 통과한 최종 탐지 후보는 최대 300개로 제한한다. 야간에는 다른 클래스에서 유지한 검출 수를 300개에서 뺀 나머지 범위에서 이륜차 후보를 선정한다. 고정 시험 520장에서 배포 ZIP과 수정본의 운영 출력 및 AP 산출용 출력은 모두 일치하였다. 다만 후보가 300개를 초과하는 장면에서는 기존 배포본에서 누락된 검출이 유지될 수 있다.
 
 M4 Pro에서 주간·야간 병렬 탐지 및 872×672 입력 크기를 사용하는 방법은 [Core ML 실행 안내](coreml.md)를 참고한다.

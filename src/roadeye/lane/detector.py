@@ -1,7 +1,8 @@
-"""UFLDv2 CULane ONNX 모델의 전처리와 차선 좌표 복원."""
+"""UFLDv2 CULane 추론, 전처리와 차선 좌표 복원."""
 
 import logging
 from pathlib import Path
+from threading import Lock
 from typing import Literal
 
 import cv2
@@ -10,6 +11,8 @@ from numpy.typing import NDArray
 
 from ..detection.contract import validate_frame
 from .contract import Polyline
+from .coreml import CoreMLLaneError, CoreMLLaneModel
+from .onnx_coreml import OnnxCoreMLError, OnnxCoreMLWorker
 
 INPUT_WIDTH = 1600
 INPUT_HEIGHT = 320
@@ -22,6 +25,11 @@ OUTPUT_SHAPES = {
     "exist_row": (1, 2, 72, 4),
     "exist_col": (1, 2, 81, 4),
 }
+LOG = logging.getLogger(__name__)
+
+
+class _InvalidLaneOutput(ValueError):
+    pass
 
 
 def _preprocess(frame: NDArray[np.uint8]) -> NDArray[np.float32]:
@@ -68,9 +76,11 @@ def _decode(
     outputs: list[NDArray[np.float32]], height: int, width: int,
     *, weak_candidates: list[Polyline] | None = None,
 ) -> list[Polyline]:
+    if len(outputs) != len(OUTPUT_SHAPES):
+        raise _InvalidLaneOutput(f"Expected {len(OUTPUT_SHAPES)} UFLDv2 outputs")
     for (name, shape), output in zip(OUTPUT_SHAPES.items(), outputs, strict=True):
         if output.shape != shape or not np.isfinite(output).all():
-            raise ValueError(
+            raise _InvalidLaneOutput(
                 f"Invalid UFLDv2 output {name}. Expected shape {shape} and finite values."
             )
     loc_row, loc_col, exist_row, exist_col = (output[0] for output in outputs)
@@ -113,66 +123,140 @@ def _project_anchors(
     return lanes
 
 
+def _open_onnx_session(weights, device):
+    if not weights.is_file():
+        raise FileNotFoundError(f"UFLDv2 CULane ONNX model not found: {weights}")
+
+    import onnxruntime as ort
+
+    coreml = "CoreMLExecutionProvider"
+    has_coreml = coreml in ort.get_available_providers()
+    if device == "coreml" and not has_coreml:
+        raise RuntimeError("Core ML is unavailable in the installed ONNX Runtime")
+    providers: list[str | tuple[str, dict[str, str]]] = ["CPUExecutionProvider"]
+    if device != "cpu" and has_coreml:
+        providers.insert(
+            0,
+            (
+                coreml,
+                {
+                    "ModelFormat": "MLProgram",
+                    "MLComputeUnits": "ALL",
+                    "RequireStaticInputShapes": "1",
+                },
+            ),
+        )
+    try:
+        session = ort.InferenceSession(str(weights), providers=providers)
+    except (ort.capi.onnxruntime_pybind11_state.Fail, RuntimeError) as error:
+        if device != "auto" or not has_coreml:
+            raise
+        LOG.warning("ONNX Runtime Core ML unavailable, using CPU: %s", error)
+        session = ort.InferenceSession(str(weights), providers=["CPUExecutionProvider"])
+    active_providers = session.get_providers()
+    if device == "coreml" and coreml not in active_providers:
+        raise RuntimeError("ONNX Runtime could not initialize Core ML")
+    inputs = session.get_inputs()
+    if (
+        len(inputs) != 1
+        or inputs[0].shape != [1, 3, INPUT_HEIGHT, INPUT_WIDTH]
+        or inputs[0].type != "tensor(float)"
+    ):
+        raise ValueError("expected a float32 UFLDv2 CULane input of [1, 3, 320, 1600]")
+    if not OUTPUT_SHAPES.keys() <= {item.name for item in session.get_outputs()}:
+        raise ValueError(f"expected UFLDv2 outputs {', '.join(OUTPUT_SHAPES)}")
+    LOG.info("Lane inference using ONNX Runtime (%s): %s", ", ".join(active_providers), weights)
+    return session, inputs[0].name
+
+
 class LaneDetector:
     def __init__(
-        self, weights: Path, *, device: Literal["auto", "cpu", "coreml"] = "auto"
+        self,
+        weights: Path,
+        *,
+        device: Literal["auto", "cpu", "coreml"] = "auto",
+        coreml_weights: Path | None = None,
     ):
-        if not weights.is_file():
-            raise FileNotFoundError(f"UFLDv2 CULane ONNX model not found: {weights}")
+        self._weights = weights
+        self._onnx_device = device
+        self._backend_lock = Lock()
+        self._compiled = None
+        self._onnx_coreml = None
+        self._try_onnx_coreml = False
+        self._session = None
+        self._onnx_error: str | None = None
+        if device == "auto" and coreml_weights is not None:
+            self._onnx_device = "cpu"
+            self._try_onnx_coreml = True
+            try:
+                self._compiled = CoreMLLaneModel(
+                    coreml_weights, (1, 3, INPUT_HEIGHT, INPUT_WIDTH), OUTPUT_SHAPES
+                )
+            except CoreMLLaneError as error:
+                LOG.warning("Compiled lane model unavailable, trying ONNX Runtime Core ML: %s", error)
+            else:
+                LOG.info("Lane inference using compiled Core ML: %s", coreml_weights)
+                return
+        self._open_onnx_fallback()
 
-        import onnxruntime as ort
+    def _load_onnx(self) -> None:
+        session, self._input_name = _open_onnx_session(self._weights, self._onnx_device)
+        self._session = session
 
-        coreml = "CoreMLExecutionProvider"
-        has_coreml = coreml in ort.get_available_providers()
-        if device == "coreml" and not has_coreml:
-            raise RuntimeError("Core ML is unavailable in the installed ONNX Runtime")
-        providers: list[str | tuple[str, dict[str, str]]] = ["CPUExecutionProvider"]
-        if device != "cpu" and has_coreml:
-            providers.insert(
-                0,
-                (
-                    coreml,
-                    {
-                        "ModelFormat": "MLProgram",
-                        "MLComputeUnits": "ALL",
-                        "RequireStaticInputShapes": "1",
-                    },
-                ),
-            )
-        try:
-            self._session = ort.InferenceSession(str(weights), providers=providers)
-        except (ort.capi.onnxruntime_pybind11_state.Fail, RuntimeError) as error:
-            if device != "auto" or not has_coreml:
-                raise
-            logging.getLogger(__name__).warning(
-                "Core ML unavailable, using CPU: %s", error
-            )
-            self._session = ort.InferenceSession(
-                str(weights), providers=["CPUExecutionProvider"]
-            )
-        if device == "coreml" and coreml not in self._session.get_providers():
-            raise RuntimeError("ONNX Runtime could not initialize Core ML")
-        inputs = self._session.get_inputs()
-        if (
-            len(inputs) != 1
-            or inputs[0].shape != [1, 3, INPUT_HEIGHT, INPUT_WIDTH]
-            or inputs[0].type != "tensor(float)"
-        ):
-            raise ValueError(
-                "expected a float32 UFLDv2 CULane input of [1, 3, 320, 1600]"
-            )
-        self._input_name = inputs[0].name
-        if not OUTPUT_SHAPES.keys() <= {
-            item.name for item in self._session.get_outputs()
-        }:
-            raise ValueError(f"expected UFLDv2 outputs {', '.join(OUTPUT_SHAPES)}")
+    def _open_onnx_fallback(self) -> None:
+        if self._try_onnx_coreml:
+            self._try_onnx_coreml = False
+            try:
+                self._onnx_coreml = OnnxCoreMLWorker(self._weights, OUTPUT_SHAPES)
+            except (OnnxCoreMLError, OSError) as error:
+                LOG.warning("ONNX Runtime Core ML unavailable, switching to CPU: %s", error)
+            else:
+                LOG.info("Lane inference using isolated ONNX Runtime Core ML: %s", self._weights)
+                return
+        self._load_onnx()
+
+    def _ensure_onnx(self) -> None:
+        if self._onnx_error is not None:
+            raise RuntimeError(self._onnx_error)
+        if self._onnx_coreml is None and self._session is None:
+            try:
+                self._open_onnx_fallback()
+            except Exception as error:  # noqa: BLE001 - ONNX Runtime has several error types
+                self._onnx_error = f"Cannot initialize ONNX lane fallback: {error}"
+                raise RuntimeError(self._onnx_error) from error
 
     def detect(
         self, frame: NDArray[np.uint8], *, weak_candidates: list[Polyline] | None = None
     ) -> list[Polyline]:
         """정상 차선을 반환하고, 요청 시 같은 추론에서 약한 후보도 기록한다."""
         validate_frame(frame)
-        outputs = self._session.run(
-            list(OUTPUT_SHAPES), {self._input_name: _preprocess(frame)}
-        )
+        image = _preprocess(frame)
+        with self._backend_lock:
+            if self._compiled is not None:
+                try:
+                    return _decode(
+                        self._compiled.predict(image),
+                        *frame.shape[:2],
+                        weak_candidates=weak_candidates,
+                    )
+                except (CoreMLLaneError, _InvalidLaneOutput) as error:
+                    LOG.warning(
+                        "Compiled lane prediction failed, trying ONNX Runtime Core ML: %s", error
+                    )
+                    self._compiled = None
+
+            self._ensure_onnx()
+            if self._onnx_coreml is not None:
+                try:
+                    return _decode(
+                        self._onnx_coreml.predict(image),
+                        *frame.shape[:2],
+                        weak_candidates=weak_candidates,
+                    )
+                except (OnnxCoreMLError, OSError, _InvalidLaneOutput) as error:
+                    LOG.warning("ONNX Runtime Core ML prediction failed, switching to CPU: %s", error)
+                    self._onnx_coreml.close()
+                    self._onnx_coreml = None
+                self._ensure_onnx()
+        outputs = self._session.run(list(OUTPUT_SHAPES), {self._input_name: image})
         return _decode(outputs, *frame.shape[:2], weak_candidates=weak_candidates)

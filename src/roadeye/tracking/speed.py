@@ -1,13 +1,18 @@
 """Signed closing speed from token-joined, contiguous distance observations."""
 
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import combinations, pairwise
 from math import inf, isfinite, nextafter
 from statistics import median
 from threading import RLock
 
+import numpy as np
+from numpy.typing import NDArray
+
+from .association import decimal_gap
+from .continuity import image_expansion, reuse_reason
 from .contract import BUMPER_RANGE, FrameContext, TrackedFrame, number
 from .motion import trajectory_status
 
@@ -198,6 +203,9 @@ class _SpeedState:
     windows: dict
     joined: list
     capture: list
+    image: NDArray[np.uint8] | None = None
+    last_match_ms: dict = field(default_factory=dict)
+    scale_steps: dict = field(default_factory=dict)
 
 
 class SegmentSpeed:
@@ -222,11 +230,14 @@ class SegmentSpeed:
         distances: dict | None = None,
         *,
         routes: list[dict] | None = None,
+        source_image: NDArray[np.uint8] | None = None,
     ) -> list[dict]:
         """Join the frame's distance sidecar and return estimates at capture time.
 
         Reject foreign, reversed or conflicting frames. Join failures leave all
-        histories intact. An exact retry of the latest frame returns its result.
+        histories intact. Pass an immutable BGR frame to enable visual continuity.
+        The latest accepted image is borrowed until the next commit.
+        An exact retry of the latest frame returns its result.
         """
         context = frame.context
         with self._lock:
@@ -242,15 +253,86 @@ class SegmentSpeed:
                 if context != self._state.context or joined != self._state.joined:
                     raise ValueError("conflicting_frame")
                 return self.view(context.timestamp_ms)
+            previous = {}
+            before_ms = None
+            prior = self._state
+            if (
+                source_image is not None
+                and prior.image is not None
+                and context.frame_index == prior.context.frame_index + 1
+                and context.timestamp_ms is not None
+                and prior.context.timestamp_ms is not None
+                and context.timestamp_ms > prior.context.timestamp_ms
+            ):
+                before_ms = prior.context.timestamp_ms
+                previous = {r["track_id"]: r for r in prior.capture}
+            last_matches = {}
+            scale_steps = {}
             windows, capture = {}, []
             for row in joined:
                 tid = row["track_id"]
-                history, result = self._observe(row, context)
+                evidence = None
+                if (
+                    previous
+                    and decimal_gap(context.timestamp_ms, prior.context.timestamp_ms)
+                    <= 150
+                ):
+                    last_match = prior.last_match_ms.get(tid)
+                    if last_match is not None:
+                        last_matches[tid] = last_match
+                    evidence = reuse_reason(
+                        row, previous.get(tid), last_match, prior.image, source_image
+                    )
+                observation = row
+                if evidence in ("visual_match", "confirmed_followup"):
+                    # Only optical depth reaches this branch. Keep assignment fields on the wire.
+                    observation = {
+                        **row,
+                        "association": "confirmed",
+                        "reuse_speed_history": True,
+                    }
+                history, result = self._observe(observation, context)
+                if evidence == "visual_match":
+                    if (result["diagnostic_closing_speed_mps"] or 0) > 0:
+                        last_matches[tid] = context.timestamp_ms
+                    else:
+                        history, result = self._observe(row, context)
+                        evidence = "speed_rejected"
+                if source_image is not None:
+                    result["diagnostic_history"] = evidence
+                    if (
+                        result["closing_speed_mps"] is None
+                        and result["diagnostic_closing_speed_mps"] is None
+                    ):
+                        steps, estimate, status = image_expansion(
+                            row,
+                            previous.get(tid),
+                            prior.scale_steps.get(tid, ()),
+                            prior.image,
+                            source_image,
+                            before_ms=before_ms,
+                            old_rows=prior.capture,
+                            new_rows=joined,
+                        )
+                        result["image_ttc_status"] = status
+                        # Never seed future histories with an ambiguous association.
+                        if steps and row["association"] == "confirmed":
+                            scale_steps[tid] = steps
+                        if estimate is not None:
+                            result["image_expansion"] = estimate
                 if history:
                     windows[tid] = (row["range_provenance"], history)
                 capture.append({**row, **result})
             result = self._project_rows(capture, context.timestamp_ms)
-            self._state = _SpeedState(context, windows, joined, capture)
+            self._state = _SpeedState(
+                context,
+                windows,
+                joined,
+                capture,
+                source_image,
+                last_matches,
+                scale_steps,
+            )
             return result
 
     def _observe(self, row, context):
@@ -292,4 +374,9 @@ class SegmentSpeed:
             return self._project_rows(self._state.capture, display_ms)
 
     def _project_rows(self, rows, display_ms):
-        return [deepcopy(_project(row, self._profile, display_ms)) for row in rows]
+        result = [deepcopy(_project(row, self._profile, display_ms)) for row in rows]
+        for row in result:
+            if row["timestamp_ms"] != display_ms:
+                row.pop("image_expansion", None)
+                row.pop("image_ttc_status", None)
+        return result

@@ -64,7 +64,9 @@ class LanePath:
         if video:
             self._video.reset()
         elif self._image is None:
-            self._image = self._estimators.PathEstimator(self.config)
+            self._image = self._estimators.PathEstimator(
+                self.config, detector=self._video.detector
+            )
 
     def estimate(
         self, frame: NDArray[np.uint8], frame_index: int, timestamp_ms: float | None

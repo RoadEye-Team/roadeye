@@ -1,0 +1,4 @@
+video,frames,MPS mean ms,Core ML mean ms,MPS p95 ms,Core ML p95 ms,speedup,detector mean ms,detector+verifier mean ms,FP32 frames,FP32 batches,FP16 batches,max delta pixels,low
+night_4.mp4,398.0,4.88636,1.14694,8.61353,2.04929,4.26036,47.30943,48.45637,15.0,15.0,340.0,0.04599,0.0
+night_5.mp4,293.0,6.61829,1.75663,9.91168,5.57848,3.7676,46.92543,48.68207,22.0,22.0,372.0,0.0,0.0
+all,691.0,5.62074,1.40546,9.12781,4.70173,3.99921,47.14661,48.55207,37.0,37.0,712.0,0.04599,0.0

@@ -1,0 +1,6 @@
+stage,images,initial,imgsz,batch,epochs,optimizer,seed,lr0,lrf,weight_decay,warmup_epochs,hsv_v,fliplr,mosaic,mixup,rect,results_sha256
+v15,36763,yolo11n.pt,640,16,12,AdamW,1207,0.0006,0.15,0.0005,0.5,0.3,0.5,0,0,false,311a56aee7e7b01e633e1f100c539becae97cca856bd4fe8b53a82ee5d6af011
+specialist,2790,yolo11s.pt,768,12,10,AdamW,1208,0.00065,0.1,0.0005,1.0,0.4,0.5,1.0,0.0,false,960be80d7e9ef687be29a4cb14bd3f3df4cf42ff50ef30cd237ff3be3201644e
+full,36763,specbest.pt,640,24,3,AdamW,1208,0.00022,0.25,0.0005,0.25,0.4,0.5,1.0,0.0,false,c0f040595cbfd346bd16321f37b0a0836ef15dbe256cd08fe2a54930ade4b4c2
+quality,5838,fullbest.pt,768,16,4,AdamW,1208,0.00018,0.15,0.0005,0.4,0.4,0.5,1.0,0.0,false,3213fa0981b24e4478367f7260a2beb941134ac1a09ca251407262f4e3096294
+motor,2617,qualitybest.pt,768,16,6,AdamW,1209,0.00024,0.12,0.0005,0.5,0.4,0.5,1.0,0.0,false,12464497265218956546e27bebea6c4b52723a2f0e18b24afb901276feff2274

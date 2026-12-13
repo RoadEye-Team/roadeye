@@ -301,7 +301,8 @@ def main() -> None:
     parser.add_argument("--video", type=Path, required=True, help="입력 MP4 경로")
     parser.add_argument("--config", type=Path, default=Path("configs/lane.toml"))
     parser.add_argument(
-        "--device", choices=("auto", "cpu", "coreml"), help="ONNX 모델 실행 장치"
+        "--device", choices=("auto", "cpu", "coreml"),
+        help="auto: 컴파일된 모델 우선, cpu/coreml: ONNX Runtime 실행 장치",
     )
     parser.add_argument(
         "--weights", type=Path, help="TOML의 모델 경로 대신 쓸 ONNX 파일"
@@ -341,7 +342,7 @@ def main() -> None:
     if args.device is not None:
         config = replace(config, device=args.device)
     if args.weights is not None:
-        config = replace(config, weights=args.weights)
+        config = replace(config, weights=args.weights, coreml_weights=None)
     detector = None
     detection_device = "off"
     if args.detection_config is not None:

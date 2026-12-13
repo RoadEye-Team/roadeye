@@ -1,0 +1,10 @@
+run,clip,frames,observed,held,fallback,vehicle,pedestrian,motorcycle,bicycle,inside,ttc_frames,warning_frames,events
+dev,autobahn_lane_both,451,405,44,2,430,0,0,0,34,14,0,right 4.10 / left 10.71
+dev,day_5,196,163,31,2,1514,48,1,0,335,69,0,right 4.60
+dev,night_4,398,300,68,30,627,2,140,77,347,67,0,
+dev,night_5,293,163,23,107,1247,12,6,0,329,134,0,
+dev,rain_4,1770,1690,66,14,7003,5,36,0,2870,1217,0,left 35.28
+fast,night_4,398,300,68,30,627,69,461,796,731,76,0,
+fast,night_5,293,163,23,107,1247,402,492,582,721,146,0,
+bike,night_4,398,300,68,30,627,1,16,6,239,65,0,
+bike,night_5,293,163,23,107,1247,10,40,0,317,132,0,

@@ -50,6 +50,7 @@ class LaneConfig:
     lane_change: LaneChangeConfig = LaneChangeConfig()
     device: Literal["auto", "cpu", "coreml"] = "auto"
     temporal_path: bool = False
+    coreml_weights: Path | None = None
 
     def __post_init__(self) -> None:
         if self.device not in ("auto", "cpu", "coreml"):
@@ -78,5 +79,7 @@ def load_config(path: Path) -> LaneConfig:
     with path.open("rb") as stream:
         values = tomllib.load(stream)
     values["weights"] = path.parent / values["weights"]
+    if "coreml_weights" in values:
+        values["coreml_weights"] = path.parent / values["coreml_weights"]
     values["lane_change"] = LaneChangeConfig(**values.get("lane_change", {}))
     return LaneConfig(**values)

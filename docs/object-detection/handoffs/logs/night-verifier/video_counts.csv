@@ -1,0 +1,9 @@
+video,mode,frames,vehicle,pedestrian,motorcycle,bicycle,other,zero,inpath,vehicle_ttc,other_ttc,region,region_ttc
+night_4,dev,398,627,2,140,77,219,0,109,74,9,140,9
+night_4,pr67,398,627,69,461,796,1326,631,493,75,30,388,27
+night_4,v2,398,627,1,16,8,25,0,1,78,0,0,0
+night_4,verified,398,627,1,16,6,23,0,1,78,0,0,0
+night_5,dev,293,1247,12,6,0,18,0,12,156,2,12,2
+night_5,pr67,293,1247,402,492,582,1476,489,404,155,34,257,16
+night_5,v2,293,1247,10,40,0,50,0,0,156,0,0,0
+night_5,verified,293,1247,10,40,0,50,0,0,156,0,0,0
